@@ -361,7 +361,7 @@
           one large number per card (the %);
        2. the heat map — the dot grid is the content, its day count is deliberately smaller than
           a card's title block so it can't compete with the hero. It sits second, straight under
-          the carousel (Goals is the tab the app opens on), so momentum is still on screen on open;
+          the carousel; its momentum read-out is also the popup that greets you on opening;
        3. the progress + filter board, then the goal list.
      Size does the stepping down (26px heat figure → 15px card titles → 12.5px body → 10.5px
      chips), weight does the grouping (800/700/500), and violet is spent only on the active
@@ -1738,6 +1738,9 @@
   .g-mom-badge.is-up{color:var(--success);background:var(--success-pale);}
   .g-mom-badge.is-down{color:var(--danger);background:var(--danger-pale);}
   .g-mom-badge.is-flat{color:var(--muted);background:var(--surface-alt);}
+  /* the emoji is the loudest thing in the badge on purpose, a size up from its word */
+  .g-mom-badge{display:inline-flex;align-items:center;gap:4px;}
+  .g-mom-emo{font-size:14px;line-height:1;letter-spacing:0;}
 
   /* the rope: a count at each end, the track between. The pull is the stretch from the centre
      to the knot, coloured by whichever side is ahead. */
@@ -6533,6 +6536,26 @@
     display:flex;flex-direction:column;align-items:stretch;gap:10px;pointer-events:none;
     padding:6px 4px;}
   .cal-bubble-stack:empty{display:none;}
+  /* The Momentum popup (js/goals.js): centred over the same scrim, one step above it like the
+     stack. The section inside is the card's own .g-mom, so only its frame differs here. */
+  .mom-pop{position:fixed;z-index:920;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 48px);overflow-y:auto;}
+  .mom-pop-card{background:var(--surface);border:1px solid var(--border);border-radius:18px;
+    padding:16px 16px 14px;box-shadow:0 1px 2px rgba(10,14,30,.12), 0 18px 50px rgba(10,14,30,.32);
+    animation:cal-bubble-in .3s cubic-bezier(.16,1,.3,1) both;}
+  .mom-pop-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;}
+  .mom-pop-id{min-width:0;}
+  .mom-pop-label{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .mom-pop-days{margin-top:4px;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);}
+  .mom-pop-days b{font-family:'Manrope',sans-serif;font-size:24px;font-weight:800;letter-spacing:-.02em;
+    color:var(--violet-dark, var(--violet));margin-right:3px;vertical-align:-2px;}
+  .mom-pop-close{flex:none;width:34px;height:34px;border-radius:50%;border:none;cursor:pointer;
+    background:var(--surface-alt);color:var(--muted);font-size:14px;line-height:1;}
+  .mom-pop-close:hover{color:var(--text);}
+  .mom-pop-close:focus-visible{outline:2px solid var(--violet);outline-offset:2px;}
+  .mom-pop .g-mom{margin:0;padding:0;border:none;}
+  @media (prefers-reduced-motion: reduce){ .mom-pop-card{animation:none;} }
   /* one step under the stack (919), above everything else the stack sits above; fades rather than
      pops, and is visibility:hidden when off so it can never swallow a click while invisible */
   .cal-bubble-scrim{position:fixed;inset:0;z-index:919;background:rgba(8,10,22,.55);

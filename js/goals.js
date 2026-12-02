@@ -635,7 +635,8 @@
     return { good, wasted, run, runSide, last, L, P, trend, series, comparedToWhole: P.n < 2 };
   }
 
-  function momentumLineSvg(series){
+  function momentumLineSvg(series, idp){
+    idp = idp || 'gMom';
     if(series.length < 2) return '';
     const lo = Math.min(0, ...series), hi = Math.max(0, ...series);
     const span = Math.max(1, hi - lo);
@@ -647,23 +648,25 @@
     // red below it — so the colour always says which side of even the rope is on that day
     const area = '0,' + y0 + ' ' + pts + ' 100,' + y0;
     return '<svg class="g-mom-line" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">'
-      + '<defs><clipPath id="gMomUp"><rect x="0" y="0" width="100" height="' + y0 + '"/></clipPath>'
-      + '<clipPath id="gMomDn"><rect x="0" y="' + y0 + '" width="100" height="' + (40 - y0) + '"/></clipPath></defs>'
-      + '<polygon class="g-mom-area up" points="' + area + '" clip-path="url(#gMomUp)"/>'
-      + '<polygon class="g-mom-area dn" points="' + area + '" clip-path="url(#gMomDn)"/>'
+      + '<defs><clipPath id="' + idp + 'Up"><rect x="0" y="0" width="100" height="' + y0 + '"/></clipPath>'
+      + '<clipPath id="' + idp + 'Dn"><rect x="0" y="' + y0 + '" width="100" height="' + (40 - y0) + '"/></clipPath></defs>'
+      + '<polygon class="g-mom-area up" points="' + area + '" clip-path="url(#' + idp + 'Up)"/>'
+      + '<polygon class="g-mom-area dn" points="' + area + '" clip-path="url(#' + idp + 'Dn)"/>'
       + '<line class="g-mom-zero" x1="0" x2="100" y1="' + y0 + '" y2="' + y0 + '"/>'
       + '<polyline class="g-mom-path" points="' + pts + '"/>'
       + '</svg>';
   }
 
-  function momentumHtml(c){
+  function momentumHtml(c, idp){
     const days = mosaicDayTimeline(c);
     const m = momentumOf(days);
     if(m.good + m.wasted === 0) return '';
     const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
-    const badge = m.trend === 'up' ? '<span class="g-mom-badge is-up">▲ Gaining</span>'
-      : m.trend === 'down' ? '<span class="g-mom-badge is-down">▼ Slipping</span>'
+    // 🔥 on fire when gaining, 🥶 cooling off when slipping — the emoji carries the verdict at a
+    // glance, the word stays for anyone who reads the badge rather than looks at it
+    const badge = m.trend === 'up' ? '<span class="g-mom-badge is-up"><span class="g-mom-emo" aria-hidden="true">🔥</span> Gaining</span>'
+      : m.trend === 'down' ? '<span class="g-mom-badge is-down"><span class="g-mom-emo" aria-hidden="true">🥶</span> Slipping</span>'
       : m.trend === 'flat' ? '<span class="g-mom-badge is-flat">▬ Holding</span>' : '';
 
     // knot position = good share, kept off the very ends so it never sits on a label
@@ -704,10 +707,84 @@
       +   '<div class="g-mom-fact g-mom-week"><span class="g-mom-pips">' + pips + '</span>'
       +     '<span>Last 7: <b>' + m.L.good + '–' + lastBad + '</b> <span class="g-mom-vs">' + vs + '</span></span></div>'
       + '</div>'
-      + momentumLineSvg(m.series)
+      + momentumLineSvg(m.series, idp)
       + '<div class="g-mom-axis"><span>Start</span><span>Above the line = winning</span><span>Today</span></div>'
       + '</section>';
   }
+
+  /* ---------- the Momentum popup: the first thing on screen when the app opens ----------
+     The same read-out as the card (momentumHtml(), so the two can't disagree), shown once per page
+     load as a centred card over a dimmed page — the calendar reminder's grammar, and its successor:
+     closing this is what lets the upcoming-events popup through. Four rules.
+       · ORDER is enforced here, not by timing. js/calendar.js hands its show call to
+         afterMomentumPopup(), which runs it at once if this isn't open and queues it if it is — the
+         agenda fetch is async and can resolve before OR after you close this, and either way the
+         events come second. The events are computed when they're SHOWN, not when the fetch landed.
+       · ONE dim layer for both (#calBubbleScrim). Closing this switches it off and the queued
+         calendar show switches it straight back on in the same tick, so the page stays dim across
+         the hand-off instead of flashing bright between the two.
+       · Closing is ✕, a click anywhere outside the card, or Escape — the reminder's rules. The
+         outside-click listener is in the CAPTURE phase for the same reason the reminder's is, and
+         a listener the calendar adds while this click is still being dispatched does not see it
+         (a target's listener list is fixed when dispatch reaches it), so one click can't close both.
+       · It never shows without something to say: no pinned countdown, a countdown already past, or
+         nothing counted yet (momentumHtml() returns '') and the calendar simply goes first. */
+  let momPopupDone = false;
+  let momPopupOpen = false;
+  const momPopupQueue = [];
+  function afterMomentumPopup(fn){
+    if(momPopupOpen) momPopupQueue.push(fn); else fn();
+  }
+  function maybeShowMomentumPopup(){
+    if(momPopupDone) return;
+    momPopupDone = true;
+    const pop = el('momPopup'); if(!pop) return;
+    const c = (state.countdowns || []).find(x=> x.pinned);
+    if(!c) return;
+    const diff = daysLeft(c.date);
+    if(diff < 0) return;
+    const inner = momentumHtml(c, 'gMomPop');
+    if(!inner) return;
+    pop.innerHTML = '<div class="mom-pop-card" role="dialog" aria-modal="true" aria-labelledby="momPopTitle">'
+      + '<div class="mom-pop-top">'
+      +   '<div class="mom-pop-id"><div class="mom-pop-label" id="momPopTitle"></div>'
+      +     '<div class="mom-pop-days"><b>' + diff + '</b> ' + (diff === 1 ? 'day left' : 'days left') + '</div></div>'
+      +   '<button type="button" class="mom-pop-close" aria-label="Close">✕</button>'
+      + '</div>'
+      + inner
+      + '</div>';
+    // set rather than interpolated: the label is user text, and escapeHtml() leaves quotes alone
+    el('momPopTitle').textContent = c.label || 'Countdown';
+    pop.style.display = '';
+    momPopupOpen = true;
+    const scrim = el('calBubbleScrim'); if(scrim) scrim.classList.add('is-on');
+    document.addEventListener('click', onMomPopupOutside, true);
+    document.addEventListener('keydown', onMomPopupKey);
+    // the way out gets focus on a fine pointer only — focusing on touch scrolls, the
+    // scratchWantsAutoFocus() rule
+    const fine = !window.matchMedia || !window.matchMedia('(pointer:coarse)').matches;
+    if(fine){ const x = pop.querySelector('.mom-pop-close'); if(x) try{ x.focus({ preventScroll:true }); }catch(_){} }
+  }
+  function closeMomentumPopup(){
+    if(!momPopupOpen) return;
+    momPopupOpen = false;
+    document.removeEventListener('click', onMomPopupOutside, true);
+    document.removeEventListener('keydown', onMomPopupKey);
+    const pop = el('momPopup');
+    // gone at once rather than animated out: the next popup appears in the same spot in the same
+    // tick, and two centred cards cross-fading over each other reads as a glitch
+    if(pop){ pop.style.display = 'none'; pop.innerHTML = ''; }
+    const scrim = el('calBubbleScrim'); if(scrim) scrim.classList.remove('is-on');
+    momPopupQueue.splice(0).forEach(fn=>{ try{ fn(); }catch(err){ console.error(err); } });
+  }
+  function onMomPopupOutside(e){
+    if(e.target && e.target.closest && e.target.closest('.mom-pop-card')) return;
+    closeMomentumPopup();
+  }
+  function onMomPopupKey(e){ if(e.key === 'Escape') closeMomentumPopup(); }
+  el('momPopup').addEventListener('click', e=>{
+    if(e.target.closest('.mom-pop-close')) closeMomentumPopup();
+  });
 
   /* Perfect / Showed up / Wasted totals (plus Days left) under the map (mosaicDayCounts() in js/countdowns.js
      does the counting, per real day). Shown in both day styles — the counts are about the days,
@@ -858,8 +935,8 @@
 
   /* ---------- heat map — every day between now and the pinned countdown, each dot filled by how
      much of that day's dailies got done. Second in the tab's order, straight under the In progress
-     carousel, and Goals is the tab the app opens on — so the momentum tug of war that leads this
-     card is on screen the moment the app opens. ---------- */
+     carousel. The momentum read-out that leads this card is also what the opening popup shows
+     (maybeShowMomentumPopup()), whatever tab the app lands on. ---------- */
   function renderPinnedCountdown(){
     const slot = el('pinnedCdSlot');
     const c = state.countdowns.find(x=>x.pinned);

@@ -14,6 +14,9 @@
     maybeSyncPinterestCategories(); // no-op unless a Pinterest category hasn't refreshed today yet
     // no-op unless something starts within the lead time; fires once per page load, and its fetch
     // is async so it never delays first paint or hideLoadScreen()
+    // Momentum first, then the calendar — maybeShowMomentumPopup() opens the gate the calendar's
+    // show call waits behind (afterMomentumPopup() in js/goals.js)
+    maybeShowMomentumPopup();
     maybeShowCalendarBubble();
     // logs this visit's device and (asynchronously) its rough location — see js/access.js. Same
     // fires-once-per-page-load slot as the bubble above: its own guard makes the second call a

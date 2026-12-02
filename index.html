@@ -106,9 +106,9 @@
   </div>
 
   <div class="nav" id="navList">
-    <div class="nav-item" data-tab="motivation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0011 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 11-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 002.5 2.5z"/></svg><span class="nav-label">Motivation</span></div>
+    <div class="nav-item active" data-tab="motivation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0011 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 11-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 002.5 2.5z"/></svg><span class="nav-label">Motivation</span></div>
     <div class="nav-item" data-tab="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l3.5-4.5L14 14l4-6"/><circle cx="7" cy="15" r="1.3" fill="currentColor" stroke="none"/><circle cx="18" cy="8" r="1.3" fill="currentColor" stroke="none"/></svg><span class="nav-label">Insights</span></div>
-    <div class="nav-item active" data-tab="goals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg><span class="nav-label">Goals</span><span class="nav-badge" id="goalRiskBadge" style="display:none;"></span></div>
+    <div class="nav-item" data-tab="goals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg><span class="nav-label">Goals</span><span class="nav-badge" id="goalRiskBadge" style="display:none;"></span></div>
     <div class="nav-item" data-tab="habits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg><span class="nav-label">Habits</span><span class="nav-badge" id="habitRiskBadge" style="display:none;"></span></div>
     <div class="nav-item" data-tab="finance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 6.5v11M9 9.2c0-1.3 1.3-2.2 3-2.2s3 .9 3 2c0 1.5-1.6 1.9-3 2.3-1.5.4-3 .9-3 2.4 0 1.1 1.3 2.1 3 2.1s3-.8 3-2"/></svg><span class="nav-label">Finance</span></div>
     <div class="nav-item" data-tab="jobs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M2 13h20"/></svg><span class="nav-label">Jobs</span><span class="nav-badge" id="jobProspectBadge" style="display:none;" title="Applications still sitting in Prospect"></span></div>
@@ -148,15 +148,16 @@
     <div id="insBody"></div>
   </div>
 
-  <!-- GOALS — a dashboard, not a workspace, and the tab the app OPENS on (the only nav-item and
-       .view marked active in this markup; there is no persisted "last tab").
+  <!-- GOALS — a dashboard, not a workspace. (Not the landing tab: Motivation is — the only nav-item
+       and .view marked active in this markup; there is no persisted "last tab". The momentum read-out
+       still greets you on opening, as the popup over whatever tab is showing.)
        Three things, in this order: what's in flight (the In progress carousel — first, so the
        goals you're working on are the first thing you see on opening the app), whether the days
        are being kept up (the heat map, led by its momentum tug of war, then its totals), and where
        it all stands (the progress board, which is also the way into the list). The list itself
        isn't here — it's a sheet the board's counters open, so this stays something you read at a
        glance instead of scrolling past to reach the list. -->
-  <div class="view active" id="view-goals">
+  <div class="view" id="view-goals">
 
     <section class="g-hero" aria-labelledby="gHeroLabel">
       <div class="g-sec-head">
@@ -1942,7 +1943,7 @@
   </div>
 
   <!-- MOTIVATION -->
-  <div class="view" id="view-motivation">
+  <div class="view active" id="view-motivation">
     <div class="motivation-lock" id="motivationLock" style="display:none;">
       <div class="empty">Locked. Enter your PIN to view this tab.</div>
       <button class="btn btn-primary" id="motivationUnlockBtn">Unlock</button>
@@ -1956,8 +1957,8 @@
            snap you out of the Videos pane mid-edit). The default landing pane is SLIDESHOW.
            Which button is .active here, which pane is visible here, motivationActiveSubtab's
            initial value in js/motivation.js and the showMotivationSubTab() call in js/nav.js
-           must all name the same pane. (Goals is the landing tab now; this tab is only ever
-           entered by a click, but the markup still has to agree with the other two.) -->
+           must all name the same pane — Motivation is the hardcoded landing TAB, so this
+           markup is what the first paint shows and nothing clicks it into agreement. -->
       <div class="finance-subnav" data-subtab-sort="motsub">
         <button class="finance-subnav-btn" data-motsub="self" type="button">Self</button>
         <button class="finance-subnav-btn active" data-motsub="slideshow" type="button">Slideshow</button>
@@ -2943,6 +2944,9 @@
      stack keeps pointer-events:none so it never eats a click in the gaps between cards, and a click
      on this layer is simply "outside" to onCalOutsideClick(), which already closes the stack. -->
 <div id="calBubbleScrim" class="cal-bubble-scrim" aria-hidden="true"></div>
+<!-- MOMENTUM POPUP — shown once per page load, before the calendar reminder, over the same dim
+     layer (maybeShowMomentumPopup() in js/goals.js). Body-level for the #calBubbleStack reason. -->
+<div id="momPopup" class="mom-pop" style="display:none;"></div>
 <div id="calBubbleStack" class="cal-bubble-stack" role="status" aria-live="polite"></div>
 
 <!-- LEVEL UP — celebration popup, filled and opened by showLevelUp() in js/goals.js when total

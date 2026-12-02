@@ -453,7 +453,7 @@ state = {
                                        // disagree; the choice is a module variable, never state.
                                        // Momentum (momentumHtml(), goals.js): a tug-of-war rope
                                        // (wasted vs perfect+showed, knot at the good share), a
-                                       // Gaining/Holding/Slipping badge (last 7 calendar days vs
+                                       // 🔥 Gaining / Holding / 🥶 Slipping badge (last 7 calendar days vs
                                        // the 7 before, ±10 points; vs the whole countdown when the
                                        // earlier week has <2 counted days; none if the last has
                                        // <2), the current run, and a line of the rope over time
@@ -1081,7 +1081,10 @@ reaching you on whatever tab you opened is the entire point (the same reason `#v
 sits outside `#view-games`). It sits **in the centre of the screen over a dimmed page**
 (`#calBubbleScrim`, a sibling one step below it at 919): the stack keeps `pointer-events:none`, so a
 click anywhere around the cards lands on the scrim, which is "outside" to the existing capture-phase
-listener and closes the stack — Escape does too. Its `z-index:920` is picked against the ladder: above the mobile
+listener and closes the stack — Escape does too. It is the **second** thing shown on opening the app:
+the **Momentum popup** (`maybeShowMomentumPopup()` in `js/goals.js`, the heat card's momentum read-out
+as a centred card over the same scrim) comes first, and the calendar's show call waits behind it via
+`afterMomentumPopup()` — run at once if Momentum isn't up, queued until it closes if it is. Its `z-index:920` is picked against the ladder: above the mobile
 sticky sidebar (40) so a bar mid-shrink can't clip it, below the scratch page (950) and below the
 1000 modal tier, because a notification must never sit on top of a dialog — and it appears *later*
 in the DOM than `#scratchOverlay`, so the number is what keeps it under rather than the source order. And

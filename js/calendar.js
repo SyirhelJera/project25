@@ -470,10 +470,13 @@
     calBubbleShownThisSession = true;
     // No calendar to read (Claude storage, or no Supabase configured) doesn't mean nothing to show:
     // countdowns are local, so the stack still works in those modes when they're switched on.
-    if(calUnavailable()){ showCalBubbles(nextCalBubbleEvents()); return; }
+    // afterMomentumPopup() (js/goals.js): the Momentum popup is the first thing on opening the app,
+    // so the events wait behind it if it's up — and are worked out when they're SHOWN, not now
+    const showWhenFree = ()=> afterMomentumPopup(()=> showCalBubbles(nextCalBubbleEvents()));
+    if(calUnavailable()){ showWhenFree(); return; }
     // Async on purpose: the bubbles appear when the function returns, never blocking first paint
     // or hideLoadScreen(). Errors are already captured into calError for the pane to show.
-    fetchCalendarAgenda(false).then(()=> showCalBubbles(nextCalBubbleEvents()));
+    fetchCalendarAgenda(false).then(showWhenFree);
   }
 
   /* ---- the bubble's colour comes from the calendar the event is on ----

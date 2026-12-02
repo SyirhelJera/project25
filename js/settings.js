@@ -6,12 +6,15 @@
   // color inputs need a concrete hex to display even when uncustomized — shows the current
   // theme's actual color in that case, without writing anything to state.mosaicColors
   function renderMosaicColorInputs(){
-    if(!state.mosaicColors) state.mosaicColors = { filled:'', today:'', empty:'', perfect:'', perfectGlow:true, perfectStyle:'color', perfectEmoji:'⭐' };
+    if(!state.mosaicColors) state.mosaicColors = { filled:'', today:'', empty:'', perfect:'', perfectGlow:true, perfectStyle:'color', perfectEmoji:'⭐', dayStyle:'fill' };
     const mc = state.mosaicColors;
     el('mcFilledInput').value = mc.filled || computedVarHex('--violet');
     el('mcTodayInput').value = mc.today || computedVarHex('--gold');
     el('mcEmptyInput').value = mc.empty || computedVarHex('--border');
     el('mcPerfectInput').value = mc.perfect || computedVarHex('--gold');
+    document.querySelectorAll('#mosaicDayStyleToggle [data-daystyle]').forEach(b=>{
+      b.classList.toggle('active', b.dataset.daystyle === (mc.dayStyle === 'number' ? 'number' : 'fill'));
+    });
     document.querySelectorAll('#perfectGlowToggle [data-glow]').forEach(b=>{
       b.classList.toggle('active', (b.dataset.glow === 'on') === (mc.perfectGlow !== false));
     });
@@ -638,6 +641,16 @@
     const calBubbleOptions = el('calBubbleOptions');
     if(calBubbleOptions) calBubbleOptions.style.display = (state.calendar.bubbleEnabled !== false) ? '' : 'none';
 
+    const mosaicDayStyleToggle = el('mosaicDayStyleToggle');
+    if(mosaicDayStyleToggle && !mosaicDayStyleToggle.dataset.wired){
+      mosaicDayStyleToggle.dataset.wired = '1';
+      mosaicDayStyleToggle.addEventListener('click', e=>{
+        const btn = e.target.closest('[data-daystyle]');
+        if(!btn) return;
+        state.mosaicColors.dayStyle = btn.dataset.daystyle === 'number' ? 'number' : 'fill';
+        save(); renderGoals(); renderMosaicColorInputs();
+      });
+    }
     const perfectGlowToggle = el('perfectGlowToggle');
     if(perfectGlowToggle && !perfectGlowToggle.dataset.wired){
       perfectGlowToggle.dataset.wired = '1';

@@ -1961,13 +1961,6 @@
   /* Wrapping is the normal case here, not the edge one: a bed time later in the clock than the wake
      time simply means the night crossed midnight, which almost every night does. Equal times are
      rejected rather than read as 24 hours. */
-  /* Minutes between pressing Sleep and being asleep. Read through here, never off state directly,
-     so the clamp has one home — quickactions.js subtracts it from every toggle-logged night. */
-  function sleepDozeMins(){
-    const d = parseFloat(state.fitness.sleepDozeMins);
-    if(isNaN(d) || d < 0) return 30;
-    return Math.min(120, d);
-  }
   function sleepDuration(bed, wake){
     const b = clockMins(bed), w = clockMins(wake);
     if(b == null || w == null || b === w) return null;
@@ -2137,16 +2130,6 @@
       : 'Last logged ' + fmtDate(parseLocalDateStr(latest.date).getTime());
 
     const chips = [];
-    /* A night in progress is the first thing the pane should say — the quick-actions toggle is
-       running, so last night's figure beside it would read as tonight's. It is a chip rather than
-       a replacement for the reading, because the reading is still true of the last night that
-       finished, and the elapsed time is deliberately not live here: this pane isn't the ticker,
-       the bar is. */
-    const pend = (typeof sleepPendingElapsed === 'function') ? sleepPendingElapsed() : null;
-    if(pend != null){
-      chips.push('<span class="fit-chip fit-chip-tier"><span aria-hidden="true">🌙</span> '
-        + escapeHtml('Asleep — ' + fmtDuration(Math.floor(pend/60000)) + ' so far') + '</span>');
-    }
     if(latest){
       const off = latest.mins - goalMins;
       const tone = off >= -15 ? 'good' : off >= -75 ? 'neutral' : 'bad';
@@ -2172,9 +2155,9 @@
      is the charge minus how far into that day you are. Nothing here claims to be alertness — it is
      the goal you set, spread over the day it was meant to cover. Four rules.
 
-       · It charges from the LAST FINISHED night, and while the quick-actions toggle is running it
-         is charging instead — a battery that ignored the night in progress would sit at 0% at the
-         exact moment you are doing the thing that fills it.
+       · It charges from the LAST FINISHED night. (It used to show a "charging" state while the
+         quick-actions sleep toggle was running; that toggle is gone, so every night arrives
+         already finished and there is no in-progress state to draw.)
        · The waking day is 24h − goal, not a typed figure. It is the only definition that makes 100%
          mean "a full night ago" and 0% mean "you are due the next one", and it moves correctly when
          the goal does.
@@ -2194,12 +2177,6 @@
 
   function sleepBattery(){
     const goalMins = sleepGoalHours() * 60;
-    const pend = (typeof sleepPendingElapsed === 'function') ? sleepPendingElapsed() : null;
-    if(pend != null){
-      // asleep: filling toward the goal, and it can pass it — sleeping past the goal is not an
-      // error, so the bar caps at 100% while the caption keeps counting
-      return { state:'charging', level: Math.min(1, pend / (goalMins*60000)), elapsedMs: pend };
-    }
     const log = sleepLog().slice().filter(e=> e.mins > 0 && clockMins(e.wake) != null)
       .sort(sleepChronoCompare);
     const last = log[log.length-1] || null;
@@ -2242,13 +2219,9 @@
     }
 
     const pct = Math.round(b.level * 100);
-    const charging = b.state === 'charging';
-    const tone = charging ? 'good' : sleepBattTone(b.level);
+    const tone = sleepBattTone(b.level);
     let caption, right;
-    if(charging){
-      caption = 'Charging · ' + fmtDuration(Math.floor(b.elapsedMs/60000)) + ' of ' + goalH + 'h';
-      right = pct >= 100 ? 'Full' : fmtDuration(Math.max(0, Math.round(goalH*60 - b.elapsedMs/60000))) + ' to full';
-    } else if(b.level <= 0){
+    if(b.level <= 0){
       caption = 'Flat — running on ' + fmtDuration(b.last.mins) + ' from last night';
       right = 'Due a night';
     } else {
@@ -2263,13 +2236,13 @@
        things. The ticks are at the quarters, drawn inside the track so they show through the fill:
        a bar with no marks on it can only be read as "roughly half". */
     railEl.innerHTML =
-      '<div class="sleep-batt is-'+tone+(charging?' is-charging':'')+'">'
+      '<div class="sleep-batt is-'+tone+'">'
       + '<div class="sleep-batt-body" role="progressbar" aria-valuemin="0" aria-valuemax="100"'
       +   ' aria-valuenow="'+pct+'" aria-label="Sleep battery"'
       +   ' aria-valuetext="'+escapeHtml(pct+'% — '+caption+' · '+right)+'">'
       +   '<span class="sleep-batt-fill" style="width:'+Math.max(0,Math.min(100,pct))+'%"></span>'
       +   '<span class="sleep-batt-ticks" aria-hidden="true"><i></i><i></i><i></i></span>'
-      +   '<span class="sleep-batt-pct">'+pct+'%'+(charging?' <span class="sleep-batt-bolt" aria-hidden="true">⚡</span>':'')+'</span>'
+      +   '<span class="sleep-batt-pct">'+pct+'%</span>'
       + '</div>'
       + '<span class="sleep-batt-nub" aria-hidden="true"></span>'
       + '</div>'
@@ -2682,7 +2655,6 @@
     if(!el('slBed')) return;
     el('slGoal').value = sleepGoalHours();
     el('slBedGoal').value = state.fitness.sleepBedGoal || '';
-    el('slDoze').value = sleepDozeMins();
     renderSleepQualityChips();
     updateSleepHint();
     renderSleepHero();
@@ -2725,15 +2697,5 @@
     el('slBedGoal').addEventListener('input', ()=>{
       state.fitness.sleepBedGoal = el('slBedGoal').value || '';
       debouncedSave();
-    });
-    el('slDoze').addEventListener('input', ()=>{
-      const v = parseFloat(el('slDoze').value);
-      // out of range is ignored rather than clamped mid-typing, the slGoal rule
-      if(!isNaN(v) && v >= 0 && v <= 120){
-        state.fitness.sleepDozeMins = v;
-        debouncedSave();
-        // a running night is being measured against this number, so the cover has to be told
-        if(typeof renderQuickActions === 'function') renderQuickActions();
-      }
     });
   }

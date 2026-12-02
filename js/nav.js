@@ -127,10 +127,8 @@
   })();
 
   /* The mobile tab switcher — a bottom-right FAB you held and slid from to pick a tab — used to
-     live here, and its markup and CSS went with it. It was a second way to do what the navbar
-     already does, and it occupied the one screen position that is reachable with a thumb from
-     every tab. That position is now js/quickactions.js's, which puts things there that can be
-     done from nowhere else. Tabs are changed from the navbar only. */
+     live here, and its markup and CSS went with it. Its corner then held js/quickactions.js's
+     sleep toggle, which has also been removed. Tabs are changed from the navbar only. */
 
   /* Swiping the view left/right to walk to the next tab used to live here. It's gone: tabs are
      changed from the navbar or the hold-and-drag switcher (above) only. Several places in the app

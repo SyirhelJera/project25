@@ -724,6 +724,7 @@
     clearCalBubbles();
     if(!events || !events.length) return;
     events.forEach((ev, i)=> stack.appendChild(calBubbleCard(ev, i)));
+    setCalScrim(true);
     // Once for the batch, not once per card — three dings on top of each other is a noise, not a
     // notification.
     playCalBubbleDing();
@@ -740,6 +741,7 @@
     const stack = el('calBubbleStack');
     clearTimeout(calBubbleTimer);
     document.removeEventListener('click', onCalOutsideClick, true);
+    setCalScrim(false);
     if(!stack) return;
     Array.from(stack.children).forEach((card, i)=> leaveCalCard(card, i*0.04));
   }
@@ -751,6 +753,7 @@
     const stack = el('calBubbleStack');
     clearTimeout(calBubbleTimer);
     document.removeEventListener('click', onCalOutsideClick, true);
+    setCalScrim(false);
     if(stack) stack.innerHTML = '';
   }
 
@@ -779,6 +782,18 @@
      would already be detached from the document, closest('#calBubbleStack') would find nothing, and
      dismissing one card would read as a click outside and take the whole stack with it. Capture
      runs before any of that, while the target is still where it was clicked. */
+  /* The bubbles sit in the middle of the screen over a dimmed page (#calBubbleScrim), so they read
+     as the one thing to look at on opening the app. The scrim is purely visual and the close logic
+     is unchanged: a click on it lands outside #calBubbleStack, which is what onCalOutsideClick()
+     below already treats as "done with these". Escape closes too, the overlay convention. */
+  function setCalScrim(on){
+    const s = el('calBubbleScrim');
+    if(s) s.classList.toggle('is-on', !!on);
+    if(on) document.addEventListener('keydown', onCalEscape);
+    else document.removeEventListener('keydown', onCalEscape);
+  }
+  function onCalEscape(e){ if(e.key === 'Escape') hideCalBubbles(); }
+
   function onCalOutsideClick(e){
     if(e.target && e.target.closest && e.target.closest('#calBubbleStack')) return;
     hideCalBubbles();
@@ -816,6 +831,7 @@
       if(!el('calBubbleStack').querySelector('.cal-bubble:not(.is-leaving)')){
         clearTimeout(calBubbleTimer);
         document.removeEventListener('click', onCalOutsideClick, true);
+        setCalScrim(false);
       }
       return;
     }

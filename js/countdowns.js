@@ -35,6 +35,47 @@
     dateKeys.forEach(k=>{ const f = dailyCompletionFraction(k); if(f!==null){ sum+=f; n++; } });
     return n ? sum/n : null;
   }
+  /* How the countdown's days have gone so far, counted per REAL day (never per mosaic dot, which
+     can be a bucket of several): perfect = every daily done, showed = some but not all, wasted =
+     none at all. Three things kept out of "wasted" on purpose: today (it isn't over — it joins
+     perfect or showed the moment it qualifies, but an untouched morning is not a wasted day),
+     a protected day (excused, the same reason the streaks skip it), and a day with no dailies
+     record (unknown is not zero — the dailyCompletionFraction() null rule). */
+  // The ONE rule that sorts a day into perfect / showed / wasted (or null: not counted). The
+  // totals and the tile highlighting both call it, so a highlighted tile can never disagree with
+  // the number on the box that lit it.
+  function mosaicDayKind(dateKey, todayKey){
+    const f = dailyCompletionFraction(dateKey);
+    if(f === null) return null;
+    if(f >= 1) return 'perfect';
+    if(f > 0) return 'showed';
+    return (dateKey !== todayKey && !isDateProtected(dateKey)) ? 'wasted' : null;
+  }
+  /* Every day of the countdown so far, oldest first, each with its mosaicDayKind() — the single
+     list the totals, the momentum read-out and the tug-of-war line are all derived from, so none
+     of them can count a day the others don't. `isToday` marks the last entry when today is
+     inside the countdown; its kind is null until it qualifies, since it isn't over. */
+  function mosaicDayTimeline(c){
+    const start = new Date(c.createdAt); start.setHours(0,0,0,0);
+    const target = new Date(c.date); target.setHours(0,0,0,0);
+    const now = new Date(); now.setHours(0,0,0,0);
+    const totalDays = Math.max(1, Math.round((target-start)/(1000*3600*24)));
+    const elapsed = Math.round((now-start)/(1000*3600*24));
+    const todayKey = localDateStr(now);
+    const days = [];
+    for(let d = 0; d <= Math.min(elapsed, totalDays - 1); d++){
+      const dt = new Date(start); dt.setDate(start.getDate() + d);
+      const key = localDateStr(dt);
+      days.push({ key, kind: mosaicDayKind(key, todayKey), isToday: key === todayKey });
+    }
+    return days;
+  }
+  function mosaicDayCounts(c){
+    const out = { perfect:0, showed:0, wasted:0 };
+    mosaicDayTimeline(c).forEach(d=>{ if(d.kind) out[d.kind]++; });
+    return out;
+  }
+
   // dot-matrix data for a countdown's pinned widget: one dot per day from creation to target,
   // bucketed down to maxDots for long spans so the grid stays readable. Each elapsed dot also
   // gets a completion `pct` (0-100, null for untouched future days) reflecting that day's
@@ -83,7 +124,16 @@
       for(const k of keys){ const p = protectedDayFor(k); if(p) return p; }
       return null;
     });
-    return { total, filled, todayIdx, pcts, perfects, protecteds };
+    // which total each dot counts toward (mosaicDayKind) - only for a dot that IS one day; a
+    // bucket of several has no single answer, so it simply never lights up
+    const kinds = dateKeys.map((keys, i)=>
+      (keys.length === 1 && (i === todayIdx || i < filled)) ? mosaicDayKind(keys[0], todayKey) : null);
+    // Which weekday the first dot falls on, Sunday = 0 — the heat map's weeks run Sunday to
+    // Saturday by choice, even though the checklist resets and the fitness calendar start theirs
+    // on Monday. Only meaningful when each dot is one day, which is how both the heat map and its
+    // overlay call this now; a bucketed caller just ignores it.
+    const startDow = start.getDay();
+    return { total, filled, todayIdx, pcts, perfects, protecteds, kinds, startDow };
   }
   function renderCountdowns(){
     const list = el('cdList'); list.innerHTML='';

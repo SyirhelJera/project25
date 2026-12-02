@@ -45,8 +45,7 @@ All modules share one global `state` object (defined in `core.js`) and a handful
 - **`persistence.js`** — the `load()`/`save()` layer (see below); also owns the setup/offline/conflict banners.
 - **`protecteddays.js`** — the vacation/sick/event exemption list (Settings tab): `isDateProtected()`/`dateRangeOverlapsProtected()` are the boolean fast path consumed by `habits.js` (streaks) and `checklists.js` (miss-streaks); `protectedDayFor()`/`protectedDayLabel()` return the covering entry and its display name for UI that also has to *show* the exemption and say why — the habit week/month calendars and the goals heat map, which ring protected days in `var(--protected-day, var(--violet))`.
 - **`main.js`** — `renderAll()`, theme switching, kicks off `load()`.
-- **`nav.js`** — tab switching, mobile sticky-header shrink. (The hold-and-drag mobile tab switcher that used to live here is gone; its bottom-right corner is now `quickactions.js`.)
-- **`quickactions.js`** — the fixed bottom-right quick-actions bar. Today: the sleep toggle, see [Sleep tracker](#sleep-tracker).
+- **`nav.js`** — tab switching, mobile sticky-header shrink. (The hold-and-drag mobile tab switcher that used to live here is gone, and so is the quick-actions bar that later held its bottom-right corner.)
 - One file per feature area (`goals.js`, `habits.js`, `finance.js`, `fitness.js`, `valorant.js`, `tft.js`, `checklists.js`, `notes.js`, `scratch.js`, `countdowns.js`, `calendar.js`, `mantras.js`, `backups.js`, `settings.js`, `access.js`, `protecteddays.js`) — each owns its own render function (e.g. `renderGoals()`) and wires its own DOM event listeners directly (no central router/dispatcher).
 - **`insights.js`** — the Insights tab, and the one file that reads across all the others. It loads last for that reason. Read-only: it never mutates `state` and never calls `save()`.
 - **`sw.js`** — service worker; precaches the app shell for offline use (see PWA section).
@@ -426,6 +425,40 @@ state = {
                                        // global exemption list (Settings tab) — startDate/endDate
                                        // are inclusive YYYY-MM-DD strings (endDate===startDate for
                                        // a single day); see protecteddays.js
+  mosaicColors: { filled, today, empty, perfect, perfectGlow, perfectStyle, perfectEmoji, dayStyle },
+                                       // the Goals heat map's look (Settings -> Countdown mosaic).
+                                       // dayStyle 'fill' = a dot that fills up with the day's
+                                       // dailies; 'number' = a tile showing that day's completion
+                                       // as a figure (100, 80…), blank for a day with no record.
+                                       // Laid out in WEEKS: 7 columns, Sunday to Saturday (by
+                                       // choice — checklist resets still count Monday-first), the
+                                       // first row padded to the start day's column, an
+                                       // S M T W T F S header
+                                       // sharing the grid's column template and scrollbar gutter.
+                                       // The Goals card shows EVERY day, one tile each, in a
+                                       // fixed-height scroll box (no bucketing) that opens on
+                                       // today's row and keeps its scroll across re-renders, keyed
+                                       // by countdown; tapping it opens the enlarged overlay.
+                                       // Under the map, in both styles: Perfect / Showed up / Wasted
+                                       // / Days left (daysLeft(), the headline's own figure);
+                                       // the first three counted per real day by mosaicDayCounts()
+                                       // (countdowns.js). Wasted = 0% done; today, protected days
+                                       // and days with no dailies record never count as wasted.
+                                       // Wasted > Perfect + Showed up lights the Wasted box red
+                                       // (pulsing, still under reduced motion); the reverse shows
+                                       // a "You're winning" line. A tie shows neither.
+                                       // Perfect / Showed up / Wasted are toggle buttons: pressing
+                                       // one rings those days and dims the rest (card + overlay).
+                                       // Tiles and totals share mosaicDayKind(), so they can't
+                                       // disagree; the choice is a module variable, never state.
+                                       // Momentum (momentumHtml(), goals.js): a tug-of-war rope
+                                       // (wasted vs perfect+showed, knot at the good share), a
+                                       // Gaining/Holding/Slipping badge (last 7 calendar days vs
+                                       // the 7 before, ±10 points; vs the whole countdown when the
+                                       // earlier week has <2 counted days; none if the last has
+                                       // <2), the current run, and a line of the rope over time
+                                       // (+1 good, -1 wasted). All read one mosaicDayTimeline().
+                                       // Derived on render, nothing stored
   protectedDayColor: ''                  // color protected days are ringed in, on the habit
                                        // calendars AND the goals heat map — hence top-level rather
                                        // than part of mosaicColors. '' = the theme's violet;
@@ -846,17 +879,13 @@ Bars rather than a line, because intake is a set of separate days and an unlogge
 
 ### Sleep tracker
 
-The Fitness tab's fourth pane (`renderSleep()` and the `SLEEP` section of `js/fitness.js`, `#fittab-sleep`) plus the **quick-actions bar** that feeds it (`js/quickactions.js`).
+The Fitness tab's fourth pane (`renderSleep()` and the `SLEEP` section of `js/fitness.js`, `#fittab-sleep`) Nights are entered in the pane's own bed/wake row. (A bottom-right quick-actions *Sleep / Awake* toggle used to stamp them off the clock, with a full-screen sleep view and a settle-time offset; all three were removed.)
 
 **A night is two clock times, not a number of hours.** Records are `{date, bed:'HH:MM', wake:'HH:MM', mins, quality?}` in `state.fitness.sleepLog` — the same flat dated-array shape as `weightLog` and `calorieLog`, riding the same shared blob. Typing "7.5" would be a calculation you had already had to do, and the two times are also what the bedtime-consistency figure is measured from. `mins` is derived at write time rather than at read time, so the wrap across midnight is resolved once instead of on every repaint.
 
 **A night is filed under the date you WOKE UP on.** A sleep crossing midnight otherwise belongs to two dates and neither holds the whole of it. That one rule is why the manual log row says "last night", and why the toggle stamps the wake date rather than the bed date.
 
-**The toggle is the intended way in; the fields are for corrections.** The bottom-right quick-actions bar carries one button: 🌙 *Sleep* stamps `state.fitness.sleepPending` with the current time, and ☀️ *Awake* reads the elapsed time off the clock, writes the night through `upsertSleepLog()` and clears the stamp. The Sleep pane's bed/wake fields are a form you fill in afterwards, from memory, asking for exactly the two times you are least able to type — you press "going to sleep" with the lights already off. They stay for fixing a time and for backfilling a night the toggle missed.
-
-Five rules hold the toggle up. The pending night is **one timestamp in `state`, never a running timer** — the app is shut for the whole of what is being measured, so anything in memory would be gone by morning; elapsed is always `now − stamp`, which is also why a reload, a sleeping phone and a second device all agree about it. It writes through **fitness.js's own `upsertSleepLog()`**, never straight into `state.fitness.sleepLog`, so the record shape and the wake-date rule keep one owner. Both ends **confirm before writing an implausible night** rather than silently recording one — under 20 minutes reads as a mis-tap, over 16 hours as a toggle you forgot to end, and both would quietly poison every average in the pane; cancelling *discards* the timer, because the alternative is a pill stuck on a number you have already declined with no other way to clear it. The pill **counts up once a minute and only while a night is actually running** (and not while the tab is hidden, where the interval is throttled anyway — it redraws on the way back instead). And the bar is **hidden outright for a read-only guest**: guest edits normally look applied until reload, the standing cost documented in CLAUDE.md, but this control's entire state is one write, and a toggle that flips, counts all night and then loses the night is worse than one that was never offered.
-
-**The battery** (`sleepBattery()` / `renderSleepBattery()`, in the Sleep hero's rail slot) is the pane's live reading: how much of last night you are still running on, right now. A full night charges it to 100% and it empties across the hours you would normally be awake, so a short night both starts lower *and* runs out earlier — a static "you slept 6h" says what happened, this says what it is costing you at 4pm. The maths is one line and claims to be nothing more: charge is `min(1, slept / goal)`, the waking day is `24h − goal` (16h on an 8h goal), and the level is the charge minus how far into that day you are. On an 8h goal a full night reads 100% on waking, 50% eight hours later and flat at the sixteenth hour; five hours reads 63% on waking and is flat by mid-afternoon. Four rules. It charges from the **last finished night**, and while the quick-actions toggle is running it is **charging** instead — a battery that ignored the night in progress would sit at 0% at the exact moment you are doing the thing that fills it. The waking day is `24h − goal` rather than a typed figure, the only definition under which 100% means "a full night ago" and 0% means "you are due the next one", and it moves correctly when the goal does. A night older than 30 hours is drawn as a **prompt, not a flat battery**: 0% is a claim about right now, and if the newest record is Tuesday's the honest answer is that there is no reading. And it redraws on a **minute timer that exists only while this pane is the visible one and the tab is in front** — the same gate `syncValLivePolling()` and `syncTftLobbyPolling()` use, for the same reason. Visually it is a battery rather than another rail — a nub on the right, quarter ticks drawn *over* the fill so they stay readable as it passes them — because the Weight hero carries a progress rail in the same slot and the two panes must not look like they are saying the same thing about different numbers.
+**The battery** (`sleepBattery()` / `renderSleepBattery()`, in the Sleep hero's rail slot) is the pane's live reading: how much of last night you are still running on, right now. A full night charges it to 100% and it empties across the hours you would normally be awake, so a short night both starts lower *and* runs out earlier — a static "you slept 6h" says what happened, this says what it is costing you at 4pm. The maths is one line and claims to be nothing more: charge is `min(1, slept / goal)`, the waking day is `24h − goal` (16h on an 8h goal), and the level is the charge minus how far into that day you are. On an 8h goal a full night reads 100% on waking, 50% eight hours later and flat at the sixteenth hour; five hours reads 63% on waking and is flat by mid-afternoon. Four rules. It charges from the **last finished night** (there is no in-progress state since the sleep toggle went). The waking day is `24h − goal` rather than a typed figure, the only definition under which 100% means "a full night ago" and 0% means "you are due the next one", and it moves correctly when the goal does. A night older than 30 hours is drawn as a **prompt, not a flat battery**: 0% is a claim about right now, and if the newest record is Tuesday's the honest answer is that there is no reading. And it redraws on a **minute timer that exists only while this pane is the visible one and the tab is in front** — the same gate `syncValLivePolling()` and `syncTftLobbyPolling()` use, for the same reason. Visually it is a battery rather than another rail — a nub on the right, quarter ticks drawn *over* the fill so they stay readable as it passes them — because the Weight hero carries a progress rail in the same slot and the two panes must not look like they are saying the same thing about different numbers.
 
 **The review panel** (`sleepReview()`) is the calorie panel's contract repeated: one function works out everything the verdict, the stat cards and the chart state, so the three can never disagree about the same window. Averages are over the nights **actually logged**, never over the window — a missing night is unknown, and counting it as zero would invent an all-nighter. **Sleep debt only ever sums the shortfalls**: a long lie-in does not give back the sleep an earlier night lost, so letting surplus cancel shortfall would read a wrecked week with one 11-hour Sunday as a week with no debt at all. Bedtimes are placed on a **midnight-centred axis** (23:30 is −30, 00:30 is +30) before the spread is taken, or someone who goes to bed either side of midnight reads as varying by 23 hours rather than by one. Consistency is reported as a clause of the duration verdict and never as its own — a steady five hours is not a good week. The chart is the intake chart's geometry for the intake chart's reasons: bars because nights are separate quantities and an unlogged night has to read as a gap, a zero baseline because a truncated one draws six hours as half of eight, a dashed goal line as a neutral annotation over them, and its own `ResizeObserver` since this pane can be the one being resized while the other three are `display:none`.
 
@@ -1049,12 +1078,10 @@ announces "Work, button" whether that calendar is on the agenda or not.
 Three placement rules it depends on. The bubble is a **body-level sibling of `.main`**, never inside
 `#view-time` — `.view{display:none}` would hide it whenever the Time tab wasn't the active one, and
 reaching you on whatever tab you opened is the entire point (the same reason `#valItemPreviewOverlay`
-sits outside `#view-games`). It sits **top right, tucked under the navbar**, offset by
-`--nav-h` — the sticky bar's measured height, published by `js/nav.js` and kept live by a
-`ResizeObserver`, so the bubble follows the bar as it shrinks on scroll. That property is exactly
-`0` above the mobile breakpoint, where the nav is a left sidebar and the corner is already clear, so
-one rule serves both layouts; it also already includes `env(safe-area-inset-top)`, so adding the
-inset again would double-count it. Its `z-index:920` is picked against the ladder: above the mobile
+sits outside `#view-games`). It sits **in the centre of the screen over a dimmed page**
+(`#calBubbleScrim`, a sibling one step below it at 919): the stack keeps `pointer-events:none`, so a
+click anywhere around the cards lands on the scrim, which is "outside" to the existing capture-phase
+listener and closes the stack — Escape does too. Its `z-index:920` is picked against the ladder: above the mobile
 sticky sidebar (40) so a bar mid-shrink can't clip it, below the scratch page (950) and below the
 1000 modal tier, because a notification must never sit on top of a dialog — and it appears *later*
 in the DOM than `#scratchOverlay`, so the number is what keeps it under rather than the source order. And
@@ -1297,7 +1324,6 @@ js/
   main.js                           renderAll(), theme switching, boot (load())
   nav.js                            tab switching, mobile gestures
   subtaborder.js                    drag-to-reorder for every sub-tab strip (data-subtab-sort) + Settings reset
-  quickactions.js                   fixed bottom-right quick-actions bar (the sleep toggle)
   music.js                          background music for a checklist Play session (YouTube IFrame player)
   board.js                          Board of Advisers — adviser roster, prompt maker, consult log (no API calls)
   avatar.js                         the Motivation -> Self figure: layer stack, checklist-driven axes, PNG slots

@@ -273,16 +273,13 @@
     state.fitness.sleepLog.forEach(rec=>{ if(!rec.id) rec.id = uid(); });
     if(!(state.fitness.sleepGoal > 0)) state.fitness.sleepGoal = 8;
     if(typeof state.fitness.sleepBedGoal !== 'string') state.fitness.sleepBedGoal = '';
-    // The night currently being slept, as ONE timestamp — the quick-actions sleep toggle stamps it
-    // on the way to bed and clears it on waking (js/quickactions.js). It is persisted rather than
-    // held in memory for the obvious reason: the app is shut for the whole of what it measures.
-    if(!state.fitness.sleepPending || !state.fitness.sleepPending.at) state.fitness.sleepPending = null;
-    // How long it takes you to actually drop off after pressing Sleep. 0 is a legitimate answer
-    // (someone who falls asleep instantly), so this is clamped rather than defaulted-if-falsy.
-    {
-      const d = parseFloat(state.fitness.sleepDozeMins);
-      state.fitness.sleepDozeMins = (isNaN(d) || d < 0) ? 30 : Math.min(120, d);
-    }
+    // sleepPending was the night-in-progress stamp of the quick-actions sleep toggle, which is
+    // gone — nothing can start or end a night any more, so a stamp left over from it would sit in
+    // the shared row forever. Cleared on load; it leaves the row with the next ordinary save.
+    state.fitness.sleepPending = null;
+    // sleepDozeMins was the "minutes to fall asleep" offset the quick-actions sleep toggle
+    // subtracted from each night; it went with the toggle. Dropped so it doesn't ride the row.
+    delete state.fitness.sleepDozeMins;
     state.valorant = parsed.valorant || { apiKey:'', accounts:[], selectedAccountId:null, sortMode:'manual', wishlist:{} };
     if(!state.valorant.apiKey) state.valorant.apiKey = '';
     if(!state.valorant.accounts) state.valorant.accounts = [];
@@ -638,6 +635,8 @@
     if(state.mosaicColors.perfectGlow === undefined) state.mosaicColors.perfectGlow = true;
     if(state.mosaicColors.perfectStyle === undefined) state.mosaicColors.perfectStyle = 'color';
     if(state.mosaicColors.perfectEmoji === undefined) state.mosaicColors.perfectEmoji = '⭐';
+    // anything saved before the Numbers style existed was the fill dot
+    if(state.mosaicColors.dayStyle !== 'number') state.mosaicColors.dayStyle = 'fill';
     state.dailyActivity = parsed.dailyActivity || {};
     state.habitDayTasks = parsed.habitDayTasks || {};
     state.protectedDays = parsed.protectedDays || [];

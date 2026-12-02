@@ -527,11 +527,244 @@
   }
 
   // builds the dot <div>s for a {total,filled,todayIdx,pcts,perfects} mosaicDots() result —
-  // shared by the compact pinned-countdown mosaic and the expanded overlay (which just passes an
-  // uncapped maxDots so `total` is the real day count instead of the CD_MOSAIC_MAX_DOTS-bucketed one)
-  function mosaicDotsHtml({ total, filled, todayIdx, pcts, perfects, protecteds }){
+  // shared by the compact pinned-countdown mosaic and the expanded overlay. Both pass an uncapped
+  // maxDots, so `total` is the real day count — the compact one scrolls instead of bucketing.
+  /* Settings → Countdown mosaic → Day style. 'number' draws each elapsed day as a tile carrying
+     its completion as a figure (100, 80…) rather than a dot that fills up. The containers take an
+     .is-num class from mosaicNumMode() and the dots carry the figure as their text, so the one
+     builder below serves both styles, the compact map and the overlay alike. */
+  function mosaicNumMode(){ return !!(state.mosaicColors && state.mosaicColors.dayStyle === 'number'); }
+
+  /* The compact map shows EVERY day, one tile each, in a fixed-height box that scrolls — it used
+     to bucket several days into one dot past a cap (180 dots, 56 tiles), so a tile could be an
+     average and the map never showed the real day count. Two things make the scroll box livable:
+     it opens on TODAY, the row you actually came to look at, and it keeps where you scrolled to
+     across re-renders — renderGoals() rebuilds this card after every save, and snapping back to
+     today each time would make reading back through the past impossible. The memory is keyed by
+     countdown, so pinning a different one starts it at its own today. */
+  let heatScroll = { id:null, top:0 };
+
+  /* Which tally is lit (Perfect / Showed up / Wasted), or null. A module variable, never state -
+     it's a way of looking at the map, not something to keep - and one value for both the card
+     and the enlarged overlay, so lighting Wasted and then tapping to enlarge keeps them lit.
+     It survives the card's re-render after a save, like the scroll position above. */
+  let heatHighlight = null;
+  function applyHeatHighlight(){
+    document.querySelectorAll('.g-heat-grid, #mosaicOverlayGrid').forEach(g=>{
+      if(heatHighlight) g.dataset.hl = heatHighlight; else delete g.dataset.hl;
+    });
+    document.querySelectorAll('.g-heat-stat[data-kind]').forEach(b=>{
+      const on = b.dataset.kind === heatHighlight;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function setHeatHighlight(kind){
+    heatHighlight = heatHighlight === kind ? null : kind;
+    applyHeatHighlight();
+    // Bring the latest lit day into view when none is on screen: in a long countdown the wasted
+    // days can all sit above the today-centred scroll position, and lighting tiles nobody can
+    // see reads as the button doing nothing. The grid's scroll listener records the new position.
+    if(!heatHighlight) return;
+    document.querySelectorAll('.g-heat-grid').forEach(g=>{
+      if(!g.clientHeight || g.scrollHeight <= g.clientHeight) return;
+      const lit = g.querySelectorAll('[data-kind="'+heatHighlight+'"]');
+      if(!lit.length) return;
+      const top = g.scrollTop, bottom = top + g.clientHeight;
+      const seen = Array.prototype.some.call(lit, t=> t.offsetTop >= top && t.offsetTop + t.offsetHeight <= bottom);
+      if(!seen) g.scrollTop = Math.max(0, lit[lit.length - 1].offsetTop - g.clientHeight / 3);
+    });
+  }
+  // the overlay's stats box is static markup, so it's delegated once here
+  el('mosaicOverlayStats').addEventListener('click', e=>{
+    const b = e.target.closest('.g-heat-stat[data-kind]');
+    if(b && !b.disabled) setHeatHighlight(b.dataset.kind);
+  });
+  function updateHeatFade(grid){
+    const more = grid.scrollHeight - grid.clientHeight;
+    grid.classList.toggle('fade-top', more > 1 && grid.scrollTop > 2);
+    grid.classList.toggle('fade-bottom', more > 1 && grid.scrollTop < more - 2);
+  }
+
+  /* ---------- momentum: who is winning the tug of war, and which way it's moving ----------
+     Three read-outs off one mosaicDayTimeline() (js/countdowns.js), so they can't disagree with
+     the totals above them:
+       - the ROPE: wasted days pull left, perfect + showed-up days pull right, and the knot sits
+         at the good share of every counted day. The centre tick is "even";
+       - the BADGE: the last 7 days' good share against the 7 before. A swing of more than 10
+         points is Gaining / Slipping, anything less is Holding. With fewer than 2 counted days
+         in the earlier week there is nothing to compare, so the last 7 are measured against the
+         whole countdown instead; with fewer than 2 in the last week there is no badge at all;
+       - the LINE: the rope's position over time — every good day pulls it up one, every wasted
+         day down one, so above the centre line is winning and the slope IS the momentum.
+     Days that count for nothing (no record, protected, today still in progress) neither pull
+     nor break a run: they are skipped, the streak rule protected days already follow. */
+  const MOM_WINDOW = 7;
+  const MOM_SWING = 0.10;
+  const momIsGood = k => k === 'perfect' || k === 'showed';
+
+  function momentumOf(days){
+    const counted = days.filter(d=> d.kind);
+    const good = counted.filter(d=> momIsGood(d.kind)).length;
+    const wasted = counted.length - good;
+    // current run: walk back from the newest counted day while the side stays the same
+    let run = 0, runSide = null;
+    for(let i = counted.length - 1; i >= 0; i--){
+      const side = momIsGood(counted[i].kind) ? 'good' : 'wasted';
+      if(runSide === null) runSide = side;
+      if(side !== runSide) break;
+      run++;
+    }
+    // the two 7-day windows are CALENDAR days ending today, so a run of skipped days shows up as
+    // an empty week rather than silently borrowing older days to fill one
+    const last = days.slice(-MOM_WINDOW), prev = days.slice(-MOM_WINDOW * 2, -MOM_WINDOW);
+    const rate = arr => {
+      const c = arr.filter(d=> d.kind);
+      return { n: c.length, good: c.filter(d=> momIsGood(d.kind)).length, r: c.length ? c.filter(d=> momIsGood(d.kind)).length / c.length : 0 };
+    };
+    const L = rate(last), P = rate(prev);
+    const base = P.n >= 2 ? P.r : (counted.length ? good / counted.length : 0);
+    let trend = null;
+    if(L.n >= 2){
+      const d = L.r - base;
+      trend = d > MOM_SWING ? 'up' : d < -MOM_SWING ? 'down' : 'flat';
+    }
+    // cumulative net for the line: +1 good, -1 wasted, flat across days that don't count
+    let net = 0;
+    const series = days.map(d=>{ if(d.kind) net += momIsGood(d.kind) ? 1 : -1; return net; });
+    return { good, wasted, run, runSide, last, L, P, trend, series, comparedToWhole: P.n < 2 };
+  }
+
+  function momentumLineSvg(series){
+    if(series.length < 2) return '';
+    const lo = Math.min(0, ...series), hi = Math.max(0, ...series);
+    const span = Math.max(1, hi - lo);
+    const y = v => (2 + (hi - v) / span * 36).toFixed(2);   // 2..38 inside a 0..40 box
+    const x = i => (i / (series.length - 1) * 100).toFixed(2);
+    const pts = series.map((v, i)=> x(i) + ',' + y(v)).join(' ');
+    const y0 = y(0);
+    // one area under the line, painted twice through two clips: green above the centre line,
+    // red below it — so the colour always says which side of even the rope is on that day
+    const area = '0,' + y0 + ' ' + pts + ' 100,' + y0;
+    return '<svg class="g-mom-line" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">'
+      + '<defs><clipPath id="gMomUp"><rect x="0" y="0" width="100" height="' + y0 + '"/></clipPath>'
+      + '<clipPath id="gMomDn"><rect x="0" y="' + y0 + '" width="100" height="' + (40 - y0) + '"/></clipPath></defs>'
+      + '<polygon class="g-mom-area up" points="' + area + '" clip-path="url(#gMomUp)"/>'
+      + '<polygon class="g-mom-area dn" points="' + area + '" clip-path="url(#gMomDn)"/>'
+      + '<line class="g-mom-zero" x1="0" x2="100" y1="' + y0 + '" y2="' + y0 + '"/>'
+      + '<polyline class="g-mom-path" points="' + pts + '"/>'
+      + '</svg>';
+  }
+
+  function momentumHtml(c){
+    const days = mosaicDayTimeline(c);
+    const m = momentumOf(days);
+    if(m.good + m.wasted === 0) return '';
+    const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+
+    const badge = m.trend === 'up' ? '<span class="g-mom-badge is-up">▲ Gaining</span>'
+      : m.trend === 'down' ? '<span class="g-mom-badge is-down">▼ Slipping</span>'
+      : m.trend === 'flat' ? '<span class="g-mom-badge is-flat">▬ Holding</span>' : '';
+
+    // knot position = good share, kept off the very ends so it never sits on a label
+    const share = m.good / (m.good + m.wasted);
+    const pos = Math.max(4, Math.min(96, share * 100));
+    const side = share > 0.5 ? 'good' : share < 0.5 ? 'wasted' : 'even';
+    const fillL = Math.min(pos, 50), fillW = Math.abs(pos - 50);
+    const rope = '<div class="g-mom-rope" role="img" aria-label="Tug of war: '
+        + plural(m.good, 'good day') + ' against ' + m.wasted + ' wasted">'
+      + '<div class="g-mom-end is-wasted"><b>' + m.wasted + '</b><span>Wasted</span></div>'
+      + '<div class="g-mom-track is-' + side + '">'
+      +   '<i class="g-mom-centre"></i>'
+      +   '<i class="g-mom-pull" style="left:' + fillL + '%;width:' + fillW + '%"></i>'
+      +   '<i class="g-mom-knot' + (m.trend === 'up' ? ' pull-up' : m.trend === 'down' ? ' pull-down' : '') + '" style="left:' + pos + '%"></i>'
+      + '</div>'
+      + '<div class="g-mom-end is-good"><b>' + m.good + '</b><span>Showed up</span></div>'
+      + '</div>';
+
+    const runText = m.runSide === 'good'
+      ? '<b class="is-good">' + m.run + '</b> good ' + (m.run === 1 ? 'day' : 'days') + ' in a row'
+      : '<b class="is-wasted">' + m.run + '</b> wasted ' + (m.run === 1 ? 'day' : 'days') + ' in a row';
+    // the last 7 calendar days as pips, oldest left: the same marks the map uses, and today
+    // dashed while it's still open
+    const pips = m.last.map(d=>{
+      const cls = d.kind ? 'is-' + d.kind : (d.isToday ? 'is-open' : 'is-none');
+      return '<i class="g-mom-pip ' + cls + '" title="' + d.key + (d.kind ? ' · ' + d.kind : d.isToday ? ' · today, still open' : ' · not counted') + '"></i>';
+    }).join('');
+    const lastBad = m.L.n - m.L.good;
+    const vs = m.comparedToWhole
+      ? 'vs the whole countdown'
+      : 'vs ' + m.P.good + '–' + (m.P.n - m.P.good) + ' the week before';
+
+    return '<section class="g-mom" aria-label="Momentum">'
+      + '<div class="g-mom-head"><span class="g-mom-title">Momentum</span>' + badge + '</div>'
+      + rope
+      + '<div class="g-mom-facts">'
+      +   '<div class="g-mom-fact">' + runText + '</div>'
+      +   '<div class="g-mom-fact g-mom-week"><span class="g-mom-pips">' + pips + '</span>'
+      +     '<span>Last 7: <b>' + m.L.good + '–' + lastBad + '</b> <span class="g-mom-vs">' + vs + '</span></span></div>'
+      + '</div>'
+      + momentumLineSvg(m.series)
+      + '<div class="g-mom-axis"><span>Start</span><span>Above the line = winning</span><span>Today</span></div>'
+      + '</section>';
+  }
+
+  /* Perfect / Showed up / Wasted totals (plus Days left) under the map (mosaicDayCounts() in js/countdowns.js
+     does the counting, per real day). Shown in both day styles — the counts are about the days,
+     not about how they're drawn. Each swatch repeats the mark it counts: the perfect highlight,
+     a part-filled day, an empty one. */
+  function mosaicStatsHtml(c){
+    const n = mosaicDayCounts(c);
+    const mc = state.mosaicColors || {};
+    // the Perfect swatch is whatever marks a perfect day on the map — the emoji itself when that's
+    // the chosen style. A real element rather than a ::before: attr() in a pseudo-element reads
+    // the label's attributes, not the stat's, so the emoji never reached it that way.
+    const emoji = (mc.perfectGlow !== false && mc.perfectStyle === 'emoji') ? escapeHtml(mc.perfectEmoji || '⭐') : '';
+    // The scoreboard: days you showed up for at all (perfect or not) against days you didn't.
+    // Losing lights the Wasted box red; winning says so in a line underneath. A tie is neither,
+    // and so is a countdown with nothing counted yet — nobody is winning a game not yet played.
+    const good = n.perfect + n.showed;
+    const losing = n.wasted > good;
+    const winning = good > n.wasted;
+    // The three tallies are toggle buttons (kind set): pressing one lights those days on the map
+    // - see setHeatHighlight(). Days left has no kind and stays a plain box. A tally of 0 is
+    // disabled, since lighting nothing would just dim the whole map.
+    const stat = (cls, num, label, hint, sw, kind) => {
+      const inner = '<span class="g-heat-stat-num">'+num+'</span>'
+        + '<span class="g-heat-stat-label"><span class="g-heat-stat-sw'+(sw ? ' is-emoji' : '')+'" aria-hidden="true">'+(sw||'')+'</span>'+label+'</span>';
+      return kind
+        ? '<button type="button" class="g-heat-stat '+cls+'" data-kind="'+kind+'" aria-pressed="false"'
+          + (num ? '' : ' disabled') + ' title="'+hint+' - click to highlight these days">'+inner+'</button>'
+        : '<div class="g-heat-stat '+cls+'" title="'+hint+'">'+inner+'</div>';
+    };
+    return '<div class="g-heat-stats">'
+      + stat('is-perfect', n.perfect, 'Perfect', 'Every daily done', emoji, 'perfect')
+      + stat('is-showed', n.showed, 'Showed up', 'Some dailies done, not all', '', 'showed')
+      + stat('is-wasted'+(n.wasted ? ' has-any' : '')+(losing ? ' is-losing' : ''), n.wasted, 'Wasted', 'No dailies done (today and protected days never count here)', '', 'wasted')
+      // what's still in play, beside what's already been spent — daysLeft() is the same figure
+      // the card's headline shows, so the two can't disagree
+      + stat('is-left', Math.max(0, daysLeft(c.date)), 'Days left', 'Days until the countdown ends')
+      + '</div>'
+      + (winning
+        ? '<p class="g-heat-verdict">You’re winning — '+good+' '+(good === 1 ? 'day' : 'days')
+          + ' showed up, '+n.wasted+' wasted.</p>'
+        : '');
+  }
+
+  /* The map is laid out in WEEKS: seven columns, Sunday to Saturday, every row one calendar week. So the
+     first day is pushed along by blank pads to its own weekday column (startDow), and a header of
+     weekday letters sits above — renderPinnedCountdown() and the overlay both put mosaicWeekHead()
+     over the grid. The pads carry no class the rest of the map reads: they are not days. */
+  const MOSAIC_WEEKDAYS = ['S','M','T','W','T','F','S'];
+  function mosaicWeekHead(numMode){
+    return '<div class="cd-mosaic-week'+(numMode ? ' is-num' : '')+'" aria-hidden="true">'
+      + MOSAIC_WEEKDAYS.map(d=> '<span>'+d+'</span>').join('') + '</div>';
+  }
+
+  function mosaicDotsHtml({ total, filled, todayIdx, pcts, perfects, protecteds, kinds, startDow }){
     // user-editable in Settings → Countdown Mosaic Colors → "Highlight off" disables this entirely
     const mc = state.mosaicColors || {};
+    const numMode = mosaicNumMode();
     const highlightOn = mc.perfectGlow !== false;
     const style = mc.perfectStyle || 'color';
     const emoji = mc.perfectEmoji || '⭐';
@@ -539,6 +772,7 @@
     // user text — so anything headed for an attribute needs the quotes escaped as well
     const attrText = s => escapeHtml(s).replace(/"/g,'&quot;');
     let dots = '';
+    for(let p = 0; p < (startDow || 0); p++) dots += '<div class="cd-mosaic-pad" aria-hidden="true"></div>';
     for(let i=0;i<total;i++){
       let cls = 'cd-mosaic-dot';
       const isToday = i===todayIdx, isPast = i<filled;
@@ -551,12 +785,23 @@
         // liquid bottom-to-top fill instead of a flat intensity color, driven by a CSS custom
         // property so one gradient rule (see .cd-mosaic-dot.has-fill in styles.css) handles every %
         cls += ' has-fill';
-        attrs += ' style="--fill-pct:'+(pcts[i]||0)+'%"';
+        // --num-mix is the Numbers style's tint: at most 45% strength, so the figure on top stays
+        // readable in --text on every theme instead of needing its own colour per shade
+        attrs += ' style="--fill-pct:'+(pcts[i]||0)+'%;--num-mix:'+Math.round((pcts[i]||0)*0.45)+'%"';
       }
-      if(highlightOn && perfects && perfects[i] && (isToday || isPast)){
+      const perfectShown = highlightOn && perfects && perfects[i] && (isToday || isPast);
+      if(perfectShown){
         cls += ' perfect perfect-'+style;
         titles.push('Perfect day!');
         if(style === 'emoji') attrs += ' data-emoji="'+attrText(emoji)+'"';
+      }
+      // the figure itself: blank, not 0, for a day with no dailies record (pcts[i] is null there —
+      // a false 0 would read as a day you skipped). It stays on a perfect day under every style —
+      // the emoji moves to a corner badge in this mode rather than replacing the 100.
+      let label = '';
+      if(numMode && (isToday || isPast) && pcts[i] != null){
+        label = String(pcts[i]);
+        if(!titles.length) titles.push(pcts[i] + '% of dailies done');
       }
       // not gated on isToday||isPast, unlike the perfect highlight: a vacation still ahead of you
       // is worth seeing on the map
@@ -564,8 +809,9 @@
         cls += ' pd-protected';
         titles.push('Protected day — ' + protectedDayLabel(protecteds[i]));
       }
+      if(kinds && kinds[i]) attrs += ' data-kind="'+kinds[i]+'"';
       if(titles.length) attrs += ' title="'+attrText(titles.join(' · '))+'"';
-      dots += '<div class="'+cls+'"'+attrs+'></div>';
+      dots += '<div class="'+cls+'"'+attrs+'>'+label+'</div>';
     }
     return dots;
   }
@@ -574,7 +820,9 @@
   // when the user recolors the mosaic in Settings.
   function mosaicLegendHtml(){
     const dot = p => '<div class="cd-mosaic-dot has-fill" style="--fill-pct:'+p+'%"></div>';
-    let html = '<span>Less</span>' + dot(6) + dot(35) + dot(70) + dot(100) + '<span>More</span>';
+    let html = mosaicNumMode()
+      ? '<span>% of dailies done each day</span>'
+      : '<span>Less</span>' + dot(6) + dot(35) + dot(70) + dot(100) + '<span>More</span>';
     // only worth the space once there's actually a ringed dot on the map to explain
     if(state.protectedDays && state.protectedDays.length)
       html += '<div class="cd-mosaic-dot pd-protected"></div><span>Protected</span>';
@@ -588,7 +836,11 @@
     const data = mosaicDots(c, Infinity);
     mosaicReturnFocus = document.activeElement;
     el('mosaicOverlayTitle').textContent = c.label + ' — ' + data.total + ' days';
+    el('mosaicOverlayGrid').classList.toggle('is-num', mosaicNumMode());
+    el('mosaicOverlayWeek').outerHTML = mosaicWeekHead(mosaicNumMode()).replace('<div class="', '<div id="mosaicOverlayWeek" class="');
     el('mosaicOverlayGrid').innerHTML = mosaicDotsHtml(data);
+    el('mosaicOverlayStats').innerHTML = mosaicStatsHtml(c);
+    applyHeatHighlight();
     el('mosaicOverlayLegend').innerHTML = mosaicLegendHtml();
     el('mosaicOverlay').style.display = 'flex';
     el('mosaicOverlayClose').focus();
@@ -605,9 +857,9 @@
   });
 
   /* ---------- heat map — every day between now and the pinned countdown, each dot filled by how
-     much of that day's dailies got done. Second in the tab's order, under the carousel: the grid
-     is the content and the day count is its caption, which is why the figure here is smaller than
-     the hero cards it sits below. ---------- */
+     much of that day's dailies got done. Second in the tab's order, straight under the In progress
+     carousel, and Goals is the tab the app opens on — so the momentum tug of war that leads this
+     card is on screen the moment the app opens. ---------- */
   function renderPinnedCountdown(){
     const slot = el('pinnedCdSlot');
     const c = state.countdowns.find(x=>x.pinned);
@@ -634,17 +886,47 @@
     if(!past){
       // a div rather than a <button>: the dots are block children, and a grid-display button is
       // still shaky on older engines. role + tabindex + the keydown below make it operable anyway.
-      html += '<div class="cd-mosaic g-heat-grid" role="button" tabindex="0">'+mosaicDotsHtml(mosaicDots(c))+'</div>'
+      const numMode = mosaicNumMode();
+      // Momentum leads the card, straight under the countdown's name and day count: it's the
+      // read-out of who's winning, and Goals opens the app with this card at the top, so it's
+      // the first thing on screen. The map and its totals follow as the detail behind it.
+      html += momentumHtml(c)
+        + mosaicWeekHead(numMode)
+        + '<div class="cd-mosaic g-heat-grid'+(numMode ? ' is-num' : '')+'" role="button" tabindex="0">'
+        +   mosaicDotsHtml(mosaicDots(c, Infinity))+'</div>'
+        + mosaicStatsHtml(c)
         + '<div class="g-heat-foot">'
         +   '<div class="g-heat-legend">'+mosaicLegendHtml()+'</div>'
-        +   '<span class="g-heat-hint">Tap for every day</span>'
+        +   '<span class="g-heat-hint">Tap to enlarge</span>'
         + '</div>';
     }
+    // read the outgoing grid's position before innerHTML destroys it
+    const oldGrid = slot.querySelector('.g-heat-grid');
+    if(oldGrid && heatScroll.id === c.id) heatScroll.top = oldGrid.scrollTop;
     slot.innerHTML = html + '</section>';
     const grid = slot.querySelector('.g-heat-grid');
     if(grid){
+      if(heatScroll.id === c.id) grid.scrollTop = heatScroll.top;
+      else if(grid.clientHeight > 0){
+        // first sight of this countdown: put today's row a third of the way down, so the days
+        // just behind it show above and the next few below. Only once the grid is actually laid
+        // out — renderGoals() also runs while the tab is hidden (after a sync or a restore on
+        // another tab), where everything measures 0 and "scrolled to today" would be remembered
+        // as the top. Left unset there, the next render on a visible tab does it properly.
+        heatScroll.id = c.id;
+        const today = grid.querySelector('.today');
+        if(today) grid.scrollTop = Math.max(0, today.offsetTop - grid.clientHeight / 3);
+        heatScroll.top = grid.scrollTop;
+      }
+      updateHeatFade(grid);
+      applyHeatHighlight();
+      slot.querySelector('.g-heat-stats').addEventListener('click', e=>{
+        const b = e.target.closest('.g-heat-stat[data-kind]');
+        if(b && !b.disabled) setHeatHighlight(b.dataset.kind);
+      });
+      grid.addEventListener('scroll', ()=>{ heatScroll.top = grid.scrollTop; updateHeatFade(grid); }, { passive:true });
       // set rather than interpolated: escapeHtml() leaves double quotes alone, and the label is user text
-      grid.setAttribute('aria-label', 'Daily completion for ' + c.label + ' — open the full day-by-day view');
+      grid.setAttribute('aria-label', 'Daily completion for ' + c.label + ', every day, scrollable — press Enter to enlarge');
       grid.addEventListener('click', ()=> openMosaicOverlay(c));
       grid.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); openMosaicOverlay(c); } });
     }

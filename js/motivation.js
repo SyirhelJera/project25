@@ -30,12 +30,11 @@
   // and would snap you out of the Videos pane mid-edit.
   //
   // Its INITIAL value has to be 'slideshow', matching index.html's static markup, and not merely the
-  // showMotivationSubTab('slideshow') call in js/nav.js's tab-click handler — Motivation is the app's
-  // one hardcoded default landing tab (the only nav-item marked active in the static HTML, with
-  // no persisted "last tab"), so it is already .active on first paint and nothing ever clicks it.
-  // A stale default here (back when Self was the landing pane) left renderMotivation() taking the
-  // slideshow branch — building slides, arming the auto-advance timer — for a pane that was never
-  // actually shown. The markup, this value and nav.js have to name the same pane.
+  // showMotivationSubTab('slideshow') call in js/nav.js's tab-click handler. (Motivation used to be
+  // the app's hardcoded landing tab, already .active on first paint with nothing ever clicking it;
+  // Goals is now. A stale default here, back when Self was the landing pane, left renderMotivation()
+  // taking the slideshow branch for a pane that was never shown.) The markup, this value and
+  // nav.js have to name the same pane.
   let motivationActiveSubtab = 'slideshow';
   const MOTIVATION_INTERVAL_MS = 5000;
   // A video slide runs until the clip ends; this is only the ceiling, so one long pin can't park
@@ -130,6 +129,16 @@
       }
       delete motivationSlideIdx[cat.id]; // a remembered index would now point at a different photo
     });
+  }
+
+  /* Whether the Motivation tab is the one on screen. Goals is the landing tab, but renderAll()
+     still runs renderMotivation() at boot (and after a restore or a sync), so without this the
+     slideshow armed its auto-advance timer, cycled images and pressed play on a video slide —
+     audio included — inside a tab nobody had opened. The same rule nav.js already enforces on
+     the way OUT of the tab (its teardown stops the slideshow), applied on the way in. */
+  function motivationViewActive(){
+    const v = el('view-motivation');
+    return !!(v && v.classList.contains('active'));
   }
 
   function renderMotivation(animate){
@@ -244,7 +253,7 @@
       // is started: startMotivationSlideshow() would refuse anyway, and showMotivationSlide() is
       // what presses play on a video clip — a hidden slideshow playing audio is exactly what
       // switching pane has to stop.
-      if(motivationActiveSubtab === 'slideshow'){
+      if(motivationActiveSubtab === 'slideshow' && motivationViewActive()){
         showMotivationSlide(!!animate);
         startMotivationSlideshow();
       } else {
@@ -537,7 +546,7 @@
     // The Videos pane is showing, so the slideshow isn't. Same clause tftActiveSubtab === 'lobby'
     // carries for the TFT lobby poll: switching pane inside a tab has to stop the timer as surely
     // as leaving the tab does, and this is the one chokepoint every caller goes through.
-    if(motivationActiveSubtab !== 'slideshow') return;
+    if(motivationActiveSubtab !== 'slideshow' || !motivationViewActive()) return;
     const cat = activeMotivationCategory();
     if(!cat || cat.images.length < 2) return;
     // On a video slide this is only the ceiling — the `ended` handler below normally advances

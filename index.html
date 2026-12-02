@@ -106,9 +106,9 @@
   </div>
 
   <div class="nav" id="navList">
-    <div class="nav-item active" data-tab="motivation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0011 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 11-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 002.5 2.5z"/></svg><span class="nav-label">Motivation</span></div>
+    <div class="nav-item" data-tab="motivation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0011 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 11-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 002.5 2.5z"/></svg><span class="nav-label">Motivation</span></div>
     <div class="nav-item" data-tab="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l3.5-4.5L14 14l4-6"/><circle cx="7" cy="15" r="1.3" fill="currentColor" stroke="none"/><circle cx="18" cy="8" r="1.3" fill="currentColor" stroke="none"/></svg><span class="nav-label">Insights</span></div>
-    <div class="nav-item" data-tab="goals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg><span class="nav-label">Goals</span><span class="nav-badge" id="goalRiskBadge" style="display:none;"></span></div>
+    <div class="nav-item active" data-tab="goals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg><span class="nav-label">Goals</span><span class="nav-badge" id="goalRiskBadge" style="display:none;"></span></div>
     <div class="nav-item" data-tab="habits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg><span class="nav-label">Habits</span><span class="nav-badge" id="habitRiskBadge" style="display:none;"></span></div>
     <div class="nav-item" data-tab="finance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 6.5v11M9 9.2c0-1.3 1.3-2.2 3-2.2s3 .9 3 2c0 1.5-1.6 1.9-3 2.3-1.5.4-3 .9-3 2.4 0 1.1 1.3 2.1 3 2.1s3-.8 3-2"/></svg><span class="nav-label">Finance</span></div>
     <div class="nav-item" data-tab="jobs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M2 13h20"/></svg><span class="nav-label">Jobs</span><span class="nav-badge" id="jobProspectBadge" style="display:none;" title="Applications still sitting in Prospect"></span></div>
@@ -148,12 +148,30 @@
     <div id="insBody"></div>
   </div>
 
-  <!-- GOALS — a dashboard, not a workspace.
-       Three things: where it all stands (the progress board, which is also the way into the list),
-       what's in flight (the carousel), and whether the days are being kept up (the heat map). The
-       list itself isn't here — it's a sheet the board's counters open, so this stays something you
-       read at a glance instead of scrolling past to reach the list. -->
-  <div class="view" id="view-goals">
+  <!-- GOALS — a dashboard, not a workspace, and the tab the app OPENS on (the only nav-item and
+       .view marked active in this markup; there is no persisted "last tab").
+       Three things, in this order: what's in flight (the In progress carousel — first, so the
+       goals you're working on are the first thing you see on opening the app), whether the days
+       are being kept up (the heat map, led by its momentum tug of war, then its totals), and where
+       it all stands (the progress board, which is also the way into the list). The list itself
+       isn't here — it's a sheet the board's counters open, so this stays something you read at a
+       glance instead of scrolling past to reach the list. -->
+  <div class="view active" id="view-goals">
+
+    <section class="g-hero" aria-labelledby="gHeroLabel">
+      <div class="g-sec-head">
+        <h2 class="g-eyebrow" id="gHeroLabel">In progress</h2>
+        <span class="g-sec-note" id="workingCount"></span>
+      </div>
+
+      <div id="workingCarouselWrap" style="display:none;">
+        <div class="working-carousel" id="workingCarousel"></div>
+      </div>
+      <p class="g-hero-empty" id="workingCarouselEmpty" style="display:none;">Nothing in flight yet — open a goal from the counters below and tap <b>Work on this</b> to pin it up here.</p>
+    </section>
+
+    <!-- the pinned countdown's heat map, filled by renderPinnedCountdown() in js/goals.js -->
+    <div id="pinnedCdSlot"></div>
 
     <section class="g-board" aria-labelledby="gBoardLabel">
       <div class="g-board-top">
@@ -189,19 +207,6 @@
       <p class="g-me-note" id="meNote" style="display:none;" role="status"></p>
     </section>
 
-    <section class="g-hero" aria-labelledby="gHeroLabel">
-      <div class="g-sec-head">
-        <h2 class="g-eyebrow" id="gHeroLabel">In progress</h2>
-        <span class="g-sec-note" id="workingCount"></span>
-      </div>
-
-      <div id="workingCarouselWrap" style="display:none;">
-        <div class="working-carousel" id="workingCarousel"></div>
-      </div>
-      <p class="g-hero-empty" id="workingCarouselEmpty" style="display:none;">Nothing in flight yet — open a goal from the counters above and tap <b>Work on this</b> to pin it up here.</p>
-    </section>
-
-    <div id="pinnedCdSlot"></div>
   </div>
 
   <!-- HABITS -->
@@ -938,12 +943,6 @@
         <div class="fitness-fields">
           <div class="fitness-field"><label for="slGoal">Hours per night</label><input type="number" id="slGoal" min="3" max="14" step="0.25"></div>
           <div class="fitness-field"><label for="slBedGoal">Target bedtime</label><input type="time" id="slBedGoal"></div>
-          <!-- The gap between pressing Sleep and actually being asleep. It is a setting rather than
-               something guessed per night, because it is a property of the person, not the night —
-               and it is subtracted from every toggle-logged session so the log holds sleep rather
-               than time-in-bed. Hand-typed bed/wake rows are untouched: you type those from memory
-               and the number you remember is already the one you mean. -->
-          <div class="fitness-field"><label for="slDoze">Minutes to fall asleep</label><input type="number" id="slDoze" min="0" max="120" step="5"></div>
         </div>
       </fieldset>
     </div>
@@ -1705,7 +1704,9 @@
         <div class="mosaic-overlay-title" id="mosaicOverlayTitle"></div>
         <button class="g-icon-btn" id="mosaicOverlayClose" type="button" aria-label="Close">✕</button>
       </div>
+      <div class="cd-mosaic-week" id="mosaicOverlayWeek" aria-hidden="true"></div>
       <div class="cd-mosaic mosaic-overlay-grid" id="mosaicOverlayGrid"></div>
+      <div id="mosaicOverlayStats"></div>
       <div class="g-heat-legend" id="mosaicOverlayLegend"></div>
     </div>
   </div>
@@ -1941,7 +1942,7 @@
   </div>
 
   <!-- MOTIVATION -->
-  <div class="view active" id="view-motivation">
+  <div class="view" id="view-motivation">
     <div class="motivation-lock" id="motivationLock" style="display:none;">
       <div class="empty">Locked. Enter your PIN to view this tab.</div>
       <button class="btn btn-primary" id="motivationUnlockBtn">Unlock</button>
@@ -1955,8 +1956,8 @@
            snap you out of the Videos pane mid-edit). The default landing pane is SLIDESHOW.
            Which button is .active here, which pane is visible here, motivationActiveSubtab's
            initial value in js/motivation.js and the showMotivationSubTab() call in js/nav.js
-           must all name the same pane — Motivation is the hardcoded landing TAB, so this
-           markup is what the first paint shows and nothing clicks it into agreement. -->
+           must all name the same pane. (Goals is the landing tab now; this tab is only ever
+           entered by a click, but the markup still has to agree with the other two.) -->
       <div class="finance-subnav" data-subtab-sort="motsub">
         <button class="finance-subnav-btn" data-motsub="self" type="button">Self</button>
         <button class="finance-subnav-btn active" data-motsub="slideshow" type="button">Slideshow</button>
@@ -2320,6 +2321,15 @@
           <div class="fitness-field"><label for="mcEmptyInput">Upcoming days</label><input type="color" id="mcEmptyInput"></div>
         </div>
         <button class="btn btn-ghost btn-sm" id="mosaicColorResetBtn" type="button">Reset to theme default</button>
+
+        <div class="set-divider"></div>
+
+        <div class="set-sub-h">Day style</div>
+        <div class="set-card-sub">Fill draws each day as a dot that fills up with how much of that day's dailies you finished. Numbers shows that amount as a figure instead — 100 for a day where everything got done, 80 for one where four in five did.</div>
+        <div class="unit-toggle" id="mosaicDayStyleToggle">
+          <button data-daystyle="fill" type="button">Fill</button>
+          <button data-daystyle="number" type="button">Numbers</button>
+        </div>
 
         <div class="set-divider"></div>
 
@@ -2913,54 +2923,6 @@
   <button type="button" id="scratchImgViewClose" class="scratch-imgview-close" aria-label="Close image">&times;</button>
 </div>
 
-<!-- QUICK ACTIONS — the one control that has to be reachable from every tab, so it is fixed
-     bottom-right at body level for the #calBubbleStack reason: a .view would hide it whenever its
-     host tab wasn't the active one.
-     This replaced the mobile tab-switcher FAB that used to sit here. The switcher was a second way
-     to do what the navbar already does; the sleep toggle is a thing that can be done from nowhere
-     else at the moment it needs doing — you press it with the lights already off.
-     EMPTY on purpose: renderQuickActions() in js/quickactions.js fills it, because every button in
-     it is stateful (the sleep toggle alternates bed/wake and counts up while you're asleep). -->
-<div id="quickActions" class="quick-actions" role="group" aria-label="Quick actions"></div>
-
-<!-- SLEEP VIEW — the whole screen while a night is running (js/quickactions.js). A MODE, not a
-     modal, the #scratchOverlay ruling: it covers the app including the sidebar, so it lives at body
-     level rather than inside a .view, and it never touches .nav-item.active — the tab underneath
-     stays exactly as it was and is revealed again on wake.
-     It is driven by state.fitness.sleepPending, which rides the shared row — so a night started on
-     a phone is already running when the desktop loads, with no per-device flag anywhere.
-     EMPTY of live values on purpose: renderSleepView() fills the clock and the elapsed line, and
-     re-fills them once a second while it is up. -->
-<div id="sleepOverlay" class="sleep-overlay" style="display:none;" role="dialog" aria-modal="true"
-     aria-labelledby="sleepViewHeading">
-  <div class="sleep-stars" aria-hidden="true"></div>
-  <!-- FALLING STARS — three elements, not a particle system: each one is a single CSS animation on
-       a staggered delay, so the sky costs no JS and no timer while it is on screen all night.
-       aria-hidden and animation:none under prefers-reduced-motion — a streak crossing the screen
-       is exactly the kind of motion that setting is asking not to see. -->
-  <div class="sleep-shooters" aria-hidden="true"><i></i><i></i><i></i></div>
-  <div class="sleep-card">
-    <div class="sleep-moon" aria-hidden="true">🌙</div>
-    <h1 class="sleep-heading" id="sleepViewHeading">Sleeping</h1>
-    <div class="sleep-clock" id="sleepClock">--:--</div>
-    <div class="sleep-date" id="sleepDate"></div>
-    <div class="sleep-elapsed" id="sleepElapsed"></div>
-    <div class="sleep-since" id="sleepSince"></div>
-    <!-- WHITE NOISE — generated in Web Audio, never a file: this repo has no build step and an mp3
-         long enough not to loop audibly is a several-megabyte asset to precache. The chips and the
-         slider are delegated from #sleepOverlay, which is never rebuilt. -->
-    <div class="sleep-noise" role="group" aria-label="White noise">
-      <div class="sleep-noise-chips" id="sleepNoiseChips"></div>
-      <label class="sleep-noise-vol">
-        <span class="sleep-noise-vol-ico" aria-hidden="true">🔉</span>
-        <input type="range" id="sleepNoiseVol" min="0" max="100" step="1" aria-label="White noise volume">
-      </label>
-    </div>
-    <button type="button" class="sleep-wake" data-qa="sleep">Good morning — I’m awake</button>
-    <button type="button" class="sleep-dismiss" id="sleepDismissBtn">Use the app anyway</button>
-  </div>
-</div>
-
 <!-- CALENDAR "COMING UP" BUBBLE — opened once per page load by maybeShowCalendarBubble() in
      js/calendar.js when a Google Calendar event starts within the lead time.
      BODY LEVEL, deliberately not inside #view-time: .view{display:none} would hide it whenever the
@@ -2977,6 +2939,10 @@
      is kept over role=button on purpose: this thing's first job is to be ANNOUNCED when it arrives,
      and a button role would silence that. The ✕ on each card stops propagation so dismissing one
      can't also navigate; it clears that card for this app open only and records nothing. -->
+<!-- the dim behind the bubbles while they're up. A sibling, not the stack's own background: the
+     stack keeps pointer-events:none so it never eats a click in the gaps between cards, and a click
+     on this layer is simply "outside" to onCalOutsideClick(), which already closes the stack. -->
+<div id="calBubbleScrim" class="cal-bubble-scrim" aria-hidden="true"></div>
 <div id="calBubbleStack" class="cal-bubble-stack" role="status" aria-live="polite"></div>
 
 <!-- LEVEL UP — celebration popup, filled and opened by showLevelUp() in js/goals.js when total
@@ -3023,7 +2989,6 @@
 <script src="js/wishlist.js"></script>
 <script src="js/jobs.js"></script>
 <script src="js/fitness.js"></script>
-<script src="js/quickactions.js"></script>
 <script src="js/valorant.js"></script>
 <script src="js/clock.js"></script>
 <!-- the Time tab's third pane, kept next to clock.js; showTimeSubTab() in countdowns.js reveals it -->

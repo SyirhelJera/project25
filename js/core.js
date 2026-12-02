@@ -50,7 +50,7 @@
     // every reload after a level-up. null = never marked; see noteLevelChange().
     lastLevelSeen: null,
     finance: { accounts: [], subscriptions: [], moneyGoals: [], debts: [], rates: Object.assign({}, DEFAULT_RATES), netWorthHistory: [] },
-    fitness: { currentWeight:'', targetWeight:'', height:'', age:'', sex:'male', activity:'1.55', pace:'0.5', unit:'kg', weightLog:[], calorieLog:[], kcalOffset:1, activityLog:[], measureLog:[], progressPhotos:[], dreamPhoto:null, sleepLog:[], sleepGoal:8, sleepBedGoal:'', sleepPending:null, sleepDozeMins:30 },
+    fitness: { currentWeight:'', targetWeight:'', height:'', age:'', sex:'male', activity:'1.55', pace:'0.5', unit:'kg', weightLog:[], calorieLog:[], kcalOffset:1, activityLog:[], measureLog:[], progressPhotos:[], dreamPhoto:null, sleepLog:[], sleepGoal:8, sleepBedGoal:'', sleepPending:null },
     // valorant.live holds PREFERENCES ONLY — the live lobby itself is never stored anywhere,
     // see applyLoadedState() in persistence.js and README.md's "Live Match" section.
     valorant: { apiKey:'', accounts:[], selectedAccountId:null, sortMode:'manual', dailyStores:{}, ownedSkins:{}, selectedStoreLabel:'', storeMode:'store', localServerUrl:'', localServerToken:'', activeSubtab:'shop', wishlist:{}, dm:{ tracked:[], games:{} },
@@ -150,8 +150,9 @@
     // perfectGlow toggles whether 100%-completed ("perfect") days are highlighted differently;
     // perfectStyle picks how ('color' solid fill / 'rainbow' / 'golden' shimmer / 'emoji' overlay);
     // perfect is the 'color' style's color override (empty = theme default gold); perfectEmoji is
-    // the 'emoji' style's chosen emoji
-    mosaicColors: { filled:'', today:'', empty:'', perfect:'', perfectGlow:true, perfectStyle:'color', perfectEmoji:'⭐' },
+    // the 'emoji' style's chosen emoji. dayStyle is how an elapsed day is drawn: 'fill' (a dot that
+    // fills bottom-to-top) or 'number' (a tile showing that day's completion as a number, 0-100)
+    mosaicColors: { filled:'', today:'', empty:'', perfect:'', perfectGlow:true, perfectStyle:'color', perfectEmoji:'⭐', dayStyle:'fill' },
     // per-day tally of "dailies"-group checklist completion: { "YYYY-MM-DD": { done, total } } —
     // drives the mosaic's GitHub-style intensity coloring; see recomputeDailyActivity()
     dailyActivity: {},

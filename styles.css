@@ -907,6 +907,13 @@
   .play-timer{font-family:'Manrope',sans-serif;font-size:44px;font-weight:800;color:var(--violet-dark);letter-spacing:1px;margin-bottom:26px;}
   .play-timer.play-timer-zero{color:var(--danger);animation:checklistFlash 1.2s ease-in-out infinite;}
   .play-actions{display:flex;gap:16px;justify-content:center;}
+  /* 🎲 shuffle — a quiet pill under the task rather than a fifth round button: the action row is
+     already 304px of a 324px card, and this is an escape hatch, not one of the four verdicts */
+  .play-shuffle-btn{display:flex;width:fit-content;align-items:center;gap:6px;margin:-12px auto 18px;padding:6px 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;transition:transform .12s ease,border-color .12s ease;}
+  .play-shuffle-btn:active{transform:scale(0.95);}
+  .play-shuffle-btn:focus-visible{outline:2px solid var(--violet);outline-offset:2px;}
+  @media (hover:hover) and (pointer:fine){ .play-shuffle-btn:hover{border-color:var(--violet);} }
+  .play-overlay.minimized .play-shuffle-btn{display:none !important;}
 
   /* ---- session music strip (YouTube / YT Music playlist, js/music.js) ---- */
   .play-music{margin-top:20px;padding-top:14px;border-top:1px solid var(--border);text-align:left;}
@@ -1010,8 +1017,9 @@
     .play-overlay.minimized #playBody{display:block;}
     .play-task-source{grid-column:1;grid-row:1;margin-bottom:4px;}
     .play-task-text{grid-column:1;grid-row:2;font-size:17px;margin-bottom:12px;}
-    .play-timer{grid-column:2;grid-row:1 / span 3;font-size:38px;margin-bottom:0;}
-    .play-actions{grid-column:1;grid-row:3;justify-content:flex-start;gap:12px;}
+    .play-timer{grid-column:2;grid-row:1 / span 4;font-size:38px;margin-bottom:0;}
+    .play-shuffle-btn{grid-column:1;grid-row:3;justify-self:start;margin:-6px 0 10px;}
+    .play-actions{grid-column:1;grid-row:4;justify-content:flex-start;gap:12px;}
     .play-action-btn{width:52px;height:52px;font-size:21px;}
     .play-btn-skip,.play-btn-failed{font-size:17px;}
     .play-music{margin-top:12px;padding-top:10px;}

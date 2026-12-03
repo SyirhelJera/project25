@@ -478,6 +478,10 @@
       sourceEl.style.display = 'none';
     }
     el('playTaskText').textContent = it.text;
+    const shuffleCt = playShuffleCandidates().length;
+    const shuffleBtn = el('playShuffleBtn');
+    shuffleBtn.style.display = shuffleCt ? '' : 'none';
+    shuffleBtn.title = 'Random task — this one goes back in the pool for later ('+shuffleCt+' other'+(shuffleCt===1?'':'s')+' to pick from)';
 
     // "checkpoint" bar — how far along the checklist the *current* task belongs to is, so a
     // combined Dailies session shows progress within that sub-checklist as you jump between them
@@ -545,6 +549,64 @@
     advancePlaySession(c, it, { text: it.text, elapsedSec, failed: true, checklistId: c.id });
   }
 
+  /* 🎲 Shuffle — "I'm stuck on this, give me something else". Unlike Skip it costs nothing: no
+     skipCount (so it can't build a gate), no log entry (it isn't a task handled), and the task
+     you leave stays in the session — a single checklist puts it on `deferredIds`, which the
+     next-task picker reaches only after everything else; a combined session moves it to the
+     back of the queue. Gates still hold: an item behind another item's gate is never offered,
+     because ✓ on it would just bounce back to the gate. */
+  function playItemOpen(c, it){
+    if(!c || !it || it.done || isItemLocked(it)) return false;
+    const gate = getGateItem(c);
+    return !gate || gate.id === it.id;
+  }
+  // first open, un-skipped item in list order, but anything shuffled away from comes last (in the
+  // order it was shuffled away), or finishing the random task would land you straight back on it
+  function nextSinglePlayItem(c, skippedIds, deferredIds){
+    const open = c.items.filter(i=>!i.done && !isItemLocked(i) && !skippedIds.includes(i.id));
+    return open.find(i=>!deferredIds.includes(i.id))
+      || deferredIds.map(id=>open.find(i=>i.id===id)).find(Boolean)
+      || null;
+  }
+  function playShuffleCandidates(){
+    const refs = resolvePlaySessionRefs();
+    if(!refs) return [];
+    const s = state.playSession;
+    if(s.combined){
+      return (s.queue||[]).filter(q=>{
+        const c = state.checklists.find(x=>x.id===q.checklistId);
+        return playItemOpen(c, c && c.items.find(x=>x.id===q.itemId));
+      });
+    }
+    const skippedIds = s.skippedIds || [];
+    return refs.c.items
+      .filter(i=>i.id!==refs.it.id && !skippedIds.includes(i.id) && playItemOpen(refs.c, i))
+      .map(i=>({ checklistId: refs.c.id, itemId: i.id }));
+  }
+  function handlePlayShuffle(){
+    const refs = resolvePlaySessionRefs();
+    if(!refs) return;
+    const pool = playShuffleCandidates();
+    if(!pool.length) return;
+    const pick = pool[Math.floor(Math.random()*pool.length)];
+    const c = state.checklists.find(x=>x.id===pick.checklistId);
+    const it = c.items.find(x=>x.id===pick.itemId);
+    const s = state.playSession;
+    if(s.combined){
+      const queue = (s.queue||[]).filter(q=>!(q.checklistId===pick.checklistId && q.itemId===pick.itemId));
+      queue.push({ checklistId: refs.c.id, itemId: refs.it.id });
+      s.queue = queue;
+      s.checklistId = c.id;
+    } else {
+      s.deferredIds = (s.deferredIds||[]).filter(id=>id!==refs.it.id && id!==it.id).concat([refs.it.id]);
+    }
+    s.itemId = it.id;
+    s.startedAt = Date.now();
+    s.durationSec = (it.durationMin||5)*60;
+    save();
+    renderPlayOverlay();
+  }
+
   // shared tail of handlePlayCheck/Skip/Failed — appends the log entry, figures out what's next
   // (another task in the same checklist, the first task of a different checklist in a combined
   // session, or nothing left), and either ends the whole session, pauses on a per-checklist
@@ -558,9 +620,10 @@
     const skippedIds = skipId ? (s.skippedIds||[]).concat([skipId]) : (s.skippedIds||[]);
     const queue = s.queue;
     const totalCt = s.totalCt;
+    const deferredIds = s.deferredIds || [];
     const next = combined
       ? advanceCombinedQueue({ queue })
-      : c.items.find(i=>!i.done && !isItemLocked(i) && !skippedIds.includes(i.id));
+      : nextSinglePlayItem(c, skippedIds, deferredIds);
     if(!next){
       const totalSec = Math.round((Date.now() - sessionStartedAt)/1000);
       state.playSession = null; save();
@@ -569,11 +632,14 @@
     }
     const nextC = combined ? next.c : c;
     const nextIt = combined ? next.it : next;
-    const movingToNewChecklist = combined && nextC.id !== c.id;
+    // the recap means "this checklist is finished for this session", so it fires only once none of
+    // its items are left in the queue — not merely because the next task is from another checklist,
+    // which 🎲 shuffle makes an ordinary thing (it interleaves the queue)
+    const movingToNewChecklist = combined && nextC.id !== c.id && !queue.some(q=>q.checklistId === c.id);
     const checklistStartedAt = movingToNewChecklist ? Date.now() : (s.checklistStartedAt || sessionStartedAt);
     state.playSession = combined
       ? { combined: true, checklistId: nextC.id, itemId: nextIt.id, startedAt: Date.now(), durationSec: (nextIt.durationMin||5)*60, sessionStartedAt, checklistStartedAt, log, skippedIds, queue, totalCt }
-      : { checklistId: c.id, itemId: nextIt.id, startedAt: Date.now(), durationSec: (nextIt.durationMin||5)*60, sessionStartedAt, log, skippedIds };
+      : { checklistId: c.id, itemId: nextIt.id, startedAt: Date.now(), durationSec: (nextIt.durationMin||5)*60, sessionStartedAt, log, skippedIds, deferredIds: deferredIds.filter(id=>id!==nextIt.id) };
     save();
     if(movingToNewChecklist){
       // the "This checklist" mini-bar stays visible behind the checkpoint recap, but
@@ -676,9 +742,10 @@
         const c = state.checklists.find(x=>x.id===state.playSession.checklistId);
         if(!c){ state.playSession = null; save(); return; }
         const skippedIds = state.playSession.skippedIds || [];
-        const next = c.items.find(i=>!i.done && !isItemLocked(i) && !skippedIds.includes(i.id));
+        const deferredIds = state.playSession.deferredIds || [];
+        const next = nextSinglePlayItem(c, skippedIds, deferredIds);
         if(!next){ state.playSession = null; save(); return; }
-        state.playSession = { checklistId: c.id, itemId: next.id, startedAt: Date.now(), durationSec: (next.durationMin||5)*60, sessionStartedAt, log, skippedIds };
+        state.playSession = { checklistId: c.id, itemId: next.id, startedAt: Date.now(), durationSec: (next.durationMin||5)*60, sessionStartedAt, log, skippedIds, deferredIds: deferredIds.filter(id=>id!==next.id) };
         save();
       }
     }
@@ -691,6 +758,7 @@
 
   el('playXBtn').addEventListener('click', stopPlaySession);
   el('playSkipBtn').addEventListener('click', handlePlaySkip);
+  el('playShuffleBtn').addEventListener('click', handlePlayShuffle);
   el('playFailedBtn').addEventListener('click', handlePlayFailed);
   el('playCheckBtn').addEventListener('click', handlePlayCheck);
   el('playCompleteCloseBtn').addEventListener('click', stopPlaySession);

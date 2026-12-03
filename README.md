@@ -383,7 +383,11 @@ state = {
   focus: { date, pick },              // vestigial: the "today's focus" panel it fed was removed
                                        // from the Goals tab. Still loaded so old saves stay valid;
                                        // nothing writes it any more.
-  playSession: { checklistId, itemId, startedAt, durationSec, log, skippedIds } | null,
+  playSession: { checklistId, itemId, startedAt, durationSec, log, skippedIds, deferredIds } | null,
+                                       // deferredIds = tasks 🎲 shuffled away from (single checklist):
+                                       // still open, offered only after everything else. A combined
+                                       // session moves them to the back of `queue` instead. Shuffle
+                                       // never logs or bumps skipCount, and respects gates.
   sessionMusic: { url, enabled, volume, shuffle,
                   playlists: [ { id, name, url } ] },
                                        // background music for a Play session (js/music.js) — `url`

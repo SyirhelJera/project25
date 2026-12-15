@@ -29,6 +29,7 @@ create or replace function checklist_set_item_done(
 )
 returns jsonb
 language plpgsql
+set search_path = public
 as $$
 declare
   v_data    jsonb;

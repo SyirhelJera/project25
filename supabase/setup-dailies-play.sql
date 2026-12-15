@@ -10,6 +10,7 @@
 --   start / reset  build a fresh combined Dailies session, like startDailiesPlaySession()
 --   check          tick the session's current task (setItemDone side effects), then move on
 --   skip           skipCount + 1 on the current task, then move on (handlePlaySkip)
+--   fail           lock the current task as failed for today, then move on (handlePlayFailed)
 --   undo           untick one task (undoCount + 1) and make it the current task again
 --   stop           end the session (stopPlaySession)
 --
@@ -244,7 +245,7 @@ begin
   elsif p_action = 'stop' then
     v_data := jsonb_set(v_data, '{playSession}', 'null'::jsonb);
 
-  elsif p_action in ('check', 'skip') then
+  elsif p_action in ('check', 'skip', 'fail') then
     if v_s is null then
       return jsonb_build_object('status', 'nosession');
     end if;
@@ -273,6 +274,14 @@ begin
           v_data := p25_set_done(v_data, v_ci, v_ii, true, p_today, p25_period_key(v_list->>'resetFreq', v_day));
           v_log := v_log || jsonb_build_array(jsonb_build_object('text', v_it->'text', 'elapsedSec', v_elapsed, 'checklistId', v_list->'id'));
         end if;
+      elsif p_action = 'fail' then
+        -- handlePlayFailed() / setItemFailed(): locked as undone for today, then move on as Skip does
+        -- (but not into skippedIds, which the app records for Skip only)
+        v_it := jsonb_set(v_it, '{failed}', 'true'::jsonb);
+        v_it := jsonb_set(v_it, '{failedDate}', to_jsonb(p_today));
+        v_it := jsonb_set(v_it, '{failCount}', to_jsonb(coalesce((v_it->>'failCount')::numeric, 0) + 1));
+        v_data := jsonb_set(v_data, array['checklists', v_ci::text, 'items', v_ii::text], v_it);
+        v_log := v_log || jsonb_build_array(jsonb_build_object('text', v_it->'text', 'elapsedSec', v_elapsed, 'failed', true, 'checklistId', v_list->'id'));
       else
         v_it := jsonb_set(v_it, '{skipCount}', to_jsonb(coalesce((v_it->>'skipCount')::numeric, 0) + 1));
         v_data := jsonb_set(v_data, array['checklists', v_ci::text, 'items', v_ii::text], v_it);

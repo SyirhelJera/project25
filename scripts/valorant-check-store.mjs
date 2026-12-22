@@ -46,8 +46,7 @@
 //
 // No npm dependencies — only valorant-login.mjs needs puppeteer, kept in scripts/package.json.
 
-import { spawn } from 'node:child_process';
-import { loadSessions, checkAccountStore, recordAccountResult, recordAccountError, checkAccountOwnedSkins, recordOwnedSkinsResult, isSessionError, notifySessionExpired, RIOT_AUTHORIZE_URL } from './valorant-lib.mjs';
+import { loadSessions, checkAccountStore, recordAccountResult, recordAccountError, checkAccountOwnedSkins, recordOwnedSkinsResult, isSessionError, notifySessionExpired, openInDefaultBrowser, RIOT_AUTHORIZE_URL } from './valorant-lib.mjs';
 
 const cliArgs = process.argv.slice(2);
 const requestedLabel = (cliArgs.find(a => !a.startsWith('--')) || '').trim();
@@ -91,23 +90,6 @@ async function checkAccount(label){
 function hasDesktop(){
   if (process.platform === 'win32' || process.platform === 'darwin') return true;
   return process.platform === 'linux' && !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
-}
-
-// Opens a URL the way clicking a link does: the OS hands it to your default browser, in your own
-// profile, with nothing added — no flags, no debugging port, no separate profile, nothing reading
-// it afterwards. rundll32 rather than `cmd /c start`, because the URL carries `&`, which cmd would
-// take for a command separator.
-function openInDefaultBrowser(url){
-  const [cmd, args] = process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
-    : process.platform === 'darwin' ? ['open', [url]]
-    : ['xdg-open', [url]];
-  return new Promise(resolve => {
-    try {
-      const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
-      child.once('error', () => resolve(false));
-      child.once('spawn', () => { child.unref(); resolve(true); });
-    } catch { resolve(false); }
-  });
 }
 
 // What a script may do about a dead session: tell you, and put Riot's sign-in page in front of

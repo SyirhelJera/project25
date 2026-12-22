@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const SESSION_FILE = path.join(__dirname, '.valorant-session.json');
@@ -272,6 +273,23 @@ export async function notifySessionExpired(labels, { pageOpened = false } = {}){
   } catch (err) {
     console.error(`  session-expired notify failed: ${err.message}`);
   }
+}
+
+// Opens a URL the way clicking a link does: the OS hands it to your default browser, in your own
+// profile, with nothing added — no flags, no debugging port, no separate profile, nothing reading
+// it afterwards. rundll32 rather than `cmd /c start`, because the URL carries `&`, which cmd would
+// take for a command separator.
+export function openInDefaultBrowser(url){
+  const [cmd, args] = process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
+    : process.platform === 'darwin' ? ['open', [url]]
+    : ['xdg-open', [url]];
+  return new Promise(resolve => {
+    try {
+      const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
+      child.once('error', () => resolve(false));
+      child.once('spawn', () => { child.unref(); resolve(true); });
+    } catch { resolve(false); }
+  });
 }
 
 // Redeems a saved `ssid` cookie for a fresh access/id token pair, the same silent reauth Riot's

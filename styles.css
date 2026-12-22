@@ -2093,15 +2093,20 @@
   .motivation-lock{text-align:center;padding:20px 0;}
   .motivation-lock .btn{margin-top:10px;}
 
-  /* Slideshow pane. --mot-h is the photo's height and everything else follows from it: on a wide
-     screen the mantra and thumbnails share it in a column beside the photo, and below 980px the
-     whole pane is sized to fit one screen (the --mv-top reasoning in the Videos pane). */
-  .mot-slides{--mot-h:clamp(420px,calc(100dvh - 236px),740px);
-    display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);gap:12px 18px;}
-  .mot-slides.is-bare{grid-template-columns:minmax(0,1fr);}
+  /* Slideshow pane: the photo gets every pixel that isn't needed for something else. --mot-h is its
+     height. On a wide screen it runs from the tab strip to the bottom of the window, with the head,
+     mantra and thumbnails stacked in a column beside it, and the tab is let out past .main's usual
+     width. The negative margin takes back .main's bottom padding, which would only add a scroll. */
+  .main:has(> #view-motivation.active){max-width:1680px;}
+  #motivationPaneVideos{max-width:1040px;}   /* a 16:9 player any wider runs off the bottom */
+  .mot-slides{--mot-h:max(420px,calc(100dvh - 146px));
+    display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto minmax(0,1fr);gap:12px 22px;height:var(--mot-h);margin-bottom:-66px;}
+  .mot-stage{grid-column:1;grid-row:1/-1;}
+  .mot-head{grid-column:2;grid-row:1;}
+  .mot-side{grid-column:2;grid-row:2;}
   .mot-slides.is-bare .mot-side{display:none;}
 
-  .mot-head{grid-column:1/-1;display:flex;align-items:center;gap:10px;min-width:0;}
+  .mot-head{display:flex;align-items:center;gap:6px;min-width:0;}
   .mot-switch{min-width:0;margin-left:-10px;padding:4px 10px;border:0;border-radius:12px;background:none;text-align:left;font-family:var(--font-ui);cursor:pointer;
     -webkit-tap-highlight-color:transparent;transition:background-color .14s ease-out;}
   .mot-switch:hover{background:var(--surface-alt);}
@@ -2145,7 +2150,7 @@
   .mot-progress{position:absolute;left:0;right:0;bottom:0;height:3px;z-index:4;pointer-events:none;overflow:hidden;}
   .mot-progress i{display:block;height:100%;background:rgba(255,255,255,.85);box-shadow:0 0 4px rgba(0,0,0,.5);transform:scaleX(0);transform-origin:0 50%;}
 
-  .mot-side{display:flex;flex-direction:column;gap:16px;min-width:0;height:var(--mot-h);}
+  .mot-side{display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0;}
   .mot-mantra{flex:none;flex-direction:column;gap:10px;}
   .mot-mantra-text{margin:0;font-family:var(--font-display);font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-.02em;color:var(--text);text-wrap:balance;overflow-wrap:break-word;}
   .mot-mantra-text[data-len="mid"]{font-size:23px;line-height:1.25;}
@@ -2172,22 +2177,34 @@
   .mot-thumb-add:hover{color:var(--text);border-color:var(--muted);}
   .mot-thumb-add:disabled{cursor:default;color:var(--muted);}
 
-  /* One column. The pane is what's left of the screen under the nav and the tab strip, so the photo
-     takes whatever the head, the caption and the strip don't need. */
+  /* One column, exactly one screen, never a scroll. The tab is a flex column from .main down, with
+     the Slideshow/Videos strip last, and whichever pane is open takes the height left over; inside
+     it the photo (or the player) does the same. Being flex rather than a sum of heights is what
+     keeps it exact when a banner is showing. The min-heights are for a phone on its side, where
+     there isn't room and the page scrolls after all. */
   @media (max-width:980px){
-    .mot-slides,.mot-slides.is-bare{--mot-h:max(300px,calc(100dvh - var(--nav-h,0px) - var(--mot-rest)));--mot-rest:364px;grid-template-columns:minmax(0,1fr);gap:10px;
-      margin-bottom:-62px;}   /* gives back most of .main's bottom padding, which would only add a scroll */
-    .mot-stage{border-radius:16px;}
-    .mot-side{height:auto;gap:12px;}
-    .mot-mantra{flex-direction:row;align-items:center;justify-content:space-between;min-height:64px;}
-    .mot-mantra-text{font-size:22px;}
-    .mot-mantra-text[data-len="mid"]{font-size:19px;}
-    .mot-mantra-text[data-len="long"]{font-size:16px;}
+    .main:has(> #view-motivation.active){--mot-pad:32px;box-sizing:border-box;flex:1 1 0;display:flex;flex-direction:column;
+      height:calc(100dvh - var(--nav-h,0px));padding-bottom:max(4px,env(safe-area-inset-bottom));}
+    #view-motivation.active,#motivationContent{flex:1 1 0;display:flex;flex-direction:column;min-width:0;}
+    #motivationPaneSlideshow,#motivationPaneVideos{flex:1 1 0;display:flex;flex-direction:column;max-width:none;min-width:0;}
+    /* a bottom bar: two even targets for the thumb, with the rail and the marker on its top edge */
+    #motivationContent > .finance-subnav{--tab-h:46px;order:1;flex:none;margin:8px 0 0;background-position:0 0;}
+    #motivationContent > .finance-subnav .finance-subnav-btn{flex:1 1 0;border-radius:0 0 6px 6px;}
+    #motivationContent > .finance-subnav .finance-subnav-btn.active{box-shadow:inset 0 2px 0 var(--violet);}
+
+    .mot-slides{flex:1 1 0;display:flex;flex-direction:column;gap:6px;height:auto;margin:0;}
+    .mot-stage{flex:1 1 0;min-height:200px;height:auto;margin:0 calc(-1 * var(--mot-pad));border-radius:0;}
+    .mot-side{flex:none;gap:4px;}
+    .mot-switch{padding-top:2px;padding-bottom:2px;}
+    .mot-mantra{flex-direction:row;align-items:center;justify-content:space-between;min-height:54px;}
+    .mot-mantra-text{font-size:20px;}
+    .mot-mantra-text[data-len="mid"]{font-size:17px;}
+    .mot-mantra-text[data-len="long"]{font-size:15px;line-height:1.3;}
     .mot-mantra-acts{margin:0 -10px 0 0;}
-    .motivation-thumbs{flex:none;display:flex;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;padding:5px 16px;margin:0 -16px;}
-    .motivation-thumb,.mot-thumb-add{flex:none;width:56px;}
+    .motivation-thumbs{flex:none;display:flex;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;padding:4px var(--mot-pad);margin:0 calc(-1 * var(--mot-pad));}
+    .motivation-thumb,.mot-thumb-add{flex:none;width:46px;border-radius:10px;}
   }
-  @media (max-width:760px){ .mot-slides,.mot-slides.is-bare{--mot-rest:320px;margin-bottom:-42px;} }
+  @media (max-width:760px){ .main:has(> #view-motivation.active){--mot-pad:16px;flex:none;padding-top:8px;} }
   @media (prefers-reduced-motion:reduce){ .mot-layer,.mot-step span,.motivation-thumb img{transition:none;} }
 
   /* the two sheets: #motivationMenu and #motivationPicker */
@@ -2354,14 +2371,10 @@
 
   .mot-vid-listbtn,.mot-vid-listclose{display:none;}
 
-  /* One column: the pane is exactly the screen that's left under the nav and the tab strip, so the
-     page never scrolls, and the player and the playlist take turns in it (setMotVideoList() in
-     js/motivation.js). The three --mv- numbers are .main's own spacing at this width: what sits
-     above the pane, the gap wanted below it, and .main's bottom padding, which is taken back. */
+  /* One column: the pane is what's left of the screen (see the slideshow's rules above), and the
+     player and the playlist take turns in it (setMotVideoList() in js/motivation.js). */
   @media (max-width:980px){
-    .mot-vid{--mv-top:122px;--mv-gap:max(16px,env(safe-area-inset-bottom));--mv-pad:90px;
-      position:relative;display:flex;margin-bottom:calc(var(--mv-gap) - var(--mv-pad));
-      height:max(340px,calc(100dvh - var(--nav-h,0px) - var(--mv-top) - var(--mv-gap)));}
+    .mot-vid{flex:1 1 0;min-height:300px;position:relative;display:flex;}
     .mot-vid-main{flex:1 1 auto;display:flex;flex-direction:column;transition:visibility 0s;}
     .mot-vid-stage,.mot-vid-stage.is-tall{flex:1 1 0;min-height:0;height:auto;aspect-ratio:auto;}
     .mot-vid-stage:not(.is-tall) .mot-vid-frame,
@@ -2380,12 +2393,11 @@
     .mot-vid-listclose svg{width:14px;height:14px;}
     .mot-vid-row{padding:6px 8px;}
   }
-  .mot-vid.is-empty{display:block;height:auto;margin-bottom:0;}
+  .mot-vid.is-empty{display:block;}
   .mot-vid.is-empty .mot-vid-side{position:static;min-height:0;visibility:visible;opacity:1;transform:none;}
   .mot-vid.is-empty .mot-vid-panel{position:static;}
   .mot-vid.is-empty .mot-vid-listclose{display:none;}
   @media (max-width:760px){
-    .mot-vid{--mv-top:78px;--mv-gap:max(12px,env(safe-area-inset-bottom));--mv-pad:70px;}
     .mot-vid-add input,.mot-vid-fields .mot-vid-note{font-size:16px;} /* below 16px iOS zooms the page on focus */
   }
   @media (prefers-reduced-motion:reduce){ .mot-vid-play,.mot-vid-act,.mot-vid-row,.mot-vid-side,.mot-vid.is-list-open .mot-vid-main{transition:none;} .mot-vid-poster:hover .mot-vid-play{transform:none;} }

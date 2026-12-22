@@ -1217,7 +1217,7 @@ Motivation → **Slideshow** shows one photo at a time from the open collection,
 - **Photos load into the hidden layer, then swap.** `motivationPaintToken` drops a load that has been overtaken, or a skipped photo could arrive late over the one you went back to.
 - **The thumbnail strip is rebuilt only when it changes** (`data-sig`), since rendering runs after every save and would reset its scroll. Thumbnails carry badges, not buttons: keep is above the photo, and remove is in ⋯ and asks first for an uploaded photo, which can't be recovered.
 - **A locked collection shows only its name in the picker**, with no cover and no count.
-- **Below 980px the pane fits one screen.** The photo's height is what `--mot-rest` leaves of it, so change that number along with anything added to the head or the caption.
+- **The photo gets all the space nothing else needs.** On a wide screen it runs from the tab strip to the bottom of the window, with everything else in a 300px column beside it, and the Motivation tab is let out past `.main`'s usual width (the Videos pane is not). Below 980px the tab is exactly one screen with no scroll: a flex column from `.main` down, with the Slideshow/Videos strip as a bottom bar and the photo, edge to edge, taking whatever height is left. Nothing there is a sum of heights, so anything added to the pane simply comes out of the photo.
 
 ### Motivation videos
 
@@ -1226,7 +1226,7 @@ Motivation → **Videos** is a player with its playlist beside it, for saved You
 - **Nothing embeds until you press play, and only one iframe exists at a time.** Leaving the tab, switching sub-tab or locking Motivation calls `stopMotVideo()`, which removes it; a hidden iframe keeps playing.
 - **`renderMotivationVideos()` is safe mid-playback and mid-typing.** It runs after every save, so it leaves the live iframe and any focused field alone. A rename repaints one row's text instead of rebuilding the list, because the rebuild would destroy the row you were pressing.
 - **Instagram and TikTok have no thumbnails.** Instagram offers none without a token, and TikTok's oEmbed stopped returning one (Dec 2026). Those rows show a tinted platform tile. Instagram's embed can't be started from outside, and some reels only offer "Watch on Instagram".
-- **On a phone the pane is exactly one screen** (up to 980px wide). The player and the playlist take turns in it (`setMotVideoList()`): you land on the playlist, picking a video swaps to the player, and the Playlist button swaps back without stopping it. Its height comes from `--nav-h` plus three `--mv-` numbers in `styles.css` that mirror `.main`'s spacing, so change them together.
+- **On a phone the pane is exactly one screen** (up to 980px wide). The player and the playlist take turns in it (`setMotVideoList()`): you land on the playlist, picking a video swaps to the player, and the Playlist button swaps back without stopping it. Its height comes from the same flex column as the slideshow's.
 - **Frames are sized off the stage** with container units. YouTube and TikTok (`tiktok.com/player/v1/`, the player its own oEmbed hands out) fill theirs; Instagram's is oversized and clipped to hide its header and footer.
 
 ### Sub-tab order

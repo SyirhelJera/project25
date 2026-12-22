@@ -153,7 +153,7 @@
   function renderMotivation(animate){
     const locked = !!state.motivation.pin && !motivationUnlocked;
     el('motivationLock').style.display = locked ? 'block' : 'none';
-    el('motivationContent').style.display = locked ? 'none' : 'block';
+    el('motivationContent').style.display = locked ? 'none' : ''; // '' not 'block': it's a flex column on a phone
     if(locked){ stopMotivationSlideshow(); stopMantraSpeech(); stopMotVideo(); return; }
 
     // The Videos pane lives outside everything below (it doesn't need a collection to exist), so
@@ -2152,7 +2152,7 @@
     });
     const onSlides = motivationActiveSubtab === 'slideshow';
     el('motivationPaneSlideshow').style.display = onSlides ? '' : 'none';
-    el('motivationPaneVideos').style.display = motivationActiveSubtab === 'videos' ? 'block' : 'none';
+    el('motivationPaneVideos').style.display = motivationActiveSubtab === 'videos' ? '' : 'none';
     if(onSlides){
       stopMotVideo();
       renderMotivation();

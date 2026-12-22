@@ -591,7 +591,7 @@
   });
   el('wlKcalDay').addEventListener('change', ()=>{
     state.fitness.kcalOffset = Number(el('wlKcalDay').value) === 0 ? 0 : 1;
-    save(); renderFitLog(); updateFitnessReminder();
+    save(); renderFitLog();
   });
   el('wlIdeal').addEventListener('change', ()=>{
     const ds = fitLogDate(), on = measureChecks(ds).slice(), all = on.length === WEIGH_CHECKS.length;
@@ -1439,16 +1439,12 @@
     renderComparePhotos();
   });
 
-  // the "!" on the Fitness nav item: the only reminder there is
+  // the "!" on the Fitness nav item: the only reminder there is, and it is about today's weight
+  // alone. Missing calories never raise it.
   function updateFitnessReminder(){
     const todayStr = localDateStr(new Date());
     const loggedToday = (state.fitness.weightLog||[]).some(e=>e.date===todayStr);
-    // The calorie half of the nag only appears once calories have been logged at least once:
-    // someone who only tracks weight shouldn't be told daily that they're missing a field they
-    // never opted into, and the badge is app-wide.
-    const kcalDay = shiftDateStr(todayStr, -kcalOffset());
-    const kcalMissing = calorieLog().length > 0 && kcalOn(kcalDay) == null;
-    el('fitnessLogBadge').style.display = (!loggedToday || kcalMissing) ? 'inline-flex' : 'none';
+    el('fitnessLogBadge').style.display = loggedToday ? 'none' : 'inline-flex';
   }
 
   /* ---- weight trend chart: line + moving average, zoomable to a chosen time range ---- */

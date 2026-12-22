@@ -171,21 +171,20 @@
     el('unitBtnLb').classList.toggle('active', state.fitness.unit==='lb');
   }
 
-  /* ---- the hero -----------------------------------------------------------------------------
-     The first card of the Weight pane: today's reading, what qualifies it, and how far along the
-     goal it sits. Every figure comes from a helper that already owns it — getFitnessTier() for the
-     band, fitnessTrendDelta() for the arrow — rather than being re-derived here, the same rule the
-     Insights tab follows, so the hero and the profile card can never disagree about the same
-     number.
+  /* ---- the goal card ------------------------------------------------------------------------
+     How far along the goal is, under the log card. Every figure comes from a helper that already
+     owns it — getFitnessTier() for the band, fitnessTrendDelta() for the arrow — rather than being
+     re-derived here, the same rule the Insights tab follows, so this card and the profile card can
+     never disagree about the same number.
 
      The rail is drawn from the FIRST weigh-in to the target, not from some notion of a starting
      weight typed once: the log is the only record of where this began, and a rail anchored to an
      editable field would move its own start line every time the calculator was touched. It is
      skipped entirely when the two ends coincide (or either is missing) — a rail with no length
-     reads as a broken control, and the sentence that replaces it says what to do instead. */
+     reads as a broken control. */
   function renderFitnessHero(){
-    const valEl = el('fitHeroVal'); if(!valEl) return;
-    const asEl = el('fitHeroAs'), chipsEl = el('fitHeroChips'), railEl = el('fitHeroRail');
+    const cardEl = el('fitProgress'); if(!cardEl) return;
+    const lblEl = el('fitHeroLbl'), valEl = el('fitHeroVal'), chipsEl = el('fitHeroChips'), railEl = el('fitHeroRail');
     const u = unitLabel();
     const log = (state.fitness.weightLog||[]).slice().sort((a,b)=> a.date.localeCompare(b.date));
     const latest = log[log.length-1] || null;
@@ -193,17 +192,8 @@
     // the field is what exists before anything has ever been weighed in
     const curKg = latest ? latest.kg : parseFloat(state.fitness.currentWeight);
     const haveCur = curKg != null && !isNaN(curKg) && curKg > 0;
-
-    valEl.innerHTML = haveCur
-      ? escapeHtml(String(roundWeight(kgToDisplay(curKg)))) + '<span class="fit-hero-unit">' + escapeHtml(u) + '</span>'
-      // a 40px em dash in the reading's own colour reads as a drawn bar rather than as a blank;
-      // it is a placeholder standing beside a sentence that explains itself, so it recedes
-      : '<span class="fit-hero-none">—</span>';
-
-    const todayStr = localDateStr(new Date());
-    asEl.textContent = !latest ? 'Nothing weighed in yet — the box below starts the log.'
-      : latest.date === todayStr ? 'Weighed in today'
-      : 'Last weighed in ' + fmtDate(parseLocalDateStr(latest.date).getTime());
+    cardEl.style.display = haveCur ? '' : 'none';
+    if(!haveCur) return;
 
     /* Two chips at most, and each only when it is true of something: the BMI band, and the change
        since Settings -> Trend Comparison. The arrow reports which way the weight went and the
@@ -212,6 +202,8 @@
        channel is carried by colour alone. */
     const chips = [];
     const tier = getFitnessTier();
+    const targetKg = parseFloat(state.fitness.targetWeight);
+    const haveTarget = !isNaN(targetKg) && targetKg > 0;
     // the band's own colour rides on the dot, not on the word: getFitnessTier() hands back the raw
     // --gold/--success/--danger hues, which sit near 3:1 on a pale card — fine for a mark, short of
     // AA for a 12.5px label. The label is the second channel, so the meaning survives greyscale.
@@ -220,11 +212,8 @@
       + escapeHtml(tier.label) + '</span>');
     const t = fitnessTrendDelta();
     if(t && Math.abs(t.deltaDisp) >= 0.1){
-      const targetKg = parseFloat(state.fitness.targetWeight);
-      let tone = 'neutral';
-      if(!isNaN(targetKg) && targetKg > 0){
-        tone = Math.abs(t.latest.kg - targetKg) < Math.abs(t.prev.kg - targetKg) ? 'good' : 'bad';
-      }
+      const tone = !haveTarget ? 'neutral'
+        : Math.abs(t.latest.kg - targetKg) < Math.abs(t.prev.kg - targetKg) ? 'good' : 'bad';
       chips.push('<span class="fit-chip fit-chip-' + tone + '">'
         + (t.deltaDisp > 0 ? '↑' : '↓') + ' ' + escapeHtml(Math.abs(t.deltaDisp) + ' ' + u)
         + '<span class="fit-chip-since">since ' + escapeHtml(fmtDate(parseLocalDateStr(t.prev.date).getTime())) + '</span>'
@@ -232,37 +221,41 @@
     }
     chipsEl.innerHTML = chips.join('');
 
-    const targetKg = parseFloat(state.fitness.targetWeight);
-    const startKg = log.length ? log[0].kg : NaN;
-    const canRail = haveCur && !isNaN(targetKg) && targetKg > 0 && !isNaN(startKg)
-      && Math.abs(targetKg - startKg) > 0.05;
-    if(!canRail){
-      railEl.innerHTML = '<p class="fit-rail-none">'
-        + (isNaN(targetKg) || targetKg <= 0
-            ? 'Set a target weight under <b>Calories</b> to track how far along you are.'
-            : escapeHtml('Target ' + roundWeight(kgToDisplay(targetKg)) + ' ' + u
-              + (haveCur ? ' · ' + roundDisp(Math.abs(kgToDisplay(curKg - targetKg))) + ' ' + u + ' to go' : '')))
-        + '</p>';
+    const nowTxt = roundWeight(kgToDisplay(curKg)) + ' ' + u;
+    if(!haveTarget){
+      lblEl.textContent = 'Current weight';
+      valEl.textContent = nowTxt;
+      railEl.innerHTML = '<button type="button" class="btn btn-ghost btn-sm" data-set-target>Set a target weight</button>';
       return;
     }
-    const frac = Math.min(1, Math.max(0, (curKg - startKg) / (targetKg - startKg)));
-    const pct = Math.round(frac * 100);
     const gap = Math.abs(kgToDisplay(curKg - targetKg));
     const done = gap < 0.05;
-    const gapTxt = done ? 'Target reached' : roundDisp(gap) + ' ' + u + ' to go';
+    lblEl.textContent = 'Goal: ' + roundWeight(kgToDisplay(targetKg)) + ' ' + u;
+    valEl.textContent = done ? 'Target reached' : roundDisp(gap) + ' ' + u + ' to go';
+
+    const startKg = log.length ? log[0].kg : NaN;
+    if(isNaN(startKg) || Math.abs(targetKg - startKg) <= 0.05){ railEl.innerHTML = ''; return; }
+    const frac = Math.min(1, Math.max(0, (curKg - startKg) / (targetKg - startKg)));
+    const pct = Math.round(frac * 100);
     railEl.innerHTML =
       '<div class="fit-rail-track' + (done ? ' done' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100"'
       + ' aria-valuenow="' + pct + '" aria-label="Progress toward target weight"'
-      + ' aria-valuetext="' + escapeHtml(pct + '% of the way — ' + gapTxt) + '">'
+      + ' aria-valuetext="' + escapeHtml(pct + '% of the way, ' + valEl.textContent) + '">'
       + '<span class="fit-rail-fill" style="width:' + pct + '%"></span>'
       + '<span class="fit-rail-dot" style="left:' + pct + '%"></span>'
       + '</div>'
       + '<div class="fit-rail-ends">'
       +   '<span class="fit-rail-end">' + escapeHtml(roundDisp(kgToDisplay(startKg)) + ' ' + u) + '<i>start</i></span>'
-      +   '<span class="fit-rail-gap' + (done ? ' done' : '') + '">' + escapeHtml(gapTxt) + '</span>'
+      +   '<span class="fit-rail-end mid">' + escapeHtml(nowTxt) + '<i>now</i></span>'
       +   '<span class="fit-rail-end to">' + escapeHtml(roundDisp(kgToDisplay(targetKg)) + ' ' + u) + '<i>target</i></span>'
       + '</div>';
   }
+  // the target is typed in the calculator, one pane over, so the offer takes you to the field
+  el('fitHeroRail').addEventListener('click', e=>{
+    if(!e.target.closest('[data-set-target]')) return;
+    showFitnessSubTab('calories');
+    el('fitTarget').focus();
+  });
 
   function renderFitness(){
     const f = state.fitness;
@@ -274,8 +267,7 @@
     el('fitSex').value = f.sex || 'male';
     el('fitActivity').value = f.activity || '1.55';
     el('fitPace').value = f.pace || '0.5';
-    el('wlKcalDay').value = String(kcalOffset());
-    updateLogHint();
+    renderFitLog();
     calcFitness();
     renderWeightCalendar();
     renderWeightChart();
@@ -314,6 +306,7 @@
     const btn = e.target.closest('[data-unit]');
     if(!btn) return;
     state.fitness.unit = btn.dataset.unit;
+    resetFitLogDrafts();      // a typed figure means something else in the other unit
     save(); renderFitness();
   });
 
@@ -358,49 +351,266 @@
     if(existing) existing.kcal = kcal;
     else log.push({date:dateStr, kcal});
   }
-  // The offset is the one part of this row that isn't visible in the fields themselves, so the
-  // hint states both dates outright instead of leaving "yesterday" to be worked out.
-  function updateLogHint(){
-    const hintEl = el('wlAddHint'); if(!hintEl) return;
-    const wDate = localDateStr(new Date());
-    const kDate = shiftDateStr(wDate, -kcalOffset());
-    hintEl.innerHTML = 'Weight lands on <b>' + escapeHtml(fmtDate(parseLocalDateStr(wDate).getTime()))
-      + '</b> · calories land on <b>' + escapeHtml(fmtDate(parseLocalDateStr(kDate).getTime())) + '</b>';
+  /* ---- the log card ---------------------------------------------------------------------------
+     Logging a weight is the thing this tab is opened for every day, so the card asks for as little
+     as it can. The number is ALREADY FILLED IN with the last weigh-in (weight moves by tenths from
+     one morning to the next), which makes the usual day "nudge, Save" and the unchanged day one tap.
+
+     Three bits of view state, none persisted:
+       fitLogDay     the day being logged, '' for today. Never store today's own date in it: a tab
+                     left open past midnight would go on writing to yesterday.
+       fitLogDraft   what is typed but not saved, null when the field is just showing its base value.
+                     A render never overwrites a draft, so a save elsewhere can't eat a half-typed one.
+       fitLogUndo    the last save from this card, for one step back. One-tap saving is easy to do by
+                     accident, so taking it back has to be as cheap. */
+  let fitLogDay = '';
+  let fitLogDraft = null, fitKcalDraft = null;
+  let fitLogUndo = null;
+  function fitLogDate(){ return fitLogDay || localDateStr(new Date()); }
+  function resetFitLogDrafts(){ fitLogDraft = null; fitKcalDraft = null; fitLogUndo = null; }
+
+  // Strict where parseFloat is generous: "73.6.5" and "7o" are typos, not 73.6 and 7. A comma is a
+  // decimal point, since that is what half the world's keypads offer.
+  function parseLogNumber(txt){
+    const s = String(txt).trim().replace(',', '.');
+    return /^\d+(\.\d*)?$|^\.\d+$/.test(s) ? Number(s) : NaN;
+  }
+  /* What the weight field starts from on a given day: that day's own reading, or else the nearest
+     weigh-in before it, or (backfilling a day older than the whole log) the nearest one after. */
+  function fitLogBase(ds){
+    const log = (state.fitness.weightLog||[]).slice().sort((a,b)=> a.date.localeCompare(b.date));
+    const own = log.find(e=>e.date===ds) || null;
+    const before = log.filter(e=>e.date < ds).pop() || null;
+    const from = own || before || log.find(e=>e.date > ds) || null;
+    const cw = parseFloat(state.fitness.currentWeight);
+    const kg = from ? from.kg : (cw > 0 ? cw : null);
+    return { own, before, val: kg == null ? null : roundWeight(kgToDisplay(kg)) };
+  }
+  // "yesterday" where that is what it was, the date otherwise
+  function fitLogDayName(ds){
+    const today = localDateStr(new Date());
+    if(ds === today) return 'today';
+    if(ds === shiftDateStr(today, -1)) return 'yesterday';
+    return parseLocalDateStr(ds).toLocaleDateString(undefined,{month:'short', day:'numeric'});
   }
 
-  function addWeightLogEntry(){
-    // today, always — a past date is corrected on the calendar, where you can see what is missing
-    const dateStr = localDateStr(new Date());
-    const v = parseFloat(el('wlWeight').value);
-    const kc = parseFloat(el('wlKcal').value);
-    const hasWeight = !isNaN(v) && v > 0, hasKcal = !isNaN(kc) && kc >= 0;
-    if(!hasWeight && !hasKcal) return;
-    if(hasWeight) upsertWeightLog(dateStr, displayToKg(v));
-    if(hasKcal) upsertCalorieLog(shiftDateStr(dateStr, -kcalOffset()), Math.round(kc));
-    el('wlWeight').value = '';
-    el('wlKcal').value = '';
-    // This row writes to today, and today may be the very day open in the calendar editor below —
-    // which does not rebuild unless the day or the unit changed, so its fields and note would go
-    // on showing what they held before this entry. Every other write path resets this for the same
-    // reason; the date picker used to make the collision unlikely, and now it is the common case.
+  function renderFitLog(){
+    if(!el('wlForm')) return;
+    const today = localDateStr(new Date()), ds = fitLogDate(), u = unitLabel();
+    const wLog = state.fitness.weightLog || [];
+
+    el('wlTitle').textContent = ds === today ? 'Today’s weight'
+      : 'Weight on ' + parseLocalDateStr(ds).toLocaleDateString(undefined,{weekday:'long', month:'short', day:'numeric'});
+
+    // the last seven days, oldest first: a gap here is one tap from being filled
+    let week = '';
+    for(let i=6; i>=0; i--){
+      const d = shiftDateStr(today, -i), rec = wLog.find(e=>e.date===d);
+      const name = i === 0 ? 'Today' : parseLocalDateStr(d).toLocaleDateString(undefined,{weekday:'short'});
+      week += '<button type="button" class="fit-day' + (rec ? ' has' : '') + (d === ds ? ' sel' : '') + '" data-logday="' + d + '"'
+        + ' aria-pressed="' + (d === ds) + '" aria-label="' + escapeHtml(
+            parseLocalDateStr(d).toLocaleDateString(undefined,{weekday:'long', month:'long', day:'numeric'}) + ', '
+            + (rec ? roundWeight(kgToDisplay(rec.kg)) + ' ' + u : 'not logged')) + '">'
+        + '<span class="fit-day-nm">' + escapeHtml(name) + '</span>'
+        + '<span class="fit-day-v">' + (rec ? roundDisp(kgToDisplay(rec.kg)) : '+') + '</span></button>';
+    }
+    el('wlWeek').innerHTML = week;
+
+    const base = fitLogBase(ds);
+    const inp = el('wlWeight');
+    const shown = fitLogDraft != null ? fitLogDraft : (base.val == null ? '' : String(base.val));
+    if(inp.value !== shown) inp.value = shown;      // assigning an equal value would still move the caret
+    el('wlUnit').textContent = u;
+    // the field is as wide as what is in it, so the unit sits against the number
+    const chars = shown || '0.0', dots = (chars.match(/[.,]/g) || []).length;
+    inp.style.setProperty('--wl-w', ((chars.length - dots) * 0.62 + dots * 0.3 + 0.12).toFixed(2) + 'em');
+    // a number nobody has entered yet is drawn lighter than one that has been typed or saved
+    el('wlNum').classList.toggle('is-guess', !base.own && fitLogDraft == null);
+
+    const v = parseLogNumber(shown);
+    const ok = v > 0 && v < 1000;
+    const saved = !!base.own && v === base.val;
+    const statusEl = el('wlStatus');
+    let status = '', warn = false;
+    if(shown && !ok) status = 'Type a number, like ' + (u === 'lb' ? '165.4' : '75.2') + '.';
+    else if(!ok) status = 'Type what your scale says.';
+    else if(base.before){
+      const prev = roundWeight(kgToDisplay(base.before.kg));
+      const diff = roundWeight(v - prev);
+      const since = fitLogDayName(base.before.date);
+      status = diff === 0 ? 'Same as ' + since
+        : Math.abs(diff) + ' ' + u + (diff > 0 ? ' up from ' : ' down from ') + since;
+      // 5% overnight is a slipped digit far more often than it is a real change
+      warn = Math.abs(diff) / prev > 0.05;
+      if(warn) status += '. Is that right?';
+    } else if(saved) status = 'Your first weigh-in';
+    statusEl.textContent = status;
+    statusEl.classList.toggle('is-warn', warn);
+
+    const btn = el('wlAddBtn');
+    btn.textContent = saved ? 'Saved' : (base.own ? 'Update to ' : 'Save ') + (ok ? v + ' ' + u : 'weight');
+    btn.classList.toggle('is-saved', saved);
+    // aria-disabled, never `disabled`: a disabled button drops keyboard focus the moment you save
+    btn.setAttribute('aria-disabled', String(saved || !ok));
+    el('wlMinus').disabled = el('wlPlus').disabled = !ok;
+
+    const undoEl = el('wlUndoRow');
+    const canUndo = !!fitLogUndo && fitLogUndo.date === ds && saved;
+    const undoHtml = canUndo ? '<span>Saved for ' + escapeHtml(fitLogDayName(ds)) + '</span>'
+      + '<button type="button" data-undo>Undo</button>' : '';
+    // a live region announces on change, so it is only written when it changes. It is emptied rather
+    // than hidden here, and CSS collapses it while it is empty
+    if(undoEl.dataset.key !== (canUndo ? ds + v : '')){ undoEl.dataset.key = canUndo ? ds + v : ''; undoEl.innerHTML = undoHtml; }
+
+    // calories: the options name the two dates, so "the day before" never has to be worked out
+    const sel = el('wlKcalDay');
+    [...sel.options].forEach(o=>{
+      const d = shiftDateStr(ds, -Number(o.value));
+      const n = fitLogDayName(d);
+      o.textContent = n.charAt(0).toUpperCase() + n.slice(1);
+    });
+    sel.value = String(kcalOffset());
+    const storedK = kcalOn(shiftDateStr(ds, -kcalOffset()));
+    const kInp = el('wlKcal');
+    const kShown = fitKcalDraft != null ? fitKcalDraft : (storedK == null ? '' : String(storedK));
+    if(kInp.value !== kShown) kInp.value = kShown;
+    const kv = parseLogNumber(kShown);
+    const kSaved = storedK != null && kv === storedK;
+    const kBtn = el('wlKcalBtn');
+    kBtn.textContent = kSaved ? 'Saved' : storedK != null ? 'Update' : 'Save';
+    kBtn.classList.toggle('is-saved', kSaved);
+    kBtn.setAttribute('aria-disabled', String(kSaved || isNaN(kv)));
+
+    // One box for the four conditions, because on a normal morning they are all true or none are.
+    // The day editor under the calendar still has them one by one, hence the part-ticked state.
+    const on = measureChecks(ds).length, box = el('wlIdeal');
+    box.checked = isControlledDay(ds);
+    box.indeterminate = on > 0 && !box.checked;
+    el('wlIdealSub').textContent = box.indeterminate ? on + ' of ' + WEIGH_CHECKS.length + ' conditions ticked'
+      : WEIGH_CHECKS.map(c=>c.label).join(' · ');
+  }
+
+  /* Writes the day's weight, its calories, or both. Whichever button was pressed also takes the
+     other field with it if something is typed there, so nobody loses a figure by pressing the
+     "wrong" Save. An untouched weight is NOT taken along: it is only a suggestion until its own
+     button is pressed. */
+  function saveFitLog(which){
+    const ds = fitLogDate(), base = fitLogBase(ds);
+    const w = parseLogNumber(which === 'weight' || fitLogDraft != null ? el('wlWeight').value : '');
+    const k = parseLogNumber(which === 'kcal' || fitKcalDraft != null ? el('wlKcal').value : '');
+    const kDate = shiftDateStr(ds, -kcalOffset());
+    const doW = w > 0 && w < 1000 && !(base.own && w === base.val);
+    const doK = !isNaN(k) && k !== kcalOn(kDate);
+    if(!doW && !doK) return false;
+    if(doW){
+      fitLogUndo = { date:ds, kg: base.own ? base.own.kg : null, cur: state.fitness.currentWeight };
+      upsertWeightLog(ds, displayToKg(w));
+      fitLogDraft = null;
+    }
+    if(doK){ upsertCalorieLog(kDate, Math.round(k)); fitKcalDraft = null; }
+    // the day may also be open in the calendar editor, which doesn't rebuild on its own
     weightCalEditorFor = null;
     save(); renderFitness();
+    return true;
   }
-  el('wlAddBtn').addEventListener('click', addWeightLogEntry);
-  el('wlWeight').addEventListener('keydown', e=>{ if(e.key==='Enter') addWeightLogEntry(); });
-  el('wlKcal').addEventListener('keydown', e=>{ if(e.key==='Enter') addWeightLogEntry(); });
+
+  el('wlWeek').addEventListener('click', e=>{
+    const b = e.target.closest('[data-logday]'); if(!b) return;
+    fitLogDay = b.dataset.logday === localDateStr(new Date()) ? '' : b.dataset.logday;
+    resetFitLogDrafts();
+    renderFitLog();
+    // the strip was just rebuilt, so hand focus back to the same day
+    const again = el('wlWeek').querySelector('.sel'); if(again) again.focus({preventScroll:true});
+  });
+
+  el('wlWeight').addEventListener('input', ()=>{ fitLogDraft = el('wlWeight').value; renderFitLog(); });
+  // tapping the number selects it, so typing replaces it instead of adding to it
+  el('wlWeight').addEventListener('focus', ()=> setTimeout(()=>{ if(document.activeElement === el('wlWeight')) el('wlWeight').select(); }, 0));
+  el('wlWeight').addEventListener('blur', ()=>{ if(fitLogDraft === ''){ fitLogDraft = null; renderFitLog(); } });
+  el('wlWeight').addEventListener('keydown', e=>{
+    if(e.key === 'ArrowUp' || e.key === 'ArrowDown'){ e.preventDefault(); nudgeFitLog(e.key === 'ArrowUp' ? 0.1 : -0.1); }
+    else if(e.key === 'Escape'){ fitLogDraft = null; renderFitLog(); }
+  });
+  el('wlForm').addEventListener('submit', e=>{
+    e.preventDefault();
+    const typed = document.activeElement === el('wlWeight');
+    if(!saveFitLog('weight') || !typed) return;
+    // Enter carries on to calories on a keyboard, for someone who logs them; on a phone the job is
+    // done, so the keypad gets out of the way instead
+    if(finePointer() && calorieLog().length && !el('wlKcal').value) el('wlKcal').focus();
+    else if(!finePointer()) el('wlWeight').blur();
+  });
+  el('wlUndoRow').addEventListener('click', e=>{
+    if(!e.target.closest('[data-undo]') || !fitLogUndo) return;
+    const undo = fitLogUndo;
+    fitLogUndo = null; fitLogDraft = null;
+    if(undo.kg != null) upsertWeightLog(undo.date, undo.kg);
+    else {
+      state.fitness.weightLog = (state.fitness.weightLog||[]).filter(x=>x.date !== undo.date);
+      state.fitness.currentWeight = undo.cur;      // the sync below leaves this alone on an empty log
+      syncCurrentWeightFromLog();
+    }
+    weightCalEditorFor = null;
+    save(); renderFitness();
+    el('wlAddBtn').focus({preventScroll:true});
+  });
+
+  function finePointer(){ return !window.matchMedia || !window.matchMedia('(pointer: coarse)').matches; }
+
+  function nudgeFitLog(step){
+    const v = parseLogNumber(el('wlWeight').value);
+    if(!(v > 0)) return;
+    fitLogDraft = String(Math.max(0.1, roundWeight(v + step)));
+    renderFitLog();
+  }
+  // − / +: a tap is one tenth, holding repeats. The click after a hold is swallowed, and a keyboard
+  // press only ever arrives as a click, so both routes nudge exactly once.
+  [['wlMinus',-0.1],['wlPlus',0.1]].forEach(([id,step])=>{
+    const b = el(id);
+    let wait = null, rep = null, held = false;
+    const stop = ()=>{ clearTimeout(wait); clearInterval(rep); wait = rep = null; };
+    b.addEventListener('pointerdown', e=>{
+      if(e.button) return;
+      stop(); held = false;
+      wait = setTimeout(()=>{ held = true; rep = setInterval(()=> nudgeFitLog(step), 70); }, 380);
+    });
+    ['pointerup','pointercancel','pointerleave'].forEach(t=> b.addEventListener(t, stop));
+    window.addEventListener('blur', stop);
+    b.addEventListener('contextmenu', e=> e.preventDefault());
+    b.addEventListener('click', e=>{
+      if(held && e.detail){ held = false; return; }
+      nudgeFitLog(step);
+    });
+  });
+
+  el('wlKcal').addEventListener('input', ()=>{ fitKcalDraft = el('wlKcal').value; renderFitLog(); });
+  el('wlKcal').addEventListener('blur', ()=>{ if(fitKcalDraft === ''){ fitKcalDraft = null; renderFitLog(); } });
+  el('wlKcalForm').addEventListener('submit', e=>{
+    e.preventDefault();
+    if(saveFitLog('kcal') && !finePointer()) el('wlKcal').blur();
+  });
   el('wlKcalDay').addEventListener('change', ()=>{
     state.fitness.kcalOffset = Number(el('wlKcalDay').value) === 0 ? 0 : 1;
-    save(); updateLogHint();
+    save(); renderFitLog(); updateFitnessReminder();
   });
-  // whichever half of today's entry is still missing is the one the banner is nagging about
-  el('fitnessLogNowBtn').addEventListener('click', ()=>{
-    // the banner sits above the strip and can be clicked from any pane, and a display:none input
-    // cannot take focus — so reveal the pane the fields live in first
-    showFitnessSubTab('weight');
-    const loggedToday = (state.fitness.weightLog||[]).some(e=>e.date===localDateStr(new Date()));
-    el(loggedToday ? 'wlKcal' : 'wlWeight').focus();
+  el('wlIdeal').addEventListener('change', ()=>{
+    const ds = fitLogDate(), on = measureChecks(ds).slice(), all = on.length === WEIGH_CHECKS.length;
+    // from part-ticked the box fills the rest in, rather than clearing what was ticked by hand
+    WEIGH_CHECKS.forEach(c=>{ if(all || on.indexOf(c.key) < 0) toggleMeasureCheck(ds, c.key); });
+    weightCalEditorFor = null;
+    save(); renderFitness();
   });
+  // activities live in the day editor under the calendar, so this opens it on the day being logged
+  el('wlMore').addEventListener('click', ()=>{
+    weightCalSelected = fitLogDate();
+    weightCalMonth = weightCalSelected.slice(0,7);
+    weightCalEditorFor = null;
+    renderWeightCalendar();
+    const act = el('wcalEditor').querySelector('.wcal-act');
+    act.scrollIntoView({block:'center'});
+    act.querySelector('.wcal-act-name').focus({preventScroll:true});
+  });
+
 
   /* ---- activities -------------------------------------------------------------------------
      What you did on a day and roughly what it cost, recorded per day and any number per day, so
@@ -466,7 +676,7 @@
   /* ---- the three panes ----------------------------------------------------------------------
      Weight (the trend, the entry row and the calendar), Photos, and Calories. Three views of one
      concern rather than three separate things, so the choice is NOT persisted and resets to Weight
-     on entry — the Time tab's rule, not the Games tab's. You open this tab to see the trend, and
+     on entry — the Time tab's rule, not the Games tab's. You open this tab to log today, and
      landing on whichever pane you happened to leave last would bury it. */
   const FITNESS_SUBTABS = ['weight','photos','calories','sleep'];
   let fitnessSubTab = 'weight';
@@ -483,7 +693,17 @@
        the 780-unit default, which renders desktop-scaled type on a phone. Redraw whichever pane
        just became visible now that it has a real width. The observers below would get there
        eventually, but only once something else changed size — this makes it immediate. */
-    if(key === 'weight') renderWeightChart();
+    if(key === 'weight'){
+      // always today, with nothing half-typed: coming back must never leave the card quietly
+      // pointing at a past day
+      fitLogDay = ''; resetFitLogDrafts(); renderFitLog();
+      renderWeightChart();
+      /* With a keyboard, the field is ready before you reach for it: open the tab, type, Enter.
+         Only while today is still missing, and never on touch, where it would raise the keypad
+         over the page you came to read. */
+      const logged = (state.fitness.weightLog||[]).some(e=>e.date===localDateStr(new Date()));
+      if(!logged && finePointer()){ el('wlWeight').focus({preventScroll:true}); el('wlWeight').select(); }
+    }
     if(key === 'calories') renderCalorieReview();
     if(key === 'sleep'){ renderSleepReview(); renderCircadianRhythm(); }
     // and the battery's minute timer follows the pane either way — leaving this pane has to stop it
@@ -690,8 +910,8 @@
       + '<button type="button" class="wcal-ed-close" aria-label="Close">✕</button>'
       + '</div>'
       + '<div class="wcal-ed-fields">'
-      +   '<label>Weight ('+escapeHtml(unitLabel())+')<input type="number" class="wcal-ed-w" step="0.01" min="0" placeholder="—"></label>'
-      +   '<label>Calories<input type="number" class="wcal-ed-k" step="10" min="0" placeholder="—"></label>'
+      +   '<label>Weight ('+escapeHtml(unitLabel())+')<input type="number" class="wcal-ed-w" inputmode="decimal" step="0.01" min="0" placeholder="—"></label>'
+      +   '<label>Calories<input type="number" class="wcal-ed-k" inputmode="numeric" step="10" min="0" placeholder="—"></label>'
       +   '<button type="button" class="btn btn-primary btn-sm wcal-ed-save">Save</button>'
       +   (has ? '<button type="button" class="btn btn-ghost btn-sm wcal-ed-del">Clear day</button>' : '')
       + '</div>'
@@ -742,6 +962,7 @@
     wrap.querySelector('.wcal-ed-save').addEventListener('click', commitWeightDay);
     const delBtn = wrap.querySelector('.wcal-ed-del');
     if(delBtn) delBtn.addEventListener('click', ()=>{
+      fitLogUndo = null;
       state.fitness.weightLog = (state.fitness.weightLog||[]).filter(e=>e.date!==ds);
       state.fitness.calorieLog = calorieLog().filter(e=>e.date!==ds);
       state.fitness.activityLog = activityLog().filter(a=>a.date!==ds);
@@ -842,6 +1063,7 @@
     const wrap = el('wcalEditor');
     const wEl = wrap.querySelector('.wcal-ed-w'), kEl = wrap.querySelector('.wcal-ed-k');
     if(!wEl || !kEl) return;
+    fitLogUndo = null;               // the log card's Undo would put back a figure older than this one
     const w = parseFloat(wEl.value), kc = parseFloat(kEl.value);
     // an emptied field deletes that half of the day — the only way back from a mistyped figure
     // that doesn't also throw away the other reading, which "Clear day" would
@@ -1217,6 +1439,7 @@
     renderComparePhotos();
   });
 
+  // the "!" on the Fitness nav item: the only reminder there is
   function updateFitnessReminder(){
     const todayStr = localDateStr(new Date());
     const loggedToday = (state.fitness.weightLog||[]).some(e=>e.date===todayStr);
@@ -1225,14 +1448,7 @@
     // never opted into, and the badge is app-wide.
     const kcalDay = shiftDateStr(todayStr, -kcalOffset());
     const kcalMissing = calorieLog().length > 0 && kcalOn(kcalDay) == null;
-    const missing = [];
-    if(!loggedToday) missing.push('your weight today');
-    if(kcalMissing) missing.push('what you ate on ' + fmtDate(parseLocalDateStr(kcalDay).getTime()));
-    const banner = el('fitnessLogBanner');
-    banner.style.display = missing.length ? 'flex' : 'none';
-    const txt = banner.querySelector('span');
-    if(txt) txt.textContent = 'You haven\u2019t logged ' + missing.join(' or ') + ' yet.';
-    el('fitnessLogBadge').style.display = missing.length ? 'inline-flex' : 'none';
+    el('fitnessLogBadge').style.display = (!loggedToday || kcalMissing) ? 'inline-flex' : 'none';
   }
 
   /* ---- weight trend chart: line + moving average, zoomable to a chosen time range ---- */

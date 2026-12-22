@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=87">
+<link rel="stylesheet" href="styles.css?v=88">
 </head>
 <body>
 
@@ -65,7 +65,7 @@
     </label>
   </div>
 </div>
-<script src="js/pin.js?v=87"></script>
+<script src="js/pin.js?v=88"></script>
 
 <div id="loadScreen" class="load-screen">
   <div class="load-plane-scene">
@@ -632,26 +632,11 @@
 
        Three panes behind one sub-nav (showFitnessSubTab() in js/fitness.js). They are three views
        of one concern rather than three different things, so the choice RESETS to Weight on entry —
-       the Time tab's rule, not the Games tab's: you open this tab to read where you are and to log
-       today, both of which are the first card of the Weight pane, and landing on whichever pane you
-       left last would bury them. The log banner sits ABOVE the strip because
-       it is about the day rather than about any one pane, and its "Log now" button switches to
-       Weight before focusing the field, which would otherwise be display:none. -->
+       the Time tab's rule, not the Games tab's: you open this tab to log today and to
+       read where you are, both of which are at the top of the Weight pane, and landing on whichever pane you
+       left last would bury them. -->
   <div class="view" id="view-fitness">
     <h1 class="view-title">Fitness</h1>
-    <!-- The nag's mark is inline SVG in the same 24x24 currentColor idiom as the nav icons, not the
-         ⚠️ it used to open with: an emoji is drawn by the platform in its own colours, and this one
-         glyph has to take the banner's, which is the whole of what says "attention" here. -->
-    <div id="fitnessLogBanner" class="fitness-log-banner" role="status" style="display:none;">
-      <svg class="fit-banner-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M12 3.6 21.2 19.5H2.8Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-        <path d="M12 9.6v4.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
-        <circle cx="12" cy="16.7" r="1.05" fill="currentColor"/>
-      </svg>
-      <span></span>
-      <button class="btn btn-sm btn-primary" id="fitnessLogNowBtn">Log now</button>
-    </div>
-
     <div class="finance-subnav" id="fitnessSubnav" data-subtab-sort="fittab">
       <button class="finance-subnav-btn active" data-fittab="weight" type="button"><span>Weight</span></button>
       <button class="finance-subnav-btn" data-fittab="photos" type="button"><span>Photos</span></button>
@@ -660,55 +645,78 @@
     </div>
 
     <div class="fittab" id="fittab-weight">
-    <!-- THE HERO — the one thing this tab exists to answer, and the action that keeps it true.
-         The tab used to open on a chart: the plot was the largest object on the screen while the
-         figure it is a plot OF (today's weight, and how far that is from the target) existed only
-         as a form field on a different sub-tab. So the reading is the headline now, the goal rail
-         under it turns "74.2" into "how far along", and the log row is folded into the same card —
-         the number and the field that sets it are one thought, and they used to be two sections
-         with a chart between them. Everything variable in here is built by renderFitnessHero(). -->
-    <section class="fit-hero" aria-labelledby="fitHeroLbl">
+    <!-- THE LOG CARD: the one job of this tab, so it is the first thing on it and it asks for as
+         little as possible. The number arrives already filled in with the last weigh-in, so a normal
+         morning is "nudge it with − / +, press Save"; typing over it and pressing Enter works too.
+         The strip picks which of the last seven days is being logged, which is how a missed day is
+         filled in without opening the calendar. Everything variable in here is built by
+         renderFitLog() in js/fitness.js. The fields themselves are static markup and never rebuilt,
+         so no render can drop the caret. -->
+    <section class="fit-hero fit-log" aria-labelledby="wlTitle">
+      <div class="fit-log-head">
+        <h2 class="fit-log-title" id="wlTitle">Today’s weight</h2>
+        <div class="fit-week" id="wlWeek" role="group" aria-label="Which day to log"></div>
+      </div>
+
+      <div class="fit-log-body">
+        <!-- a form, so Enter and the phone keyboard's Go key both save. type=text + inputmode rather
+             than type=number: it brings up the same decimal keypad, accepts a comma as the decimal
+             point, and a scroll over it can't change the value. -->
+        <form class="fit-log-weight" id="wlForm" novalidate autocomplete="off">
+          <div class="fit-step">
+            <button type="button" class="fit-step-btn" id="wlMinus" aria-label="0.1 less">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+            </button>
+            <label class="fit-step-num" id="wlNum">
+              <input type="text" inputmode="decimal" enterkeyhint="done" id="wlWeight" placeholder="0.0" maxlength="6" aria-label="Weight" aria-describedby="wlStatus">
+              <span class="fit-step-unit" id="wlUnit">kg</span>
+            </label>
+            <button type="button" class="fit-step-btn" id="wlPlus" aria-label="0.1 more">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+            </button>
+          </div>
+          <div class="fit-log-status" id="wlStatus"></div>
+          <button type="submit" class="btn btn-primary fit-log-save" id="wlAddBtn">Save</button>
+          <div class="fit-log-undo" id="wlUndoRow" role="status"></div>
+        </form>
+
+        <!-- Optional extras for the same day. Each saves on its own; neither is ever required. -->
+        <div class="fit-log-extra">
+          <form class="fit-kcal" id="wlKcalForm" novalidate autocomplete="off">
+            <div class="fit-kcal-head">
+              <label for="wlKcal">Calories eaten</label>
+              <!-- you weigh in the morning after the day you ate, so this defaults to the day before
+                   (state.fitness.kcalOffset). The options name the actual dates. -->
+              <select id="wlKcalDay" aria-label="Which day those calories were eaten">
+                <option value="1">Yesterday</option>
+                <option value="0">Today</option>
+              </select>
+            </div>
+            <div class="fit-kcal-row">
+              <input type="text" inputmode="numeric" enterkeyhint="done" id="wlKcal" placeholder="e.g. 2000" maxlength="6">
+              <button type="submit" class="btn btn-ghost" id="wlKcalBtn">Save</button>
+            </div>
+          </form>
+          <label class="fit-ideal">
+            <input type="checkbox" id="wlIdeal" aria-describedby="wlIdealSub">
+            <span><b>Weighed under ideal conditions</b><small id="wlIdealSub"></small></span>
+          </label>
+          <button type="button" class="fit-log-more" id="wlMore">Add an activity</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- How far along the goal is: a read-out, so it is quieter than the card above it. Built by
+         renderFitnessHero(), which hides it until there is a weight to measure from. -->
+    <section class="fit-prog" id="fitProgress" aria-labelledby="fitHeroLbl">
       <div class="fit-hero-top">
         <div class="fit-hero-read">
-          <h2 class="fit-hero-lbl" id="fitHeroLbl">Current weight</h2>
-          <div class="fit-hero-val" id="fitHeroVal">—</div>
-          <div class="fit-hero-as" id="fitHeroAs"></div>
+          <h2 class="fit-hero-lbl" id="fitHeroLbl">Goal</h2>
+          <div class="fit-prog-val" id="fitHeroVal">—</div>
         </div>
-        <!-- tier + trend, the two qualifiers of the number beside them. Empty until there is
-             something true to put in them, and the container collapses rather than reserving a
-             gap for chips that never arrive. -->
         <div class="fit-hero-chips" id="fitHeroChips"></div>
       </div>
-
-      <!-- start -> target, with today's marker on it. Rendered only when both ends are known and
-           differ; a rail from 80 to 80 has no length to read. -->
       <div class="fit-hero-rail" id="fitHeroRail"></div>
-
-      <!-- This row logs today and only today. It used to carry a date picker, which cost most of
-           the line on a phone to serve the rare case; backfilling and corrections belong to the
-           calendar below, where you can see which days are missing. The two readings still land on
-           two different dates: you weigh in the morning after the day you ate, so the kcal box
-           attributes to the day before by default (state.fitness.kcalOffset) and #wlAddHint spells
-           both dates out rather than leaving that offset implicit. Either field alone is a valid
-           entry — weight-only logging works exactly as it did before calories existed. -->
-      <div class="fit-hero-log">
-        <div class="weight-log-row-add">
-          <!-- the two fields you type into; they stay on one line at every width -->
-          <span class="wl-fields">
-            <input type="number" id="wlWeight" step="0.01" min="0" placeholder="Weight" aria-label="Weight">
-            <input type="number" id="wlKcal" step="10" min="0" placeholder="Calories" aria-label="Calories eaten">
-          </span>
-          <!-- and the two controls that qualify them, which is where the row breaks on a phone -->
-          <span class="wl-when">
-            <select id="wlKcalDay" aria-label="Which day those calories were eaten">
-              <option value="1">yesterday</option>
-              <option value="0">today</option>
-            </select>
-            <button class="btn btn-primary" id="wlAddBtn">Log</button>
-          </span>
-        </div>
-        <div class="wl-add-hint" id="wlAddHint"></div>
-      </div>
     </section>
 
     <!-- Section headings are a row, not a lone label: the control that scopes the section (the
@@ -746,7 +754,7 @@
       <div class="wcal-legend" id="wcalLegend"></div>
     </div>
     <div class="wcal-editor" id="wcalEditor" style="display:none;"></div>
-    <div class="empty" id="weightLogEmpty" style="display:none;">Nothing logged yet — use the row above, or click any day.</div>
+    <div class="empty" id="weightLogEmpty" style="display:none;">Nothing logged yet — use the card at the top, or click any day.</div>
     </div>
 
     <div class="fittab" id="fittab-photos" style="display:none;">
@@ -2841,41 +2849,41 @@
   </div>
 </div>
 
-<script src="js/core.js?v=87"></script>
-<script src="js/persistence.js?v=87"></script>
-<script src="js/protecteddays.js?v=87"></script>
-<script src="js/nav.js?v=87"></script>
-<script src="js/goals.js?v=87"></script>
-<script src="js/habits.js?v=87"></script>
-<script src="js/countdowns.js?v=87"></script>
-<script src="js/settings.js?v=87"></script>
-<script src="js/subtaborder.js?v=87"></script>
-<script src="js/backups.js?v=87"></script>
-<script src="js/access.js?v=87"></script>
-<script src="js/mantras.js?v=87"></script>
-<script src="js/motivation.js?v=87"></script>
-<script src="js/music.js?v=87"></script>
-<script src="js/checklists.js?v=87"></script>
-<script src="js/notes.js?v=87"></script>
+<script src="js/core.js?v=88"></script>
+<script src="js/persistence.js?v=88"></script>
+<script src="js/protecteddays.js?v=88"></script>
+<script src="js/nav.js?v=88"></script>
+<script src="js/goals.js?v=88"></script>
+<script src="js/habits.js?v=88"></script>
+<script src="js/countdowns.js?v=88"></script>
+<script src="js/settings.js?v=88"></script>
+<script src="js/subtaborder.js?v=88"></script>
+<script src="js/backups.js?v=88"></script>
+<script src="js/access.js?v=88"></script>
+<script src="js/mantras.js?v=88"></script>
+<script src="js/motivation.js?v=88"></script>
+<script src="js/music.js?v=88"></script>
+<script src="js/checklists.js?v=88"></script>
+<script src="js/notes.js?v=88"></script>
 <!-- the app's other free-text surface, and its fourth storage resource; not a tab, so
      nothing in renderAll() or the nav ever touches it -->
-<script src="js/scratch.js?v=87"></script>
-<script src="js/finance.js?v=87"></script>
-<script src="js/wishlist.js?v=87"></script>
-<script src="js/jobs.js?v=87"></script>
-<script src="js/fitness.js?v=87"></script>
-<script src="js/valorant.js?v=87"></script>
-<script src="js/clock.js?v=87"></script>
+<script src="js/scratch.js?v=88"></script>
+<script src="js/finance.js?v=88"></script>
+<script src="js/wishlist.js?v=88"></script>
+<script src="js/jobs.js?v=88"></script>
+<script src="js/fitness.js?v=88"></script>
+<script src="js/valorant.js?v=88"></script>
+<script src="js/clock.js?v=88"></script>
 <!-- the Time tab's third pane, kept next to clock.js; showTimeSubTab() in countdowns.js reveals it -->
-<script src="js/calendar.js?v=87"></script>
+<script src="js/calendar.js?v=88"></script>
 <!-- after valorant.js: showGameSubTab() calls renderValorant() and syncValLivePolling() -->
-<script src="js/tft.js?v=87"></script>
+<script src="js/tft.js?v=88"></script>
 <!-- after notes.js: the History pane renders saved answers through renderMarkdown() -->
-<script src="js/board.js?v=87"></script>
+<script src="js/board.js?v=88"></script>
 <!-- after every feature file: it reads their helpers (totalExp, calcStreak, moneyGoalSaved,
      tftSortedEntries, …) rather than re-deriving any number of its own -->
-<script src="js/insights.js?v=87"></script>
-<script src="js/main.js?v=87"></script>
+<script src="js/insights.js?v=88"></script>
+<script src="js/main.js?v=88"></script>
 <script>
   if('serviceWorker' in navigator){
     window.addEventListener('load', () => {

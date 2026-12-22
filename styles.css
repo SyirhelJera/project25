@@ -3654,7 +3654,6 @@
     color:var(--muted);}
   .fit-rail-gap{font-size:13px;font-weight:800;color:var(--text);text-align:center;
     font-variant-numeric:tabular-nums;}
-  .fit-rail-gap.done{color:var(--wt-pos);}
   .fit-rail-none{font-size:13px;color:var(--muted);margin:0;line-height:1.55;}
   .fit-rail-none b{color:var(--text);font-weight:700;}
 
@@ -3668,6 +3667,111 @@
     .fit-hero-unit{font-size:15px;}
     .fit-hero-top{gap:8px;}
   }
+
+  /* ---- the log card ---------------------------------------------------------------------------
+     The number is the headline AND the field: there is one weight on this card, not a reading above
+     a box you copy it into. Everything beside it is a step down, and Save is the only filled
+     button. */
+  .fit-log{padding-bottom:18px;margin-bottom:14px;}
+  .fit-log-title{font-size:17px;font-weight:700;color:var(--text);margin:0 0 12px;}
+  .fit-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;}
+  .fit-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;min-width:0;
+    padding:5px 1px;border-radius:10px;border:1px dashed var(--faint);background:transparent;color:var(--muted);cursor:pointer;
+    font-variant-numeric:tabular-nums;transition:border-color .14s ease,background-color .14s ease;}
+  .fit-day.has{border:1px solid transparent;background:var(--surface-alt);}
+  .fit-day:hover{border-color:var(--violet);}
+  .fit-day.sel{border:1px solid var(--violet);background:var(--violet-pale);box-shadow:inset 0 0 0 1px var(--violet);}
+  .fit-day-nm{font-size:12px;font-weight:500;line-height:1.2;}
+  .fit-day-v{font-size:13px;font-weight:700;line-height:1.25;}
+  .fit-day.has .fit-day-v{color:var(--text);}
+  .fit-day.sel .fit-day-nm,.fit-day.sel .fit-day-v{color:var(--violet-dark);}
+
+  .fit-log-body{display:grid;gap:20px;margin-top:18px;}
+  .fit-log-weight{display:flex;flex-direction:column;min-width:0;}
+  .fit-step{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+  .fit-step-btn{flex:none;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;cursor:pointer;
+    background:var(--raised);border:1px solid var(--edge);box-shadow:var(--elev-0);color:var(--violet-dark);
+    touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+    transition:transform .12s ease,border-color .14s ease;}
+  .fit-step-btn svg{width:22px;height:22px;pointer-events:none;}
+  .fit-step-btn:hover:not(:disabled){border-color:var(--violet);}
+  .fit-step-btn:active:not(:disabled){transform:scale(.93);}
+  .fit-step-btn:disabled{opacity:.4;cursor:default;}
+  /* the whole middle is the label, so a tap anywhere near the number starts typing */
+  .fit-step-num{flex:1 1 auto;min-width:0;display:flex;align-items:baseline;justify-content:center;gap:6px;cursor:text;
+    padding:6px 4px;border-radius:14px;transition:background-color .14s ease;}
+  .fit-step-num:hover{background:color-mix(in srgb,var(--surface-alt) 60%,transparent);}
+  .fit-step-num:focus-within{background:var(--surface-alt);box-shadow:var(--well),0 0 0 2px var(--violet);}
+  #view-fitness .fit-step-num input{border:none;background:none;padding:0;min-width:0;width:var(--wl-w,2em);text-align:center;
+    font-family:var(--font-display);font-size:48px;font-weight:800;line-height:1.15;letter-spacing:-.02em;color:var(--text);
+    font-variant-numeric:tabular-nums;}
+  /* the ring is drawn round the whole number-and-unit by :focus-within above, so the tab's blanket
+     input ring would be a second box inside it */
+  #view-fitness .fit-step-num input:focus-visible{outline:none;}
+  #view-fitness .fit-step-num.is-guess input{color:var(--muted);}
+  .fit-step-num input::placeholder{color:var(--faint);}
+  .fit-step-unit{font-size:17px;font-weight:700;color:var(--muted);}
+  .fit-log-status{min-height:20px;margin:6px 0 14px;text-align:center;font-size:14px;line-height:1.4;color:var(--muted);
+    font-variant-numeric:tabular-nums;}
+  .fit-log-status.is-warn{color:var(--wt-gold-text);font-weight:700;}
+  #view-fitness .fit-log-save{min-height:50px;border-radius:13px;font-size:16px;font-variant-numeric:tabular-nums;}
+  .fit-log .btn[aria-disabled="true"]{cursor:default;}
+  .fit-log .btn[aria-disabled="true"]:active{transform:none;}
+  .fit-log-save[aria-disabled="true"]:not(.is-saved){background:var(--surface-alt);color:var(--muted);box-shadow:none;}
+  .fit-log .btn.is-saved{background:var(--success-pale);color:var(--success);border-color:transparent;box-shadow:none;}
+  .fit-log .btn.is-saved::before{content:'';display:inline-block;width:.42em;height:.78em;margin-right:.55em;
+    border:solid currentColor;border-width:0 2.4px 2.4px 0;transform:translateY(-.12em) rotate(45deg);}
+  .fit-log-undo{display:flex;align-items:center;justify-content:center;gap:4px;font-size:13px;color:var(--muted);min-height:36px;margin-bottom:-14px;}
+  .fit-log-undo:empty{display:none;}
+  .fit-log-undo button,.fit-log-more{border:none;background:none;cursor:pointer;color:var(--violet-dark);font-weight:700;font-size:13px;
+    padding:9px 8px;border-radius:8px;}
+  .fit-log-undo button:hover,.fit-log-more:hover{text-decoration:underline;}
+
+  .fit-log-extra{display:flex;flex-direction:column;gap:14px;min-width:0;border-top:1px solid var(--border);padding-top:16px;}
+  .fit-kcal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px;}
+  .fit-kcal-head label{font-size:14px;font-weight:600;color:var(--text);}
+  .fit-kcal-head select{border:none;background:none;color:var(--violet-dark);font-size:14px;font-weight:600;cursor:pointer;
+    padding:6px 2px;border-radius:6px;text-align:right;}
+  .fit-kcal-head select option{background:var(--surface);color:var(--text);}
+  .fit-kcal-row{display:flex;gap:8px;}
+  .fit-kcal-row input{flex:1 1 auto;min-width:0;height:46px;padding:0 13px;border-radius:12px;border:1px solid var(--border);
+    background:var(--surface);box-shadow:var(--well);color:var(--text);font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;}
+  .fit-kcal-row input::placeholder{color:var(--subtle);font-weight:400;}
+  .fit-kcal-row .btn{flex:none;min-width:92px;border-radius:12px;}
+  .fit-kcal-row .btn[aria-disabled="true"]:not(.is-saved){color:var(--subtle);}
+  .fit-ideal{display:flex;align-items:flex-start;gap:11px;cursor:pointer;}
+  .fit-ideal input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--violet);cursor:pointer;}
+  body[data-theme="dark"] .fit-ideal input,body[data-theme="ios-dark"] .fit-ideal input{color-scheme:dark;}
+  .fit-ideal b{display:block;font-size:14px;font-weight:600;color:var(--text);line-height:22px;}
+  .fit-ideal small{display:block;font-size:12px;color:var(--muted);line-height:1.5;margin-top:1px;}
+  .fit-log-more{align-self:flex-start;margin:-6px 0 -8px -8px;}
+
+  /* the goal read-out under it: same family, no glow, smaller figure */
+  .fit-prog{background:var(--raised);border:1px solid var(--edge);border-radius:16px;padding:16px 20px;box-shadow:var(--elev-1);}
+  .fit-prog-val{font-family:var(--font-display);font-size:22px;font-weight:700;color:var(--text);line-height:1.2;
+    letter-spacing:-.01em;font-variant-numeric:tabular-nums;}
+  .fit-rail-end.mid{text-align:center;color:var(--text);}
+
+  @media(min-width:900px){
+    .fit-log-body{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:32px;}
+    .fit-log-extra{border-top:none;padding-top:0;border-left:1px solid var(--border);padding-left:32px;}
+    .fit-log-weight{padding:0 8px;}
+  }
+  @media(max-width:560px){
+    .fit-log{padding-bottom:15px;}
+    .fit-week{gap:4px;}
+    .fit-prog{padding:14px 15px;border-radius:14px;}
+  }
+  @media(max-width:400px){ #view-fitness .fit-step-num input{font-size:44px;} }
+  @media(max-width:350px){
+    #view-fitness .fit-step-num input{font-size:34px;}
+    .fit-step{gap:4px;}
+    .fit-step-btn{width:48px;height:48px;}
+    .fit-day-nm{font-size:11px;}
+    .wcal-w{font-size:10px;letter-spacing:-.04em;}
+  }
+  @media(pointer:coarse){ .fit-kcal-head select,.fit-log-more,.fit-log-undo button{min-height:40px;} }
+  @media(prefers-reduced-motion:reduce){ .fit-step-btn,.fit-day,.fit-step-num{transition:none;} }
 
   /* fitness */
   .fitness-fields{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:16px;}
@@ -3753,26 +3857,6 @@
   .unit-toggle button.active{background:var(--raised);color:var(--text);font-weight:700;box-shadow:var(--elev-0);}
   body[data-theme="dark"] .unit-toggle button.active,body[data-theme="ios-dark"] .unit-toggle button.active{background:var(--sheen),var(--border);box-shadow:var(--elev-0);}
 
-  /* The nag reads amber, not violet. It used to be a lavender card with a violet button in it, so
-     the one thing to click was the same colour as the box it sat in and disappeared into it —
-     violet is this tab's accent and belongs to the action, which leaves the warning tones for the
-     warning. Colours are tokens now: the old hardcoded #EEF0FF/#3730A3 pair had a dark override
-     keyed on body.dark-mode, a class nothing in js/ has set since themes moved to
-     body[data-theme], so the banner stayed a pale lavender card on every dark theme. */
-  :root{
-    --fit-warn-wash:rgba(245,165,36,.14);
-    --fit-warn-line:rgba(245,165,36,.45);
-  }
-  body[data-theme="dark"],body[data-theme="ios-dark"],body.dark-mode{
-    --fit-warn-wash:rgba(251,191,36,.13);
-    --fit-warn-line:rgba(251,191,36,.34);
-  }
-  .fitness-log-banner{background:var(--fit-warn-wash);border:1px solid var(--fit-warn-line);
-    border-radius:12px;padding:11px 15px;margin-bottom:16px;display:flex;align-items:center;
-    gap:11px;flex-wrap:wrap;}
-  .fitness-log-banner span{flex:1;font-size:13px;font-weight:600;color:var(--wt-gold-text);min-width:180px;line-height:1.5;}
-  .fit-banner-icon{flex:none;width:19px;height:19px;color:var(--wt-gold-text);}
-
   .weight-log-row-add{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:0;align-items:stretch;}
   /* Two groups, not five loose children: on a phone the row has to break somewhere, and this makes
      it break between "what I'm entering" and "which day / go" rather than wherever the widths
@@ -3802,7 +3886,6 @@
 
   /* calorie logging — the kcal box and its day selector read as one control, since the number is
      meaningless without knowing which day it lands on */
-  .weight-log-row-add #wlKcal{width:110px;}
   .weight-log-row-add select{background:var(--surface);border:1px solid var(--border);color:var(--muted);border-radius:10px;padding:10px 9px;font-size:13px;outline:none;font-family:var(--font-ui);cursor:pointer;}
   .weight-log-row-add select:focus{border-color:var(--violet);}
   /* Phones: the three fields share the line and shrink to fit rather than wrapping. A date input
@@ -3935,9 +4018,13 @@
   @media(max-width:560px){ .wcal-act-mark{font-size:15px;} }
 
   @media(max-width:560px){
-    .wcal-cell{min-height:48px;padding:3px 4px;}
+    .wcal-cell{min-height:48px;padding:3px 2px 3px 3px;}
     .wcal-num{font-size:11px;}
-    .wcal-w{font-size:11px;}
+    .wcal-w{font-size:11px;white-space:nowrap;}
+    /* no room beside a two-decimal weight in a seventh of a phone, where the arrow was cut off by
+       the cell's edge, so it moves up beside the day number */
+    .wcal-cell{position:relative;}
+    .wcal-dt{position:absolute;top:4px;left:18px;margin:0;font-size:9px;line-height:1.2;}
     .wcal-k{font-size:11px;}
     .wcal-dow span{font-size:11px;}
     .wcal-ed-fields input{width:100%;}

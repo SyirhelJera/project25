@@ -532,7 +532,7 @@ async function remindSignIn(label, entry){
   if (entry.remindAt > Date.now()) return;
   entry.remindAt = Date.now() + 23 * 60 * 60 * 1000;
   await notify(`p25-valorant-signin-${label}`, 'Valorant sign-in needed',
-    `${label}: ${entry.message} The daily shop check is paused on this iPhone until you add fresh cookies.`);
+    `${label}: ${entry.message} The daily shop check is paused on this iPhone. On your PC, press 📱 on the Shop Tracker in Project 25 and scan the code.`);
 }
 
 async function uploadResult(label, entry){
@@ -596,11 +596,16 @@ async function saveAccount(label, cookies){
 // From the QR code valorant-phone-link.mjs shows on the PC. Any web page or QR code can open this
 // address, so nothing is saved until you say so.
 async function importFromLink(q){
-  const label = String(q.label || '').trim();
-  if (!label || !q.ssid) { await tell('Nothing to add', 'That code has no Valorant session in it.'); return; }
-  const go = await ask('Add this account?', `Save the Riot session for "${label}" on this iPhone? Only do this if you just scanned the code on your own PC.`, ['Add']);
+  let more = [];
+  try { more = JSON.parse(q.more || '[]'); } catch (e) { /* the first account can still be added */ }
+  const found = [[q.label, q.ssid, q.clid], ...more]
+    .map(([label, ssid, clid]) => ({ label: String(label || '').trim(), cookies: { ssid, ...(clid ? { clid } : {}) } }))
+    .filter(a => a.label && a.cookies.ssid);
+  if (!found.length) { await tell('Nothing to add', 'That code has no Valorant session in it.'); return; }
+  const names = found.map(a => `"${a.label}"`).join(' and ');
+  const go = await ask(found.length > 1 ? 'Add these accounts?' : 'Add this account?', `Save the Riot session for ${names} on this iPhone? Only do this if you just scanned the code on your own PC.`, ['Add']);
   if (go !== 0) return;
-  await finishAdding(label, { ssid: q.ssid, ...(q.clid ? { clid: q.clid } : {}) });
+  await finishAdding(found);
 }
 
 async function addByHand(){
@@ -615,20 +620,27 @@ async function addByHand(){
   if (await a.presentAlert() !== 0) return;
   const [label, ssid, clid] = [0, 1, 2].map(i => a.textFieldValue(i).trim());
   if (!label || !ssid) { await tell('Not saved', 'The account name and ssid are both needed.'); return; }
-  await finishAdding(label, { ssid, ...(clid ? { clid } : {}) });
+  await finishAdding([{ label, cookies: { ssid, ...(clid ? { clid } : {}) } }]);
 }
 
-async function finishAdding(label, cookies){
-  try {
-    await saveAccount(label, cookies);
-  } catch (e) {
-    await tell('Not saved', e.message);
-    return;
+// One account failing must not cost the others, so each is saved and reported on its own.
+async function finishAdding(accounts){
+  const report = [];
+  let saved = 0;
+  for (const { label, cookies } of accounts) {
+    try {
+      await saveAccount(label, cookies);
+    } catch (e) {
+      report.push(`${label}\n⚠ Not saved. ${e.message}`);
+      continue;
+    }
+    saved++;
+    const cache = loadCache();
+    await checkAccount(label, cache, { force: true });
+    saveCache(cache);
+    report.push(summary({ cache, labels: [label] }));
   }
-  const cache = loadCache();
-  await checkAccount(label, cache, { force: true });
-  saveCache(cache);
-  await tell('Account added', summary({ cache, labels: [label] }));
+  await tell(!saved ? 'Not saved' : saved > 1 ? 'Accounts added' : 'Account added', report.join('\n\n'));
 }
 
 async function removeAccount(){

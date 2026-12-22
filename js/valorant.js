@@ -2336,6 +2336,13 @@
       // opening the tab in a second window, must find the one that's already open rather than
       // offer a button that would only be refused.
       adoptValLoginWindow(json.loginWindow);
+      valLocalStatus.signInExtension = !!json.signInExtension;
+      if(json.signInWaiting) adoptValSignIn();
+      // a sign-in the daily check asked for finished while this page was open
+      const checks = json.signInChecks || 0;
+      const landed = valLocalStatus.signInChecks !== undefined && checks > valLocalStatus.signInChecks;
+      valLocalStatus.signInChecks = checks;
+      if(landed && !valSignIn.active) load();
     }catch(e){
       valLocalStatus.connected = false;
       valLocalStatus.accounts = [];
@@ -2767,6 +2774,7 @@
     el('valLocalDeleteBtn').disabled = disabled || !valSelectedLabel();
     el('valLocalDeleteBtn').textContent = (valLocalStatus.busy && valLocalStatus.busyMsg==='delete') ? 'Deleting…' : '🗑 Delete';
     renderValLoginWinUi();
+    renderValSignInUi();
   }
 
   /* ---- standalone VP calculator: the same planner, pointed at a number you type instead of a
@@ -3010,7 +3018,7 @@
     const mBtn = el('valAddAccountWindowBtn');
     if(mBtn){
       mBtn.disabled = !valLocalStatus.connected || valLocalStatus.busy || busy;
-      mBtn.textContent = busy ? 'Waiting for sign-in…' : '🌐 Log in with browser';
+      mBtn.textContent = busy ? 'Waiting for sign-in…' : '🌐 Log in with a separate window';
     }
     const mCancel = el('valAddAccountWindowCancelBtn');
     if(mCancel) mCancel.style.display = busy ? 'inline-flex' : 'none';
@@ -3025,7 +3033,8 @@
     // only the account a window is actually open for — the button opens a paste dialog now, so
     // blocking every other account's while one sign-in is in flight would just be in the way
     document.querySelectorAll('[data-val-relogin]').forEach(b=>{
-      const mine = busy && b.getAttribute('data-val-relogin') === valLoginWin.label;
+      const mine = (busy && b.getAttribute('data-val-relogin') === valLoginWin.label)
+        || (valSignIn.active && valSignIn.labels.includes(b.getAttribute('data-val-relogin')));
       b.disabled = mine;
       b.textContent = mine ? 'Waiting for sign-in…' : '🔑 Re-login';
     });
@@ -3128,14 +3137,154 @@
   }
 
   // Delegated, because these buttons live inside markup renderValorantStore() rebuilds wholesale.
-  // Opens the paste dialog rather than launching a browser window: re-logging in is usually a
-  // copy of two cookies you already have open in DevTools, and a window that opens itself is a
-  // worse default than one you can still choose from inside the dialog.
-  document.addEventListener('click', e=>{
+  // With the sign-in extension installed one click does the lot: the helper is started if it is off,
+  // Riot's page opens in your normal browser and the dialog follows along. Without it the dialog waits, showing how to set it up. It
+  // never opens the separate login window by itself, because Riot refuses sign-ins there.
+  document.addEventListener('click', async e=>{
     const btn = e.target && e.target.closest && e.target.closest('[data-val-relogin]');
     if(!btn) return;
-    openValAddAccount({ label: btn.getAttribute('data-val-relogin') });
+    const label = btn.getAttribute('data-val-relogin');
+    openValAddAccount({ label });
+    if(!valLocalStatus.connected && valCanStartHelper() && appCanWrite()){
+      valSignIn.msg = 'Starting the local helper… (your browser may ask permission)';
+      renderValSignInUi();
+      const why = await ensureValHelper();
+      if(!valSignIn.active) valSignIn.msg = '';
+      renderValSignInUi();
+      // closed, or reopened for another account, while it was starting
+      if(el('valAddAccountOverlay').style.display !== 'flex' || el('valAddAccountLabel').value !== label) return;
+      if(why){ showValAddAccountErr(why); return; }
+    }
+    if(valLocalStatus.connected && valLocalStatus.signInExtension) startValSignIn();
   });
+
+  /* ---- "Sign in with my browser": your everyday browser, on Riot's own page, with the extension in
+     scripts/valorant-session-extension handing the finished session to the helper. One run covers
+     every account that needs it, in any order, because a session says whose it is. The helper owns
+     the run (scripts/valorant-browser-signin.mjs) and checks each store itself, so this only
+     follows along and reloads when a store has landed. ---- */
+  const VAL_SIGNIN_HINT_MS = 12000; // Riot's page has loaded by then, and the extension answers it
+  let valSignIn = { active:false, labels:[], msg:'', finished:false, setup:false };
+
+  function renderValSignInUi(){
+    const btn = el('valBrowserSignInBtn'); if(!btn) return;
+    btn.disabled = !valLocalStatus.connected || valSignIn.active;
+    btn.textContent = valSignIn.active ? 'Waiting for sign-in…' : '🔑 Sign in with my browser';
+    btn.style.display = valSignIn.finished ? 'none' : '';
+    el('valBrowserSignInCancelBtn').style.display = valSignIn.active ? 'inline-flex' : 'none';
+    el('valBrowserSignInPhoneBtn').style.display = valSignIn.finished ? 'inline-flex' : 'none';
+    el('valBrowserSignInStatus').textContent = valSignIn.msg;
+    el('valBrowserSignInStatus').style.display = valSignIn.msg ? 'block' : 'none';
+    el('valBrowserSignInSetup').style.display =
+      valSignIn.setup || (valLocalStatus.connected && !valLocalStatus.signInExtension) ? 'block' : 'none';
+    const nothingToSend = valLocalStatus.connected && !valLocalStatus.accounts.length;
+    el('valLocalPhoneBtn').disabled = nothingToSend;
+    el('valPhoneLinkBtn').disabled = nothingToSend;
+    // the code is shown on the computer holding the sessions, so on a phone there is nothing to press
+    el('valPhoneLinkBtn').style.display = valLocalStatus.connected || valCanStartHelper() ? '' : 'none';
+  }
+
+  async function startValSignIn(){
+    if(!appCanWrite()){ showValAddAccountErr('This session is read-only — accounts can’t be signed in.'); return; }
+    if(valSignIn.active) return;
+    const label = el('valAddAccountLabel').value.trim();
+    if(!label){ showValAddAccountErr('Give this account a name first, e.g. "main".'); return; }
+    showValAddAccountErr('');
+    valSignIn = { active:true, labels:[label], msg:'Opening Riot’s sign-in page in your browser…', finished:false, setup:false };
+    renderValLocalPanel();
+    try{
+      await valLoginWindowPost('/browser-signin', { labels:[label], isNew: !el('valAddAccountLabel').readOnly });
+    }catch(e){
+      valSignIn.active = false; valSignIn.msg = '';
+      showValAddAccountErr((e && e.message) || 'Could not reach the local helper.');
+      renderValLocalPanel();
+      return;
+    }
+    followValSignIn();
+  }
+
+  // a run started by the daily check, or before this page was reloaded
+  function adoptValSignIn(){
+    if(valSignIn.active || !state.valorant.localServerToken || !appCanWrite()) return;
+    valSignIn = { active:true, labels:[], msg:'', finished:false, setup:false };
+    followValSignIn();
+  }
+
+  async function followValSignIn(){
+    const started = Date.now();
+    for(;;){
+      let s;
+      try{ s = await valLoginWindowPost('/browser-signin-status'); }
+      catch(e){ s = { status:'error', error:(e && e.message) || 'Lost contact with the local helper.' }; }
+      const done = s.done || [];
+      if(s.status === 'waiting'){
+        const left = s.labels || [];
+        valSignIn.labels = left;
+        valSignIn.msg = !left.length ? 'Signed in. Checking the store…'
+          : s.note || ('Sign in to Riot as '+left.map(l=>'"'+l+'"').join(' or ')
+            +' in the tab that just opened. It saves by itself. Ticking “Stay signed in” there is worth it.');
+        valSignIn.setup = !s.extension && Date.now() - started > VAL_SIGNIN_HINT_MS;
+        if(valSignIn.setup) valSignIn.msg = 'Riot’s page is open, but the extension hasn’t answered. Set it up below, then reload Riot’s page.';
+        renderValLocalPanel();
+        await new Promise(r=>setTimeout(r, 1500));
+        continue;
+      }
+      // while still active, so the poll doesn't take these stores for news and load() a second time
+      await pollValLocalStatus();
+      valSignIn.active = false; valSignIn.labels = []; valSignIn.setup = false; valSignIn.msg = '';
+      if(s.status === 'done'){
+        valSignIn.finished = true;
+        const failed = done.filter(d=>d.storeError);
+        valSignIn.msg = 'Saved: '+done.map(d=>d.label+(d.riotId ? ' ('+d.riotId+')' : '')).join(', ')+'.'
+          + (failed.length ? ' The store check failed for '+failed.map(d=>d.label).join(', ')+'.' : '');
+      } else if(s.status === 'error'){
+        showValAddAccountErr(s.error || 'The sign-in did not finish.');
+      }
+      // stores were written by the helper, including for accounts done before a cancel
+      if(done.length) await load();
+      renderValLocalPanel();
+      return;
+    }
+  }
+
+  // the p25helper:// handler only exists on Windows; on a phone there is no helper to start
+  function valCanStartHelper(){ return /Windows/.test(navigator.userAgent); }
+
+  // Starts the helper if it is off. Returns '' once it is up, otherwise why it isn't.
+  async function ensureValHelper(){
+    if(!valLocalStatus.connected && valCanStartHelper()) await startValHelper();
+    if(valLocalStatus.connected) return '';
+    return valCanStartHelper()
+      ? 'The local helper didn’t start. If your browser didn’t ask permission, run `node scripts/helper-protocol.mjs register` once on this computer.'
+      : 'This needs the local helper, which runs on your computer.';
+  }
+
+  // the same page `node scripts/valorant-phone-link.mjs` opens
+  async function sendValSessionsToPhone(errTarget, statusTarget){
+    const st = statusTarget && el(statusTarget);
+    const say = msg=>{ if(st){ st.textContent = msg; st.style.display = msg ? 'block' : 'none'; } };
+    el(errTarget).style.display = 'none';
+    // puts live Riot sessions on the owner's screen
+    if(!appCanWrite()){ showValLocalErr('This session is read-only — sessions can’t be sent.', errTarget); return; }
+    if(!valLocalStatus.connected) say('Starting the local helper… (your browser may ask permission)');
+    const why = await ensureValHelper();
+    if(why){ say(''); showValLocalErr(why, errTarget); return; }
+    try{
+      await valLoginWindowPost('/phone-link');
+      say('The code is open in a new tab. Scan it with your iPhone’s Camera.');
+      if(st) setTimeout(()=>say(''), 15000);
+    }catch(e){ say(''); showValLocalErr((e && e.message) || 'Could not reach the local helper.', errTarget); }
+  }
+
+  if(el('valBrowserSignInBtn')){
+    el('valBrowserSignInBtn').addEventListener('click', startValSignIn);
+    el('valBrowserSignInCancelBtn').addEventListener('click', async ()=>{
+      try{ await valLoginWindowPost('/browser-signin-cancel'); }catch(e){ /* the poll reports it */ }
+    });
+    el('valBrowserSignInPhoneBtn').addEventListener('click', ()=>sendValSessionsToPhone('valAddAccountErr'));
+    el('valLocalPhoneBtn').addEventListener('click', ()=>sendValSessionsToPhone('valSettingsLocalErr'));
+    el('valPhoneLinkBtn').addEventListener('click', ()=>sendValSessionsToPhone('valPhoneLinkErr', 'valPhoneLinkStatus'));
+  }
 
   /* ---- Add account, from the Shop Tracker itself rather than from Settings. Two ways in, both
      ending at the same POST /login: the browser window (which captures the whole cookie jar), or
@@ -3169,6 +3318,8 @@
     el('valAddAccountLabel').readOnly = !!relogin;
     el('valAddAccountModalTitle').textContent = relogin ? 'Re-login' : 'Add account';
     el('valAddAccountReloginNote').style.display = relogin ? 'block' : 'none';
+    el('valAddAccountIntro').style.display = relogin ? 'none' : 'block';
+    if(!valSignIn.active) valSignIn = { active:false, labels:[], msg:'', finished:false, setup:false };
     el('valAddAccountSaveBtn').textContent = relogin ? 'Save session' : 'Add account';
     ov.style.display = 'flex';
     valAddAccountReturnFocus = document.activeElement;
@@ -3177,7 +3328,7 @@
     // the keyboard up before you've read anything
     const autoFocus = !window.matchMedia || window.matchMedia('(hover:hover) and (pointer:fine)').matches;
     if(!autoFocus) el('valAddAccountCloseBtn').focus();
-    else if(relogin) el('valAddAccountSsid').focus();   // the name is already known
+    else if(relogin) el('valBrowserSignInBtn').focus();   // the name is already known
     else el('valAddAccountLabel').focus();
   }
   function closeValAddAccount(){
@@ -3216,7 +3367,7 @@
       const ssid = el('valAddAccountSsid').value.trim();
       const clid = el('valAddAccountClid').value.trim();
       if(!label){ showValAddAccountErr('Give this account a name, e.g. "main".'); return; }
-      if(!ssid){ showValAddAccountErr('Paste the ssid cookie value, or use "Log in with browser" above.'); return; }
+      if(!ssid){ showValAddAccountErr('Paste the ssid cookie value, or use "Sign in with my browser" above.'); return; }
       if(!valLocalStatus.connected){ showValAddAccountErr('The local helper isn\'t running — start it with `node scripts/valorant-local-server.mjs` on this machine.'); return; }
 
       const btn = el('valAddAccountSaveBtn');

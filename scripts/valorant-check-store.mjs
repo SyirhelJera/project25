@@ -30,12 +30,12 @@
 //
 // When an account's session has died, this run does what a script may about it: pushes a phone
 // notification (if ntfy is set up — see notifySessionExpired()) and opens Riot's sign-in page in
-// your everyday browser. Signing in and handing the cookies over stay yours — see askForSignIn()
-// below for why this stops there.
+// your everyday browser. Signing in stays yours. With the sign-in extension installed that is all
+// there is to it, and the local helper is started for it if need be; see askForSignIn() below.
 //
 // Usage:
 //   node scripts/valorant-login.mjs [label]    (first, and again whenever a session expires —
-//                                                every ~1-3 weeks; a new label tracks another
+//                                                which is rare; a new label tracks another
 //                                                account alongside existing ones)
 //   node scripts/valorant-check-store.mjs       (run this daily — checks every saved account —
 //                                                see README.md for a Windows Task Scheduler setup)
@@ -47,6 +47,7 @@
 // No npm dependencies — only valorant-login.mjs needs puppeteer, kept in scripts/package.json.
 
 import { loadSessions, checkAccountStore, recordAccountResult, recordAccountError, checkAccountOwnedSkins, recordOwnedSkinsResult, isSessionError, notifySessionExpired, openInDefaultBrowser, RIOT_AUTHORIZE_URL } from './valorant-lib.mjs';
+import { askHelperForSignIn } from './valorant-browser-signin.mjs';
 
 const cliArgs = process.argv.slice(2);
 const requestedLabel = (cliArgs.find(a => !a.startsWith('--')) || '').trim();
@@ -93,8 +94,9 @@ function hasDesktop(){
 }
 
 // What a script may do about a dead session: tell you, and put Riot's sign-in page in front of
-// you. Signing in and handing the cookies over stay yours — 🔑 Re-login in the Valorant tab,
-// which re-checks the store the moment they land.
+// you. Signing in stays yours. The local helper, started here if it isn't running, opens the page
+// so that the extension can hand each sign-in over (valorant-browser-signin.mjs). Without the
+// extension the cookies are pasted with 🔑 Re-login in the Valorant tab, which re-checks the store.
 //
 // Why your everyday browser, and not valorant-login-window.mjs's throwaway window that would copy
 // the cookies for you: Riot refuses sign-ins in that window. The captcha passes, the credentials
@@ -116,8 +118,15 @@ async function askForSignIn(labels){
     console.log(`\n${names} need${labels.length === 1 ? 's' : ''} a fresh sign-in, on the PC — no desktop here, so no page opened and no push.`);
     return;
   }
-  const opened = openBrowser && await openInDefaultBrowser(RIOT_AUTHORIZE_URL);
-  await notifySessionExpired(labels, { pageOpened: opened });
+  const helper = openBrowser ? await askHelperForSignIn(labels) : null;
+  const opened = !!helper || (openBrowser && await openInDefaultBrowser(RIOT_AUTHORIZE_URL));
+  const handsOff = !!(helper && helper.extension);
+  await notifySessionExpired(labels, { pageOpened: opened, handsOff });
+  if (handsOff) {
+    console.log(`\nNeeds a fresh sign-in: ${names}. Riot's page is open in your browser: sign in there, and`);
+    console.log('each account is saved and its store checked by itself.');
+    return;
+  }
 
   const line = '-'.repeat(76);
   console.log(`\n${line}`);

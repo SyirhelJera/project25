@@ -1,6 +1,8 @@
 node_modules/
 .DS_Store
 scripts/.valorant-session.json
+scripts/.valorant-session.json.*.tmp
+scripts/valorant-session-extension/helper.json
 scripts/.valorant-login-profile/
 scripts/.valorant-local-token.json
 scripts/.valorant-notify-config.json

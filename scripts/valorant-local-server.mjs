@@ -30,6 +30,8 @@ import { fileURLToPath } from 'node:url';
 import { loadSessions, saveSessions, checkAccountStore, recordAccountResult, recordAccountError, deleteAccountStore, checkAccountOwnedSkins, recordOwnedSkinsResult, recordOwnedSkinsError, deleteAccountOwnedSkins, renameStoreSnapshot } from './valorant-lib.mjs';
 import { loginAccount } from './valorant-login.mjs';
 import { startLoginWindow, getLoginWindowStatus, cancelLoginWindow } from './valorant-login-window.mjs';
+import { startSignIn, getSignInStatus, getSignInSummary, cancelSignIn, sessionWanted, receiveSession, writePairing, extensionInstalled } from './valorant-browser-signin.mjs';
+import { startPhoneLink } from './valorant-phone-link.mjs';
 import { getLiveMatch, getLiveMatchAuto, flushMatchCache } from './valorant-live.mjs';
 import { getTftLobby } from './tft-live.mjs';
 import { getHomeFeed, verifySession as verifyPinterestSession, sessionStatus as pinterestSessionStatus, saveSession as savePinterestSession, deleteSession as deletePinterestSession, forWire as pinterestForWire } from './pinterest-lib.mjs';
@@ -99,6 +101,7 @@ const server = http.createServer(async (req, res) => {
     try { pinterest = pinterestSessionStatus(); } catch { /* no session file yet */ }
     sendJson(res, 200, {
       ok: true, accounts, loginWindow: getLoginWindowStatus(),
+      signInExtension: extensionInstalled(), ...getSignInSummary(),
       pinterest, pinterestLoginWindow: getPinterestLoginStatus(),
     }, origin);
     return;
@@ -432,6 +435,55 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // POST /browser-signin — sign in with your everyday browser, for one or more accounts; the
+  // extension hands the sessions over. See valorant-browser-signin.mjs. A job with polling, like
+  // /login-window, and for the same reason.
+  if (req.method === 'POST' && url.pathname === '/browser-signin') {
+    const body = await readJsonBody(req);
+    if (body.token !== TOKEN) { sendJson(res, 401, { ok: false, error: 'Invalid token.' }, origin); return; }
+    const labels = (Array.isArray(body.labels) ? body.labels : []).map(l => String(l || '').trim()).filter(Boolean);
+    try {
+      sendJson(res, 200, { ok: true, ...await startSignIn({ labels, isNew: !!body.isNew, unattended: !!body.unattended }) }, origin);
+    } catch (err) {
+      sendJson(res, 200, { ok: false, error: err.message || String(err) }, origin);
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && (url.pathname === '/browser-signin-status' || url.pathname === '/browser-signin-cancel')) {
+    const body = await readJsonBody(req);
+    if (body.token !== TOKEN) { sendJson(res, 401, { ok: false, error: 'Invalid token.' }, origin); return; }
+    if (url.pathname === '/browser-signin-cancel') cancelSignIn();
+    sendJson(res, 200, { ok: true, ...getSignInStatus() }, origin);
+    return;
+  }
+
+  // POST /browser-session — for the extension only. Without cookies it asks whether any are wanted.
+  if (req.method === 'POST' && url.pathname === '/browser-session') {
+    const body = await readJsonBody(req);
+    if (body.token !== TOKEN) { sendJson(res, 401, { ok: false, error: 'Invalid token.' }, origin); return; }
+    try {
+      sendJson(res, 200, { ok: true, ...(body.cookies ? await receiveSession(body.cookies) : { wanted: sessionWanted() }) }, origin);
+    } catch (err) {
+      sendJson(res, 200, { ok: false, error: err.message || String(err) }, origin);
+    }
+    return;
+  }
+
+  // POST /phone-link — opens the iPhone QR page on this computer. The reply never carries the
+  // page's address, because the page is the sessions.
+  if (req.method === 'POST' && url.pathname === '/phone-link') {
+    const body = await readJsonBody(req);
+    if (body.token !== TOKEN) { sendJson(res, 401, { ok: false, error: 'Invalid token.' }, origin); return; }
+    try {
+      await startPhoneLink();
+      sendJson(res, 200, { ok: true }, origin);
+    } catch (err) {
+      sendJson(res, 200, { ok: false, error: err.message || String(err) }, origin);
+    }
+    return;
+  }
+
   // POST /rename-account — the label is the key everywhere (session file, widget snapshot, and
   // the per-account entries in the shared Supabase row), so a rename is a migration rather than a
   // text edit. This half owns the two local files; the page owns its own state and saves it, which
@@ -493,6 +545,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
+  writePairing({ url: `http://127.0.0.1:${PORT}`, token: TOKEN });
   console.log(`Valorant local helper listening on http://127.0.0.1:${PORT} (loopback only)`);
   console.log(`\nToken — paste this into the Valorant tab's "Local Helper" section once:\n`);
   console.log(`  ${TOKEN}\n`);

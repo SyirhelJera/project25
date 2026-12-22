@@ -28,8 +28,19 @@ export function loadSessions(){
   if (raw && raw.ssid && !raw.accounts) return { default: { ssid: raw.ssid, clid: raw.clid, savedAt: raw.savedAt } };
   return raw.accounts || {};
 }
+// Written beside the file and swapped in, because reauthAccount() now rewrites it on every check:
+// a crash halfway through a plain write would lose every account at once.
 export function saveSessions(accounts){
-  fs.writeFileSync(SESSION_FILE, JSON.stringify({ accounts }, null, 2));
+  const text = JSON.stringify({ accounts }, null, 2);
+  const tmp = `${SESSION_FILE}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, text);
+    fs.renameSync(tmp, SESSION_FILE);
+  } catch {
+    // Windows refuses the swap while something else (an antivirus scan, say) has the file open
+    fs.writeFileSync(SESSION_FILE, text);
+    fs.rmSync(tmp, { force: true });
+  }
 }
 
 // Local mirror of the last store result per account, written alongside the Supabase write below
@@ -259,11 +270,14 @@ export async function notifyWishlistMatches(label, items, wishlist){
 // once per run, naming every account that needs a sign-in — the 8:01 run fires whether or not
 // anyone is at the PC, so without this the store just quietly stops updating. `pageOpened` says
 // whether that run also opened Riot's sign-in page in the PC's browser. Never throws.
-export async function notifySessionExpired(labels, { pageOpened = false } = {}){
+// `handsOff` says the browser extension is there to save the sign-in, so nothing needs copying.
+export async function notifySessionExpired(labels, { pageOpened = false, handsOff = false } = {}){
   const config = loadNotifyConfig();
   if (!config || !labels.length) return;
   const who = labels.join(', ');
-  const fix = `${pageOpened ? "Riot's sign-in page is open in your browser on the PC" : 'Sign in at playvalorant.com on your PC'}, then hand the ssid + clid cookies over with 🔑 Re-login in the Valorant tab.`;
+  const fix = handsOff
+    ? "Riot's sign-in page is open in your browser on the PC. Just sign in, the rest is automatic."
+    : `${pageOpened ? "Riot's sign-in page is open in your browser on the PC" : 'Sign in at playvalorant.com on your PC'}, then hand the ssid + clid cookies over with 🔑 Re-login in the Valorant tab.`;
   try {
     await fetch(`https://ntfy.sh/${encodeURIComponent(config.ntfyTopic)}`, {
       method: 'POST',
@@ -337,6 +351,44 @@ export async function silentReauth(session){
       throw new Error('Valorant session incomplete — Riot refused it with only the ssid cookie. It also needs "clid", which sits right beside ssid under auth.riotgames.com.');
     }
     throw new Error('That session is invalid or expired — log in again to save a fresh one.');
+  }
+  return { accessToken, idToken, renewed: renewedCookies(authResp) };
+}
+
+// Every successful reauth comes back with a reissued ssid and clid good for another 30 days
+// (Max-Age=2592000, measured December 2026). Throwing them away is what made sessions die every
+// 1-3 weeks: the ssid from the original sign-in was replayed until it aged out.
+function renewedCookies(resp){
+  const out = {};
+  for (const line of resp.headers.getSetCookie()) {
+    const pair = line.split(';')[0];
+    const at = pair.indexOf('=');
+    const name = pair.slice(0, at).trim();
+    const value = pair.slice(at + 1).trim();
+    if (value && SESSION_COOKIE_NAMES.includes(name)) out[name] = value;
+  }
+  return out;
+}
+
+// silentReauth() for a SAVED account: the same call, plus keeping what it returns. Everything that
+// signs in as a saved account goes through here, never through silentReauth() directly, or that
+// caller goes back to using the session up instead of extending it.
+//
+// The file wins over the `session` argument, because callers hold a record they read earlier and
+// another check may have renewed it since. And the result is only written if the file still holds
+// the ssid that was sent: a sign-in saved while this request was in flight is newer than its answer.
+export async function reauthAccount(label, session){
+  const saved = loadSessions()[label];
+  const jar = saved && saved.ssid ? saved : session;
+  const { accessToken, idToken, renewed } = await silentReauth(jar);
+  try {
+    const accounts = loadSessions();
+    if (renewed.ssid && accounts[label] && accounts[label].ssid === jar.ssid) {
+      accounts[label] = { ...accounts[label], ...renewed, renewedAt: Date.now() };
+      saveSessions(accounts);
+    }
+  } catch (err) {
+    console.error(`  (could not save the renewed session for "${label}": ${err.message})`);
   }
   return { accessToken, idToken };
 }
@@ -603,13 +655,13 @@ export function isSessionError(message){
 export async function checkAccountStore(label, session){
   let accessToken, idToken;
   try {
-    ({ accessToken, idToken } = await silentReauth(session));
+    ({ accessToken, idToken } = await reauthAccount(label, session));
   } catch (err) {
     // silentReauth() already distinguishes "expired" from "incomplete"; keep its wording rather
     // than flattening both into one misleading message, and add the way out.
     // JSON.stringify quotes the label: these names routinely contain spaces and a #, either of
     // which turns the suggested command into something the shell mangles.
-    throw new Error(`${err.message} Hit Re-login below to paste fresh cookies, or run \`node scripts/valorant-login.mjs ${JSON.stringify(label)} <ssid> <clid>\`.`);
+    throw new Error(`${err.message} Hit Re-login below to sign in again, or run \`node scripts/valorant-login.mjs ${JSON.stringify(label)} <ssid> <clid>\`.`);
   }
 
   // 2. Entitlements token.
@@ -859,9 +911,9 @@ async function fetchSkinCatalog(){
 export async function checkAccountOwnedSkins(label, session){
   let accessToken, idToken;
   try {
-    ({ accessToken, idToken } = await silentReauth(session));
+    ({ accessToken, idToken } = await reauthAccount(label, session));
   } catch (err) {
-    throw new Error(`${err.message} Hit Re-login to paste fresh cookies, or run \`node scripts/valorant-login.mjs ${JSON.stringify(label)} <ssid> <clid>\`.`);
+    throw new Error(`${err.message} Hit Re-login to sign in again, or run \`node scripts/valorant-login.mjs ${JSON.stringify(label)} <ssid> <clid>\`.`);
   }
 
   const entResp = await fetch('https://entitlements.auth.riotgames.com/api/token/v1', {

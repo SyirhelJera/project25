@@ -20,7 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadSessions, saveSessions, silentReauth, RIOT_USER_AGENT, VALORANT_API_BASE } from './valorant-lib.mjs';
+import { loadSessions, saveSessions, reauthAccount, RIOT_USER_AGENT, VALORANT_API_BASE } from './valorant-lib.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MATCH_CACHE_FILE = path.join(__dirname, '.valorant-match-cache.json');
@@ -153,7 +153,7 @@ function normalizeTier(tier, actStartMs){
 // scratch, which is right for them: they fire a handful of times a day, so a fresh reauth per call
 // costs nothing and keeps those functions self-contained (see the comment above
 // checkAccountOwnedSkins()). This panel is different — it polls every few seconds while you're in
-// a game. Re-running silentReauth() at that rate would be several Riot auth round-trips a minute,
+// a game. Re-running the reauth at that rate would be several Riot auth round-trips a minute,
 // per account, which is exactly the traffic shape the whole local-only architecture exists to
 // avoid. Holding the token for its natural lifetime is the safe behaviour here, not an
 // optimization. This is the only place in the repo that caches a Riot session; don't copy the
@@ -168,7 +168,7 @@ export async function ensureLiveAuth(label, sess, opts = {}){
 
   let accessToken, idToken;
   try {
-    ({ accessToken, idToken } = await silentReauth(sess));
+    ({ accessToken, idToken } = await reauthAccount(label, sess));
   } catch (err) {
     throw new LiveError('session_expired',
       `${err.message} Run \`node scripts/valorant-login-window.mjs ${label}\` on that machine to sign in again.`);

@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Project 25: Riot sign-in",
+  "version": "1.0",
+  "description": "After you sign in to Riot, hands the session to the Project 25 helper on this computer. Nothing is sent anywhere else.",
+  "minimum_chrome_version": "121",
+  "permissions": ["cookies", "notifications"],
+  "host_permissions": ["https://*.riotgames.com/*", "https://playvalorant.com/*", "http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Renew the Project 25 Riot session" },
+  "icons": { "128": "icon.png" }
+}

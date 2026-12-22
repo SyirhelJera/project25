@@ -53,7 +53,7 @@ import { loadSessions, saveSessions, silentReauth, tokenAccount } from './valora
 // session saved before that is simply unchecked until its next sign-in.
 export async function loginAccount(label, cookies){
   const jar = typeof cookies === 'string' ? { ssid: cookies } : (cookies || {});
-  const { idToken } = await silentReauth(jar);
+  const { idToken, renewed } = await silentReauth(jar);
   const accounts = loadSessions();
   const { puuid, riotId } = tokenAccount(idToken);
   if (puuid) {
@@ -69,9 +69,10 @@ export async function loginAccount(label, cookies){
   }
   // spread first so any cookie the caller collected is kept, not just the two we name;
   // sessionCookieHeader() only ever sends cookie names, so `puuid` never reaches Riot as one
-  accounts[label] = { ...jar, ...(puuid ? { puuid } : {}), savedAt: Date.now() };
+  accounts[label] = { ...jar, ...renewed, ...(puuid ? { puuid } : {}), savedAt: Date.now() };
   saveSessions(accounts);
   console.log(`Session for "${label}" saved locally to scripts/.valorant-session.json`);
+  return { puuid, riotId };
 }
 
 function promptFor(name){
@@ -113,7 +114,7 @@ async function main(){
   console.log('README.md for a Windows Task Scheduler setup)');
   console.log('\nTo track another account, run this script again with a different label, e.g.:');
   console.log('  node scripts/valorant-login.mjs smurf');
-  console.log('\nEach session is good for roughly 1-3 weeks. When one expires (see the error banner');
+  console.log('\nEvery check extends the session by 30 days, so it should last. If one does expire (see the banner');
   console.log('on the Valorant tab), run `node scripts/valorant-login-window.mjs <label>` and sign in —');
   console.log('or grab fresh ssid and clid values by hand and run this script again with that label.');
 }

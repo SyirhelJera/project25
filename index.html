@@ -1128,7 +1128,13 @@
           <button type="button" class="val-card-action-btn" id="valAddAccountModalBtn" aria-label="Add account" title="Add an account to track">
             <span aria-hidden="true">＋</span>
           </button>
+          <!-- what `node scripts/valorant-phone-link.mjs` does; also in Settings -->
+          <button type="button" class="val-card-action-btn" id="valPhoneLinkBtn" aria-label="Send to iPhone" title="Send to iPhone — one QR code that lets your phone check the store without this computer">
+            <span aria-hidden="true">📱</span>
+          </button>
         </div>
+        <div class="val-peak-note" id="valPhoneLinkStatus" role="status" style="display:none;"></div>
+        <div class="val-err" id="valPhoneLinkErr" style="display:none;"></div>
         <div id="valStoreCard"></div>
       </div>
 
@@ -1468,7 +1474,7 @@
       </div>
       <div class="val-local-status" id="valAddAccountHelperTxt"><span class="val-local-dot off"></span> Checking for the local helper…</div>
       <div id="valAddAccountBody">
-        <div class="view-sub">Track another Riot account's store. Give it a name, then either sign in through a browser window or paste the session cookie yourself.</div>
+        <div class="view-sub" id="valAddAccountIntro">Track another Riot account's store. Give it a name, then sign in to Riot in your browser.</div>
 
         <div class="fitness-field">
           <label for="valAddAccountLabel">Name</label>
@@ -1476,10 +1482,31 @@
                is "fix this account", and an editable name would quietly add a second one -->
           <input type="text" id="valAddAccountLabel" placeholder='e.g. "main" or "smurf"' maxlength="30" autocomplete="off">
         </div>
-        <div class="val-peak-note" id="valAddAccountReloginNote" style="display:none;">Refreshing this account's saved session — paste a fresh <code>ssid</code> and <code>clid</code> below and it keeps its name, wishlist and history.</div>
+        <div class="val-peak-note" id="valAddAccountReloginNote" style="display:none;">This renews the saved session. The account keeps its name, wishlist and history, and any other expired account is renewed in the same go.</div>
 
+        <!-- your everyday browser plus scripts/valorant-session-extension; see README, "Signing in
+             with your own browser" -->
+        <div class="val-toolbar val-signin-main">
+          <button class="btn btn-primary btn-sm" id="valBrowserSignInBtn" type="button">🔑 Sign in with my browser</button>
+          <button class="btn btn-ghost btn-sm" id="valBrowserSignInCancelBtn" type="button" style="display:none;">Cancel</button>
+          <button class="btn btn-ghost btn-sm" id="valBrowserSignInPhoneBtn" type="button" style="display:none;">📱 Send to iPhone</button>
+        </div>
+        <div class="val-peak-note" id="valBrowserSignInStatus" role="status" style="display:none;"></div>
+        <div class="val-peak-note" id="valBrowserSignInSetup" style="display:none;">
+          <strong>One-time setup, in the browser you sign in to Riot with:</strong>
+          <ol class="val-signin-steps">
+            <li>Open <code>chrome://extensions</code> and switch on <strong>Developer mode</strong>.</li>
+            <li>Press <strong>Load unpacked</strong> and pick the <code>scripts/valorant-session-extension</code> folder inside this project.</li>
+          </ol>
+          After that, renewing is only signing in. The extension passes the session to the helper on this computer and nowhere else.
+        </div>
+
+        <div class="val-err" id="valAddAccountErr" style="display:none;"></div>
+
+        <details class="val-signin-other">
+        <summary>Other ways</summary>
         <div class="val-toolbar">
-          <button class="btn btn-primary btn-sm" id="valAddAccountWindowBtn" title="Opens a small browser window on Riot's login page and captures the session by itself">🌐 Log in with browser</button>
+          <button class="btn btn-ghost btn-sm" id="valAddAccountWindowBtn" title="Opens a small, empty browser window on Riot's login page and captures the session by itself. Riot refuses sign-ins there for some accounts.">🌐 Log in with a separate window</button>
           <button class="btn btn-ghost btn-sm" id="valAddAccountWindowCancelBtn" style="display:none;">Cancel</button>
         </div>
         <div class="val-peak-note" id="valAddAccountWindowStatus" style="display:none;"></div>
@@ -1500,10 +1527,10 @@
         </div>
         <div class="val-peak-note">Log into <code>playvalorant.com</code> in your own browser, then DevTools (F12) → Application → Cookies → <code>auth.riotgames.com</code>. Both cookies are in that list, next to each other.</div>
 
-        <div class="val-err" id="valAddAccountErr" style="display:none;"></div>
         <div class="val-toolbar" style="margin-top:12px;">
-          <button class="btn btn-primary" id="valAddAccountSaveBtn">Add account</button>
+          <button class="btn btn-ghost" id="valAddAccountSaveBtn">Add account</button>
         </div>
+        </details>
       </div>
     </div>
   </div>
@@ -2562,6 +2589,7 @@
           <div class="val-toolbar">
             <button class="btn btn-primary btn-sm" id="valLocalCheckBtn" type="button">Check Store Now</button>
             <button class="btn btn-ghost btn-sm" id="valLocalCheckInventoryBtn" type="button" title="Fetches every owned weapon skin, with its content tier">🎨 Check Owned Skins</button>
+            <button class="btn btn-ghost btn-sm" id="valLocalPhoneBtn" type="button" title="Shows one QR code that gives your iPhone every saved session, so it can check the store without this computer">📱 Send to iPhone</button>
             <button class="btn btn-ghost btn-sm val-local-delete-btn" id="valLocalDeleteBtn" type="button" title="Delete the selected saved account">🗑 Delete</button>
           </div>
           <div class="val-api-row">
@@ -2588,7 +2616,7 @@
             <button class="btn btn-ghost btn-sm" id="valLocalLoginWindowCancelBtn" type="button" style="display:none;">Cancel</button>
           </div>
           <div class="val-peak-note" id="valLoginWindowStatus" style="display:none;"></div>
-          <div class="val-peak-note">Type a label above, then <strong>Log in with browser</strong> — a small, empty browser window opens on Riot's login page, you sign in there as usual, and the session is saved under that label by itself. Use the same label as an existing account to refresh an expired session (the 🔑 Re-login button on the store's error banner does exactly this). Prefer to do it by hand? Log into <code>playvalorant.com</code> in your own browser, then DevTools (F12) → Application → Cookies → <code>auth.riotgames.com</code> → copy <strong>both</strong> the <code>ssid</code> and the <code>clid</code> value into the fields above and press + Add Account. Riot needs the pair: <code>ssid</code> on its own is refused as though the session had expired.</div>
+          <div class="val-peak-note">Type a label above, then <strong>Log in with browser</strong> — a small, empty browser window opens on Riot's login page, you sign in there as usual, and the session is saved under that label by itself. To renew an expired session, use the 🔑 Re-login button on the store's error banner instead: it signs in with your normal browser and saves by itself. Prefer to do it by hand? Log into <code>playvalorant.com</code> in your own browser, then DevTools (F12) → Application → Cookies → <code>auth.riotgames.com</code> → copy <strong>both</strong> the <code>ssid</code> and the <code>clid</code> value into the fields above and press + Add Account. Riot needs the pair: <code>ssid</code> on its own is refused as though the session had expired.</div>
           <div class="val-err" id="valSettingsLocalErr" style="display:none;"></div>
 
           <div class="set-divider"></div>

@@ -452,6 +452,7 @@
   .g-eyebrow{font-size:16px;font-weight:700;letter-spacing:-.01em;color:var(--text);margin:0;font-family:var(--font-display);}
   /* --muted, not --faint, everywhere text is involved: --faint is 1.9:1 on this background — fine
      for a hairline or an empty dot, nowhere near readable as type */
+  .g-hero .g-sec-note{margin-left:auto;}
   .g-sec-note{font-size:12px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;}
   .g-hero-empty{margin:0;background:var(--raised);border-radius:var(--fin-r-card);box-shadow:var(--elev-1);padding:14px 16px;font-size:13px;line-height:1.55;color:var(--muted);}
   .g-hero-empty b{color:var(--text);}
@@ -1205,17 +1206,31 @@
   .empty b{color:var(--muted);}
 
   /* ---- hero: the "in progress" carousel ----
-     Phone-sized deliberately: one card plus a slice of the next, so the strip reads as scrollable
-     without a scrollbar (hidden) or an arrow control (nothing to tap on a phone). The card is the
-     heaviest element on the tab — photo, one large number, a colour spine — and it is a single
+     Whole cards only, never a slice of the next one: the cards are sized so a round number of them
+     fills the strip (--wc-n, by the strip's own width), and scroll-snap rests it on a card edge.
+     The dots and arrows say there's more, which is the job a cut-off card used to do. The card is
+     the heaviest element on the tab — photo, one large number, a colour spine — and it is a single
      tap target that opens the goal in a modal. */
   /* overflow-x:auto forces overflow-y to compute to auto/hidden, which would shear the cards'
      drop shadows off. The padding gives the shadow (and the 2px hover lift) room inside the
      clip; the matching negative margin keeps the cards flush with the panels above and below. */
-  .working-carousel{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;-ms-overflow-style:none;margin:0 -5px;padding:4px 5px 14px;}
+  .working-carousel{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;-ms-overflow-style:none;margin:0 -5px;padding:4px 5px 14px;scroll-padding:0 5px;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;container-type:inline-size;}
   .working-carousel::-webkit-scrollbar{display:none;}
-  .wc-track{display:flex;align-items:stretch;width:max-content;}
-  .wc-card{display:flex;flex-direction:column;flex:0 0 auto;width:250px;margin-right:12px;background:var(--raised);border:none;border-left:4px solid var(--wc-accent,var(--violet));border-radius:var(--fin-r-panel);overflow:hidden;cursor:pointer;text-align:left;box-shadow:var(--elev-1);transition:box-shadow .16s ease, transform .16s ease;}
+  .wc-track{--wc-n:1;position:relative;display:flex;align-items:stretch;gap:12px;width:max-content;}
+  @container (min-width:500px){ .wc-track{--wc-n:2;} }
+  @container (min-width:760px){ .wc-track{--wc-n:3;} }
+  @container (min-width:1060px){ .wc-track{--wc-n:4;} }
+  .wc-nav{display:flex;gap:4px;align-self:center;margin:-8px 0;}
+  .wc-nav-btn{position:relative;width:32px;height:32px;border:0;border-radius:50%;background:var(--surface-alt);color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background-color .14s ease-out;}
+  .wc-nav-btn::after{content:'';position:absolute;inset:-6px -2px;} /* a 44px-tall target around a 32px button */
+  .wc-nav-btn svg{width:14px;height:14px;}
+  .wc-nav-btn:hover{background:var(--border);}
+  .wc-nav-btn:focus-visible{outline:2px solid var(--violet);outline-offset:2px;}
+  .wc-dots{display:flex;justify-content:center;gap:6px;margin:-4px 0 16px;}
+  .wc-dots:empty{display:none;}
+  .wc-dots i{width:6px;height:6px;border-radius:3px;background:var(--muted);opacity:.4;transition:width .2s ease-out,opacity .2s ease-out;}
+  .wc-dots i.on{width:18px;background:var(--violet);opacity:1;}
+  .wc-card{display:flex;flex-direction:column;flex:0 0 auto;box-sizing:border-box;width:calc((100cqw - 12px * (var(--wc-n) - 1)) / var(--wc-n));scroll-snap-align:start;background:var(--raised);border:none;border-left:4px solid var(--wc-accent,var(--violet));border-radius:var(--fin-r-panel);overflow:hidden;cursor:pointer;text-align:left;box-shadow:var(--elev-1);transition:box-shadow .16s ease, transform .16s ease;}
   .wc-card:hover{box-shadow:var(--elev-2);transform:translateY(-2px);}
   .wc-card:active{transform:translateY(0);}
   .wc-card:focus-visible{outline:2px solid var(--violet);outline-offset:2px;}
@@ -1409,14 +1424,12 @@
     .mosaic-overlay-card{padding:16px 14px;}
     .g-heat{padding:13px 14px 11px;}
     .g-board{padding:13px 14px 11px;}
-    .wc-card{width:242px;}
-    .wc-media{height:124px;}
+    .wc-media{height:150px;}
   }
   @media (max-width:380px){
     .stat .lbl{font-size:11px;}
     .stat .num{font-size:17px;}
     .stats{gap:2px;}
-    .wc-card{width:228px;margin-right:10px;}
   }
 
   /* ---- a tall sheet has to stop short of the top nav ----
@@ -1438,7 +1451,7 @@
      is the blinking "today" dot — take the animation away and today needs another marker, so it
      gets a ring instead. */
   @media (prefers-reduced-motion: reduce){
-    .wc-card,.wc-bar-fill,.mana-fill,.mini-fill,.goal,.goal-detail,.stat,.g-icon-btn{transition:none;}
+    .wc-card,.wc-dots i,.wc-bar-fill,.mana-fill,.mini-fill,.goal,.goal-detail,.stat,.g-icon-btn{transition:none;}
     .wc-card:hover{transform:none;}
     /* the sheets still move under a finger — that's the gesture, not decoration — but they no
        longer animate themselves in or out (goals.js drops its close delay to match) */
@@ -2178,149 +2191,151 @@
   #motivationCatLock .empty{border:none;padding:0;background:none;}
   #motivationCatLock .btn{margin-top:14px;}
 
-  /* ---------- Motivation → Videos pane (js/motivation.js) ---------- */
-  .mot-video-add{display:flex;gap:8px;align-items:stretch;margin-bottom:4px;}
-  .mot-video-add input{flex:1 1 auto;min-width:0;background:var(--surface-alt);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:10px 12px;font-size:14px;font-family:var(--font-ui);min-height:42px;}
-  .mot-video-add input:focus{outline:none;border-color:var(--violet);}
-  .mot-video-add .btn{flex:0 0 auto;min-height:42px;padding:0 16px;font-size:16px;line-height:1;}
-  #motVideoHint{margin-bottom:12px;}
-  .mot-video-list{display:flex;flex-direction:column;gap:10px;margin-top:12px;}
+  /* ---------- Motivation → Videos pane (js/motivation.js) ----------
+     A player with its playlist beside it. The left column sets the height; the playlist panel is
+     absolutely filled into the right one, so a long list scrolls inside instead of stretching it. */
+  .mot-vid{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);gap:18px;}
+  .mot-vid-main{min-width:0;}
+  .mot-vid-side{position:relative;min-height:420px;}
+  .mot-vid-panel{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--raised);border:1px solid var(--edge);border-radius:18px;box-shadow:var(--elev-1);overflow:hidden;}
 
-  .mot-video-row{display:flex;align-items:center;gap:12px;background:var(--surface-alt);border:1px solid var(--border);border-radius:12px;padding:10px;}
-  /* The thumb is the play button — a real <button> so it's tab-reachable, and the platform tile
-     underneath doubles as the fallback when the <img> 404s or there is no thumbnail URL at all
-     (Instagram and TikTok publish none without a token). */
-  .mot-video-thumb{position:relative;flex:0 0 auto;width:92px;height:62px;border-radius:10px;border:none;padding:0;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:center;background:var(--border);}
-  .mot-video-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
-  .mot-video-thumb.pf-youtube{background:linear-gradient(135deg,#ff0000,#8b0000);}
-  .mot-video-thumb.pf-instagram{background:linear-gradient(135deg,#f9ce34,#ee2a7b 55%,#6228d7);}
-  .mot-video-thumb.pf-tiktok{background:linear-gradient(135deg,#25f4ee,#000 55%,#fe2c55);}
-  /* Sits above the artwork, so the platform is readable even on a busy frame. */
-  .mot-video-badge{position:relative;z-index:1;font-size:12px;font-weight:800;color:#fff;letter-spacing:.4px;text-shadow:0 1px 3px rgba(0,0,0,.75);}
-  .mot-video-thumb:hover::after,.mot-video-thumb:focus-visible::after{content:'▶';position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.42);color:#fff;font-size:20px;}
-  .mot-video-thumb:focus-visible{outline:2px solid var(--violet);outline-offset:2px;}
+  /* The stage is dark in every theme: it's a screen. It is a size container, so a frame inside can
+     be sized off the stage's height, which a third-party player's shape has to be. */
+  .mot-vid-stage{position:relative;container-type:size;width:100%;aspect-ratio:16/9;background:#0b0c0f;border-radius:18px;overflow:hidden;box-shadow:var(--elev-2);display:flex;align-items:center;justify-content:center;}
+  .mot-vid-stage.is-tall{aspect-ratio:auto;height:clamp(380px,66vh,640px);}
 
-  .mot-video-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px;}
-  /* Borderless until focused: these are live fields, but a list of eight boxed inputs reads as a
-     form rather than as a list of videos. */
-  .mot-video-body input{width:100%;box-sizing:border-box;background:none;border:1px solid transparent;border-radius:8px;color:var(--text);font-family:var(--font-ui);padding:4px 6px;}
-  .mot-video-body input:hover{border-color:var(--border);}
-  .mot-video-body input:focus{outline:none;border-color:var(--violet);background:var(--surface);}
-  .mot-video-title{font-size:14px;font-weight:700;}
-  .mot-video-note{font-size:12px;color:var(--muted);}
+  .mot-vid-poster{position:absolute;inset:0;border:0;padding:0;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#fff;}
+  .mot-vid-poster:focus-visible{outline:3px solid var(--violet);outline-offset:-3px;border-radius:18px;}
+  .mot-vid-poster .mot-vid-tile{position:absolute;inset:0;border-radius:0;}
+  .mot-vid-poster .mot-vid-tile > svg{display:none;}
+  .mot-vid-stage.is-tall .mot-vid-tile img{object-fit:contain;}
+  .mot-vid-cap{position:absolute;left:28px;right:28px;bottom:26px;display:flex;flex-direction:column;align-items:flex-start;gap:10px;text-align:left;font-family:var(--font-ui);}
+  .mot-vid-cap svg{width:26px;height:26px;opacity:.85;}
+  .mot-vid-cap b{font-size:clamp(22px,5cqw,34px);line-height:1.15;letter-spacing:-.02em;text-wrap:balance;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;}
+  .mot-vid-tile:has(img) ~ .mot-vid-cap{display:none;}
+  .mot-vid-play{position:relative;width:72px;height:72px;border-radius:50%;background:rgba(12,13,16,.62);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;transition:transform .16s ease-out,background-color .16s ease-out;}
+  .mot-vid-play svg{width:32px;height:32px;}
+  .mot-vid-poster:hover .mot-vid-play{transform:scale(1.06);background:rgba(12,13,16,.8);}
 
-  .mot-video-acts{flex:0 0 auto;display:flex;align-items:center;gap:4px;}
-  .mot-video-act{width:32px;height:32px;border-radius:8px;border:1px solid transparent;background:none;color:var(--muted);font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;text-decoration:none;}
-  .mot-video-act:hover{background:var(--surface);border-color:var(--border);color:var(--text);}
-  .mot-video-act.is-fav{color:var(--gold);}
-  .mot-video-act.danger:hover{color:var(--danger);border-color:var(--danger);}
-  .mot-video-act:focus-visible{outline:2px solid var(--violet);outline-offset:2px;}
+  /* A quiet tile tinted by platform, under every thumbnail. Instagram publishes no thumbnail
+     without a token, so for a reel this IS the picture, and most of the list can be reels: a
+     full-strength brand gradient on each one drowned the titles. */
+  .mot-vid-tile{--pf:#9aa0aa;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--pf);background:linear-gradient(150deg,color-mix(in srgb,var(--pf) 26%,#17181d),#17181d 85%);}
+  .mot-vid-tile.pf-youtube{--pf:#ff6b63;}
+  .mot-vid-tile.pf-instagram{--pf:#f0689f;}
+  .mot-vid-tile.pf-tiktok{--pf:#4fdcd8;}
+  .mot-vid-tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
 
-  /* The lightbox. 1000 tier like every other modal — above the scratch mode (950) and the calendar
-     bubbles (920), because a dialog must never sit under a notification. */
-  .mot-video-overlay{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;padding:16px;}
-  .mot-video-card{display:flex;flex-direction:column;gap:8px;width:min(94vw,900px);max-width:100%;}
-  .mot-video-bar{display:flex;align-items:center;gap:8px;color:#fff;}
-  .mot-video-bar-title{flex:1 1 auto;min-width:0;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .mot-video-bar-btn{flex:0 0 auto;width:34px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#fff;font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;text-decoration:none;}
-  .mot-video-bar-btn:hover{background:rgba(255,255,255,.22);}
-  .mot-video-bar-btn:focus-visible{outline:2px solid #fff;outline-offset:2px;}
-  /* 16:9 by default; .is-tall is the 9:16 one that Shorts, Reels and TikTok all want. Sized off
-     vh so a portrait clip fills the height rather than the width. */
-  .mot-video-frame-wrap{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;
-    /* How much of the embed to hide above and below the media. Zero for YouTube, whose
-       youtube-nocookie player is already just the video. */
-    --crop-top:0px; --crop-bottom:0px;}
-  .mot-video-card.is-tall{width:auto;}
-  .mot-video-card.is-tall .mot-video-frame-wrap{aspect-ratio:9/16;height:min(80vh,760px);width:auto;}
+  .mot-vid-frame{position:relative;overflow:hidden;width:100%;height:100%;}
+  .mot-vid-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;}
+  .mot-vid-stage.is-tall .mot-vid-frame{width:min(100cqw,100cqh * 9 / 16);height:auto;aspect-ratio:9/16;}
 
-  /* ---- cropping Instagram's and TikTok's own UI off the frame ----
-     Both wrap their player in chrome — a profile header, a like/comment/"View more on Instagram"
-     bar, a caption and music row. The frame is cross-origin, so none of it can be styled, hidden
-     or scripted from this page; the only lever available is geometry. So the iframe is laid out
-     at its natural size and the .mot-video-frame-wrap window is made SMALLER than it and offset,
-     with overflow:hidden clipping the chrome away on all four sides.
+  /* ---- cropping Instagram's own UI off the frame ----
+     Their embed wraps the reel in a profile header and a like/comment/"View more" bar. The frame is
+     cross-origin, so none of it can be styled from here; the only lever is geometry. The iframe is
+     laid out at its natural size and the window is made SMALLER than it and offset, clipping the
+     chrome on all four sides (a playable reel is centred in a card wider than itself, so cropping
+     only vertically leaves white margins either side).
 
-     Instagram needs all four edges, not just top and bottom: it centres the reel's media box in a
-     card WIDER than the media, so cropping only vertically leaves white margins either side —
-     which is exactly what the first attempt here did. The numbers below are fractions of the
-     iframe's own width, measured off a rendered reel, because the media box scales with width
-     while the header does not (--crop-top is the one value in px for that reason).
-
-     Each is deliberately shaved a little past the true edge, so rounding can never let a sliver of
-     white back in; what it eats into instead is Instagram's own black letterbox bars, which are
-     invisible against this overlay. If their embed ever changes, these four numbers in one rule
-     are the whole fix — they are the one part of this file a third party can invalidate. */
-  .mot-video-card.is-tall[data-platform="instagram"] .mot-video-frame-wrap{
-    --ig-frame:min(94vw,430px);  /* the iframe's own width — everything below is a fraction of it */
-    --ig-media-w:0.70;           /* media box width, as a fraction of the frame (~0.718 measured) */
-    --ig-media-h:1.16;           /* media box height, ditto (~1.181 measured) */
-    --crop-top:63px;             /* profile header — a fixed height, so this one doesn't scale */
-    --crop-bottom:260px;         /* free to over-estimate: it only gives the embed room to lay out */
+     The numbers are fractions of the iframe's own width, measured off a rendered reel, because the
+     media scales with width while the header does not. Each is shaved a little past the true edge,
+     so rounding can't let a sliver of white back in. The frame width is then whatever makes that
+     window fill the stage. If their embed ever changes, this one rule is the whole fix. */
+  .mot-vid-stage.is-tall[data-platform="instagram"] .mot-vid-frame{
+    --ig-media-w:0.70;   /* media box width, as a fraction of the frame (~0.718 measured) */
+    --ig-media-h:1.16;   /* media box height, ditto (~1.181 measured) */
+    --ig-frame:min(100cqh / var(--ig-media-h),100cqw / var(--ig-media-w));
     aspect-ratio:auto;
     width:calc(var(--ig-frame) * var(--ig-media-w));
     height:calc(var(--ig-frame) * var(--ig-media-h));
   }
-  /* Pull the frame left by half the difference, so the centred media box lands in the window. */
-  .mot-video-card[data-platform="instagram"] .mot-video-frame-wrap iframe{
-    width:var(--ig-frame);
+  .mot-vid-stage[data-platform="instagram"] .mot-vid-frame iframe{
+    inset:auto;top:-63px; /* the profile header, a fixed height */
     left:calc(var(--ig-frame) * (1 - var(--ig-media-w)) / -2);
+    width:var(--ig-frame);
+    height:calc(100% + 323px); /* the header, plus room for their footer so nothing scrolls */
   }
-  /* TikTok is the easier of the two, because its embed does NOT scale the player to the frame:
-     measured at two frame widths (406px and 348px) the video came back ~320px and ~327px wide and
-     ~577px tall both times. So the player is a fixed ~325x577 box, centred, flush to the top —
-     which means the window can simply BE that box, with the iframe sized to it so there are no
-     side margins to crop in the first place, and --crop-top stays 0.
 
-     What that clips is everything below the video: the "Watch more exciting videos / Watch now"
-     bar, then @user, the hashtags and the music row.
+  .mot-vid-info{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 12px;margin-top:14px;}
+  .mot-vid-fields{flex:1 1 300px;min-width:0;}
+  /* Borderless until hovered or focused: live fields that read as the video's title and caption. */
+  .mot-vid-fields input{display:block;width:100%;box-sizing:border-box;background:none;border:1px solid transparent;border-radius:10px;color:var(--text);font-family:var(--font-ui);padding:5px 8px;margin-left:-8px;text-overflow:ellipsis;}
+  .mot-vid-fields input:hover{border-color:var(--border);}
+  .mot-vid-fields input:focus{outline:none;border-color:var(--violet);background:var(--surface-alt);}
+  .mot-vid-fields .mot-vid-title{font-size:20px;font-weight:700;letter-spacing:-.015em;}
+  .mot-vid-fields .mot-vid-note{font-size:14px;color:var(--muted);}
+  .mot-vid-acts{flex:0 0 auto;display:flex;gap:2px;}
+  .mot-vid-act{width:44px;height:44px;border-radius:12px;border:0;background:none;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background-color .14s ease-out,color .14s ease-out;}
+  .mot-vid-act svg{width:20px;height:20px;}
+  .mot-vid-act:hover{background:var(--surface-alt);color:var(--text);}
+  .mot-vid-act:focus-visible{outline:2px solid var(--violet);outline-offset:-2px;}
+  .mot-vid-act:disabled{opacity:.35;cursor:default;background:none;}
+  .mot-vid-act.is-fav{color:var(--gold);}
+  .mot-vid-act.is-fav svg{fill:currentColor;}
+  .mot-vid-act.danger:hover{color:var(--danger);}
 
-     What it CANNOT clip, and no amount of geometry could: the TikTok logo, the like/comment/share
-     counts and the follow button are drawn *on top of* the video by their player, not beside it.
-     They're inside the frame's own compositing, so cropping them would crop the video with them.
+  .mot-vid-head{padding:16px 16px 10px;font-size:15px;font-weight:700;}
+  .mot-vid-head span{margin-left:4px;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums;}
+  .mot-vid-add{display:flex;gap:8px;padding:0 12px 12px;}
+  .mot-vid-add input{flex:1 1 auto;min-width:0;min-height:44px;box-sizing:border-box;background:var(--surface-alt);border:1px solid var(--border);box-shadow:var(--well);color:var(--text);border-radius:12px;padding:8px 12px;font-size:14px;font-family:var(--font-ui);}
+  .mot-vid-add input:focus{outline:none;border-color:var(--violet);}
+  .mot-vid-add .btn{flex:0 0 auto;min-height:44px;padding:0 16px;}
+  .mot-vid-hint{padding:0 16px 12px;font-size:13px;line-height:1.45;color:var(--muted);}
+  .mot-vid-empty{padding:20px 16px 28px;text-align:center;font-size:14px;line-height:1.5;color:var(--muted);}
+  .mot-vid-empty b{display:block;color:var(--text);}
 
-     --tt-scale zooms the whole fixed-size player, since 325px is small on a desktop screen. It has
-     to be a plain number per breakpoint rather than something derived from the viewport: CSS calc()
-     cannot divide a length by a length, so there is no way to compute a unitless scale from vh. */
-  .mot-video-card.is-tall[data-platform="tiktok"] .mot-video-frame-wrap{
-    --tt-w:325px;      /* the player's own fixed width — do not derive this from the frame */
-    --tt-h:574px;      /* ~577 measured, shaved so the Watch-now bar can't peek in under it */
-    --tt-scale:1.25;
-    --tt-chrome:260px; /* everything below the video, over-estimated on purpose — see the iframe rule */
-    --crop-top:0px; --crop-bottom:0px;
-    aspect-ratio:auto;
-    width:calc(var(--tt-w) * var(--tt-scale));
-    height:calc(var(--tt-h) * var(--tt-scale));
+  .mot-vid-list{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 8px 8px;}
+  .mot-vid-row{width:100%;display:flex;align-items:center;gap:12px;padding:8px;border:0;border-radius:12px;background:none;color:var(--text);font-family:var(--font-ui);text-align:left;cursor:pointer;transition:background-color .14s ease-out;}
+  .mot-vid-row:hover{background:var(--surface-alt);}
+  .mot-vid-row:focus-visible{outline:2px solid var(--violet);outline-offset:-2px;}
+  .mot-vid-row[aria-current]{background:color-mix(in srgb,var(--violet) 16%,transparent);}
+  .mot-vid-row .mot-vid-tile{flex:0 0 auto;width:52px;height:52px;border-radius:10px;}
+  .mot-vid-row .mot-vid-tile > svg{width:22px;height:22px;}
+  .mot-vid-txt{flex:1 1 auto;min-width:0;}
+  .mot-vid-txt b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:14px;font-weight:600;line-height:1.3;}
+  .mot-vid-txt small{display:block;margin-top:2px;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .mot-vid-star{flex:0 0 auto;color:var(--gold);font-size:13px;}
+
+  .mot-vid.is-empty{display:block;}
+  .mot-vid.is-empty .mot-vid-main{display:none;}
+
+  .mot-vid-listbtn,.mot-vid-listclose{display:none;}
+
+  /* One column: the pane is exactly the screen that's left under the nav and the tab strip, so the
+     page never scrolls, and the player and the playlist take turns in it (setMotVideoList() in
+     js/motivation.js). The three --mv- numbers are .main's own spacing at this width: what sits
+     above the pane, the gap wanted below it, and .main's bottom padding, which is taken back. */
+  @media (max-width:980px){
+    .mot-vid{--mv-top:122px;--mv-gap:max(16px,env(safe-area-inset-bottom));--mv-pad:90px;
+      position:relative;display:flex;margin-bottom:calc(var(--mv-gap) - var(--mv-pad));
+      height:max(340px,calc(100dvh - var(--nav-h,0px) - var(--mv-top) - var(--mv-gap)));}
+    .mot-vid-main{flex:1 1 auto;display:flex;flex-direction:column;transition:visibility 0s;}
+    .mot-vid-stage,.mot-vid-stage.is-tall{flex:1 1 0;min-height:0;height:auto;aspect-ratio:auto;}
+    .mot-vid-stage:not(.is-tall) .mot-vid-frame,
+    .mot-vid-stage:not(.is-tall) .mot-vid-tile{inset:auto;width:100%;height:auto;aspect-ratio:16/9;}
+    .mot-vid-info{flex:0 0 auto;gap:2px;margin-top:10px;}
+    .mot-vid-fields{flex-basis:100%;}
+    .mot-vid-acts{width:100%;justify-content:space-between;}
+    .mot-vid-act{flex:0 1 44px;}
+    .mot-vid-listbtn{display:flex;flex:0 0 auto;width:auto;gap:8px;padding:0 14px;background:var(--surface-alt);color:var(--text);font:600 14px var(--font-ui);}
+    .mot-vid-side{position:absolute;inset:0;z-index:1;min-height:0;visibility:hidden;opacity:0;transform:scale(.98);/* never a translate: past the pane's edge it would make the page scroll */transition:opacity .18s ease-out,transform .18s ease-out,visibility 0s .18s;}
+    .mot-vid.is-list-open .mot-vid-side{visibility:visible;opacity:1;transform:none;transition-delay:0s;}
+    .mot-vid.is-list-open .mot-vid-main{visibility:hidden;transition-delay:.18s;} /* hidden, not removed: it goes on playing */
+    .mot-vid-head{display:flex;align-items:center;min-height:44px;padding:6px 6px 4px 16px;}
+    .mot-vid-head span{margin-left:8px;}
+    .mot-vid-listclose{display:flex;flex:0 0 44px;margin-left:auto;}
+    .mot-vid-listclose svg{width:14px;height:14px;}
+    .mot-vid-row{padding:6px 8px;}
   }
-  /* The iframe is deliberately TALLER than the window, by more than the chrome below the video is
-     tall. Sizing it to --tt-h exactly made its own content (~727px: video, Watch-now bar, user,
-     hashtags, music) overflow a 574px frame, and TikTok's page answered that with a scrollbar down
-     the right. Nothing here can set overflow inside a cross-origin document, so the only fix is to
-     leave it enough room that it never needs to scroll — the surplus is clipped by the window. */
-  .mot-video-card[data-platform="tiktok"] .mot-video-frame-wrap iframe{
-    width:var(--tt-w);height:calc(var(--tt-h) + var(--tt-chrome));top:0;left:0;
-    transform:scale(var(--tt-scale));transform-origin:top left;
-  }
-  /* 574 * 1.25 = 718px tall, plus the title bar — too tall for a laptop, so step the zoom down
-     rather than letting the card run off the screen. */
-  @media (max-height:820px){ .mot-video-card.is-tall[data-platform="tiktok"] .mot-video-frame-wrap{--tt-scale:1.05;} }
-  @media (max-height:700px){ .mot-video-card.is-tall[data-platform="tiktok"] .mot-video-frame-wrap{--tt-scale:0.9;} }
-  /* Last, so it wins on a phone: the overlay keeps 16px of padding either side, so a 325*1.25
-     player would run off a 360px screen. 0.88 -> 286px, which still clears a 320px one. */
-  @media (max-width:480px){ .mot-video-card.is-tall[data-platform="tiktok"] .mot-video-frame-wrap{--tt-scale:0.88;} }
-  .mot-video-frame-wrap iframe{position:absolute;left:0;width:100%;border:0;
-    top:calc(-1 * var(--crop-top));
-    height:calc(100% + var(--crop-top) + var(--crop-bottom));}
-
+  .mot-vid.is-empty{display:block;height:auto;margin-bottom:0;}
+  .mot-vid.is-empty .mot-vid-side{position:static;min-height:0;visibility:visible;opacity:1;transform:none;}
+  .mot-vid.is-empty .mot-vid-panel{position:static;}
+  .mot-vid.is-empty .mot-vid-listclose{display:none;}
   @media (max-width:760px){
-    .mot-video-thumb{width:74px;height:52px;}
-    /* Actions drop under the text rather than squeezing a 3-button column onto a 360px line. */
-    .mot-video-row{flex-wrap:wrap;}
-    .mot-video-acts{width:100%;justify-content:flex-end;}
-    .mot-video-act{width:38px;height:38px;}
-    /* Instagram is sized off its width (4:5), so a vh-driven height would undo that. */
-    .mot-video-card.is-tall:not([data-platform="instagram"]):not([data-platform="tiktok"]) .mot-video-frame-wrap{height:min(72vh,620px);max-width:94vw;}
+    .mot-vid{--mv-top:78px;--mv-gap:max(12px,env(safe-area-inset-bottom));--mv-pad:70px;}
+    .mot-vid-add input,.mot-vid-fields .mot-vid-note{font-size:16px;} /* below 16px iOS zooms the page on focus */
   }
+  @media (prefers-reduced-motion:reduce){ .mot-vid-play,.mot-vid-act,.mot-vid-row,.mot-vid-side,.mot-vid.is-list-open .mot-vid-main{transition:none;} .mot-vid-poster:hover .mot-vid-play{transform:none;} }
 
   .confirm-banner{background:#EEF0FF;border:1px solid #C7CCF5;border-radius:10px;padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
   .confirm-banner span{flex:1;font-size:13px;color:#3730A3;min-width:200px;}

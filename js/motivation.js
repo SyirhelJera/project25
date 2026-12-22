@@ -146,12 +146,12 @@
     const locked = !!state.motivation.pin && !motivationUnlocked;
     el('motivationLock').style.display = locked ? 'block' : 'none';
     el('motivationContent').style.display = locked ? 'none' : 'block';
-    if(locked){ stopMotivationSlideshow(); stopMantraSpeech(); return; }
+    if(locked){ stopMotivationSlideshow(); stopMantraSpeech(); stopMotVideo(); return; }
 
     // The Videos pane lives outside everything below (it doesn't need a collection to exist), so
-    // it's refreshed here before any of the early returns. Skipped while something in it has focus:
-    // renderMotivationVideos() rebuilds the rows, and doing that under a caret would drop it.
-    if(motivationActiveSubtab === 'videos' && !el('motivationPaneVideos').contains(document.activeElement)) renderMotivationVideos();
+    // it's refreshed here before any of the early returns. Safe mid-edit and mid-playback: it never
+    // rebuilds a text field or the iframe that's playing.
+    if(motivationActiveSubtab === 'videos') renderMotivationVideos();
 
     el('motivationPinBtn').textContent = state.motivation.pin ? 'Change PIN' : 'Set PIN';
     el('motivationLockBtn').style.display = state.motivation.pin ? '' : 'none';
@@ -1504,18 +1504,25 @@
          matched against a strict character class. The raw URL is never interpolated into markup,
          so an attribute can't be broken out of — the same discipline MD_SAFE_URL carries in
          js/notes.js, and it matters here because this rides the shared unauthenticated row.
-       - Exactly one iframe is alive at a time, and closing the lightbox REMOVES it. An iframe
-         merely hidden keeps playing: you'd close the video and still hear it.
+       - Exactly one iframe is alive at a time, and leaving the pane REMOVES it. An iframe merely
+         hidden keeps playing: you'd be on another tab and still hear it.
 
-     Instagram and TikTok embeds cannot be autoplayed or controlled from here — you press play in
-     their own player. That's a property of their embeds, not something to fix; it's also half the
-     reason every row carries an ↗ that opens the post where it actually lives. */
+     The pane is a player with its playlist beside it. A row press selects AND plays; everything you
+     can do to a video (rename, note, star, open, remove) sits under the player and acts on the
+     selected one, so the list itself is only for choosing.
+
+     Instagram embeds cannot be autoplayed or controlled from here — you press play in their own
+     player, and some reels only offer "Watch on Instagram". That's a property of their embed, not
+     something to fix; it's half the reason the player carries an "open" button. */
 
   const MOT_VIDEO_PLATFORMS = {
-    youtube:   { label: 'YouTube',   badge: 'YT' },
-    instagram: { label: 'Instagram', badge: 'IG' },
-    tiktok:    { label: 'TikTok',    badge: 'TT' }
+    youtube:   { label: 'YouTube',   icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M5.500 5h13A3.500 3.500 0 0 1 22 8.500v7a3.500 3.500 0 0 1-3.500 3.500h-13A3.500 3.500 0 0 1 2 15.500v-7A3.500 3.500 0 0 1 5.500 5zM10 8.700v6.600l5.600-3.300z"/></svg>' },
+    instagram: { label: 'Instagram', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" aria-hidden="true"><rect x="3.500" y="3.500" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="16.800" cy="7.200" r="1.100" fill="currentColor" stroke="none"/></svg>' },
+    tiktok:    { label: 'TikTok',    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3.500v11.800a3.700 3.700 0 1 1-3.700-3.700M13 3.500c.3 2.800 2.300 4.800 5.200 5"/></svg>' }
   };
+  const MOT_VIDEO_OTHER = { label:'Video', icon:'' };
+  function motVideoMeta(rec){ return MOT_VIDEO_PLATFORMS[rec.platform] || MOT_VIDEO_OTHER; }
+  function motVideoName(rec){ return rec.title || motVideoMeta(rec).label + ' video'; }
 
   // YouTube refuses to embed into a file:// page outright (error 153, see js/music.js) because it
   // checks the framing origin, which is the string "null" there. Instagram and TikTok do NOT —
@@ -1581,10 +1588,10 @@
   function motVideoEmbedSrc(rec){
     const id = encodeURIComponent(rec.videoId);
     if(rec.platform === 'youtube') return 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0&playsinline=1';
-    // The click that opened the lightbox is the user gesture, which is why autoplay above is
-    // allowed. Neither of the two below honours an autoplay param at all.
+    // The press on the row or poster is the user gesture, which is why autoplay is allowed.
+    // Instagram has no autoplay param at all.
     if(rec.platform === 'instagram') return 'https://www.instagram.com/' + (rec.igKind === 'p' ? 'p' : 'reel') + '/' + id + '/embed/';
-    if(rec.platform === 'tiktok') return 'https://www.tiktok.com/embed/v2/' + id;
+    if(rec.platform === 'tiktok') return 'https://www.tiktok.com/player/v1/' + id + '?autoplay=1&rel=0'; // the player TikTok's own oEmbed hands out: just the video, at whatever size the frame is
     return '';
   }
 
@@ -1593,10 +1600,13 @@
                   sw.js, so it's a live fetch and never a stale cached frame.
        TikTok   — not derivable, but its oEmbed returns thumbnail_url and is CORS-open, and we're
                   already calling that endpoint for the title, so it costs nothing extra.
+                  As of Dec 2026 that response has come back with only the embed html, no title or
+                  thumbnail, so these rows show the platform tile too. The lookup stays: it's
+                  free, and it fills them in again if TikTok restores the fields.
        Instagram— there is no keyless route. The legacy api.instagram.com/oembed now 302s to an
                   HTML page with no Access-Control-Allow-Origin, graph.facebook.com's
                   instagram_oembed requires an app token, and /p/<code>/media/ is 404. So those
-                  rows keep the platform tile; don't add a scraper for it.
+                  rows keep the platform tile (its real cover shows in the player); don't add a scraper.
 
      The TikTok URL is deliberately NOT persisted. It's signed and expires, which is exactly the
      kind of volatile third-party value the rest of this app keeps out of the shared blob
@@ -1608,8 +1618,10 @@
 
   function motVideoKey(rec){ return rec.platform + ':' + rec.videoId; }
 
-  function motVideoThumbUrl(rec){
-    if(rec.platform === 'youtube') return 'https://i.ytimg.com/vi/' + encodeURIComponent(rec.videoId) + '/hqdefault.jpg';
+  // mqdefault for a row (16:9, no baked-in black bars), hqdefault for the poster: that one is 4:3
+  // with bars above and below, and a 16:9 stage crops exactly those off.
+  function motVideoThumbUrl(rec, big){
+    if(rec.platform === 'youtube') return 'https://i.ytimg.com/vi/' + encodeURIComponent(rec.videoId) + (big ? '/hqdefault.jpg' : '/mqdefault.jpg');
     return motVideoThumbCache[motVideoKey(rec)] || '';
   }
 
@@ -1630,82 +1642,190 @@
     hint.style.display = text ? 'block' : 'none';
   }
 
-  /* ---------- the list ---------- */
+  /* ---------- player + playlist ---------- */
+  // Which video the player is on, and which one actually has a live iframe. Module-level, not
+  // state: picking a video is not data, and a save() here would re-upload the shared blob per tap.
+  let motVideoSelId = null;
+  let motVideoLiveId = null;
+
+  /* On a phone the player and the playlist take turns filling the screen (styles.css, the
+     max-width:980px block), so neither is squeezed and the page never scrolls. The playlist is what
+     you land on, picking a video swaps to the player. Wider than that both are always visible and
+     this class changes nothing. The player keeps playing underneath an open playlist. */
+  function setMotVideoList(open, moveFocus){
+    el('motVid').classList.toggle('is-list-open', open);
+    // The control just pressed is on the half being hidden, so hand focus to its counterpart.
+    if(moveFocus) el(open ? 'motVideoListCloseBtn' : 'motVideoListBtn').focus({preventScroll:true});
+  }
+
+  function motVideoSelected(){ return motVideoById(motVideoSelId) || motVideosSorted()[0] || null; }
+
+  function motVideoTile(rec, big){
+    const tile = document.createElement('span');
+    tile.className = 'mot-vid-tile pf-' + (MOT_VIDEO_PLATFORMS[rec.platform] ? rec.platform : 'other');
+    tile.innerHTML = motVideoMeta(rec).icon; // a constant from the table above, never user text
+    const url = motVideoThumbUrl(rec, big);
+    if(url){
+      const im = document.createElement('img');
+      im.alt = ''; if(!big) im.loading = 'lazy';
+      // A dead thumbnail falls back to the platform tile underneath, never a broken-image frame.
+      im.addEventListener('error', ()=> im.remove());
+      im.src = url;
+      tile.appendChild(im);
+    }
+    return tile;
+  }
+
+  /* Safe to call at any time, including while a clip is playing: the list and the fields repaint,
+     and the stage is left alone as long as its iframe is still the selected video's. That matters
+     because renderAll() lands here after every save made on this tab. */
   function renderMotivationVideos(){
     const list = el('motVideoList');
     if(!list) return;
     const vids = motVideosSorted();
+    const sel = motVideoSelected();
+    motVideoSelId = sel ? sel.id : null;
+    el('motVid').classList.toggle('is-empty', !vids.length);
     el('motVideoEmpty').style.display = vids.length ? 'none' : 'block';
+    el('motVideoCount').textContent = vids.length || '';
+
+    // Rows are rebuilt, so put keyboard focus back on the row that had it.
+    const focusedRow = list.contains(document.activeElement) ? document.activeElement.dataset.videoId : null;
+    const scroll = list.scrollTop;
     list.innerHTML = '';
     vids.forEach(rec=>{
-      const meta = MOT_VIDEO_PLATFORMS[rec.platform] || { label:'Link', badge:'?' };
-      const row = document.createElement('div');
-      row.className = 'mot-video-row';
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'mot-vid-row';
       row.dataset.videoId = rec.id;
-
-      // Thumb — the click target for playback. A button so it's reachable by keyboard.
-      const thumb = document.createElement('button');
-      thumb.type = 'button';
-      thumb.className = 'mot-video-thumb pf-' + (rec.platform || 'other');
-      thumb.dataset.act = 'play';
-      thumb.title = 'Play';
-      thumb.setAttribute('aria-label', 'Play ' + (rec.title || meta.label + ' video'));
-      const badge = document.createElement('span');
-      badge.className = 'mot-video-badge';
-      badge.textContent = meta.badge;
-      thumb.appendChild(badge);
-      const thumbUrl = motVideoThumbUrl(rec);
-      if(thumbUrl){
-        const im = document.createElement('img');
-        im.loading = 'lazy'; im.alt = '';
-        // Falls back to the bare platform tile the badge is already sitting on, rather than
-        // leaving a broken-image frame where the picture should be.
-        im.addEventListener('error', ()=> im.remove());
-        im.src = thumbUrl;
-        thumb.appendChild(im);
+      row.appendChild(motVideoTile(rec));
+      const txt = document.createElement('span');
+      txt.className = 'mot-vid-txt';
+      txt.appendChild(document.createElement('b'));
+      txt.appendChild(document.createElement('small'));
+      row.appendChild(txt);
+      if(rec.fav){
+        const star = document.createElement('span');
+        star.className = 'mot-vid-star'; star.textContent = '★';
+        star.setAttribute('role', 'img'); star.setAttribute('aria-label', 'Pinned');
+        row.appendChild(star);
       }
-      row.appendChild(thumb);
-
-      const body = document.createElement('div');
-      body.className = 'mot-video-body';
-      // .value, never a value="…" attribute: escapeHtml() does not escape double quotes, so a
-      // title containing one would break out of the attribute (js/music.js carries the same note).
-      const title = document.createElement('input');
-      title.className = 'mot-video-title'; title.dataset.act = 'title';
-      title.value = rec.title || '';
-      title.placeholder = meta.label + ' video';
-      title.setAttribute('aria-label', 'Video title');
-      const note = document.createElement('input');
-      note.className = 'mot-video-note'; note.dataset.act = 'note';
-      note.value = rec.note || '';
-      note.placeholder = 'Add a note…';
-      note.setAttribute('aria-label', 'Note');
-      body.appendChild(title); body.appendChild(note);
-      row.appendChild(body);
-
-      const acts = document.createElement('div');
-      acts.className = 'mot-video-acts';
-      const fav = document.createElement('button');
-      fav.type = 'button'; fav.className = 'mot-video-act' + (rec.fav ? ' is-fav' : '');
-      fav.dataset.act = 'fav'; fav.textContent = rec.fav ? '★' : '☆';
-      fav.title = rec.fav ? 'Unpin from the top' : 'Pin to the top';
-      fav.setAttribute('aria-label', fav.title);
-      const open = document.createElement('a');
-      open.className = 'mot-video-act'; open.dataset.act = 'open';
-      open.target = '_blank'; open.rel = 'noopener noreferrer';
-      open.textContent = '↗';
-      open.title = 'Open in ' + meta.label;
-      open.setAttribute('aria-label', open.title);
-      open.href = rec.url || '#'; // .href, not an interpolated attribute — same reason as .value above
-      const del = document.createElement('button');
-      del.type = 'button'; del.className = 'mot-video-act danger';
-      del.dataset.act = 'del'; del.textContent = '🗑';
-      del.title = 'Remove'; del.setAttribute('aria-label', 'Remove');
-      acts.appendChild(fav); acts.appendChild(open); acts.appendChild(del);
-      row.appendChild(acts);
-
       list.appendChild(row);
+      paintMotVideoRow(rec, row);
+      if(rec.id === focusedRow) row.focus({preventScroll:true});
     });
+    list.scrollTop = scroll;
+    renderMotVideoStage(sel);
+    renderMotVideoInfo(sel);
+  }
+
+  // The text half of a row on its own, so committing a rename never has to rebuild the list: that
+  // commit usually comes from pressing another row, and a rebuild would destroy the row between
+  // its mousedown and its click.
+  function paintMotVideoRow(rec, row){
+    row = row || Array.from(el('motVideoList').children).find(r=> r.dataset.videoId === rec.id);
+    if(!row) return;
+    row.querySelector('b').textContent = motVideoName(rec);
+    row.querySelector('small').textContent = motVideoMeta(rec).label + (rec.note ? ' · ' + rec.note : '');
+    row.title = motVideoName(rec);
+    if(rec.id === motVideoSelId) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current');
+  }
+
+  function renderMotVideoInfo(rec){
+    if(!rec) return;
+    // Never overwrite a field you're typing in.
+    const t = el('motVideoTitle'), n = el('motVideoNote');
+    if(document.activeElement !== t) t.value = rec.title || '';
+    t.placeholder = motVideoMeta(rec).label + ' video';
+    if(document.activeElement !== n) n.value = rec.note || '';
+    const fav = el('motVideoFavBtn');
+    fav.classList.toggle('is-fav', !!rec.fav);
+    fav.setAttribute('aria-pressed', String(!!rec.fav));
+    fav.title = rec.fav ? 'Unpin from the top' : 'Pin to the top';
+    fav.setAttribute('aria-label', 'Pin to the top');
+    const open = el('motVideoOpenBtn');
+    // Through .href, and only a web address: rec.url is whatever was pasted, out of a shared row.
+    open.href = /^https?:\/\//i.test(rec.url) ? rec.url : 'https://' + rec.url;
+    open.title = 'Open in ' + motVideoMeta(rec).label;
+    open.setAttribute('aria-label', open.title);
+    const alone = state.motivation.videos.length < 2;
+    el('motVideoPrevBtn').disabled = alone;
+    el('motVideoNextBtn').disabled = alone;
+  }
+
+  function renderMotVideoStage(rec){
+    const stage = el('motVideoStage');
+    if(rec && motVideoLiveId === rec.id && stage.querySelector('iframe')) return; // it's playing
+    motVideoLiveId = null;
+    stage.innerHTML = '';
+    if(!rec) return;
+    stage.classList.toggle('is-tall', !!rec.vertical);
+    stage.dataset.platform = rec.platform;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mot-vid-poster';
+    btn.setAttribute('aria-label', 'Play ' + motVideoName(rec));
+    btn.appendChild(motVideoTile(rec, true));
+    btn.insertAdjacentHTML('beforeend', '<span class="mot-vid-play" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.300v13.400c0 .8.9 1.300 1.600.9l10.300-6.700c.6-.4.6-1.300 0-1.700L9.600 4.400C8.900 4 8 4.500 8 5.300z"/></svg></span>');
+    // The words stand in for a missing picture, so the CSS hides them once a thumbnail is there.
+    const cap = document.createElement('span');
+    cap.className = 'mot-vid-cap';
+    cap.innerHTML = motVideoMeta(rec).icon + '<b></b>';
+    cap.querySelector('b').textContent = motVideoName(rec);
+    btn.appendChild(cap);
+    stage.appendChild(btn);
+  }
+
+  function playMotVideo(id){
+    const rec = motVideoById(id);
+    if(!rec) return;
+    motVideoSelId = rec.id;
+    const src = motVideoEmbedSrc(rec);
+    if(src && motVideoLiveId !== rec.id){
+      const stage = el('motVideoStage');
+      stage.innerHTML = ''; // never two players
+      stage.classList.toggle('is-tall', !!rec.vertical);
+      // Drives the per-platform frame geometry in styles.css.
+      stage.dataset.platform = rec.platform;
+      const wrap = document.createElement('div');
+      wrap.className = 'mot-vid-frame';
+      const f = document.createElement('iframe');
+      f.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+      f.setAttribute('allowfullscreen', '');
+      f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+      // The Instagram frame is sized past its own content so it never needs to scroll, but a
+      // cross-origin document's overflow can't be reached from here, so ask as well.
+      f.setAttribute('scrolling', 'no');
+      f.setAttribute('title', motVideoName(rec));
+      f.src = src;
+      wrap.appendChild(f);
+      stage.appendChild(wrap);
+      motVideoLiveId = rec.id;
+    }
+    renderMotivationVideos();
+    const row = el('motVideoList').querySelector('[aria-current]');
+    const list = el('motVideoList');
+    // Scrolls the playlist only, never the page (scrollIntoView would move both).
+    if(row && list.scrollHeight > list.clientHeight){
+      if(row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
+      else if(row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight;
+    }
+  }
+
+  function stepMotVideo(dir){
+    const vids = motVideosSorted();
+    if(vids.length < 2) return;
+    const i = vids.findIndex(v=> v.id === motVideoSelId);
+    playMotVideo(vids[(i + dir + vids.length) % vids.length].id);
+  }
+
+  // Called by everything that takes the pane off screen (js/nav.js, the sub-tab strip, the lock).
+  // Removing the iframe, not hiding it: a hidden iframe carries on playing with nothing on screen
+  // to stop it. Safe to call when nothing is playing.
+  function stopMotVideo(){
+    if(!motVideoLiveId) return;
+    motVideoLiveId = null;
+    renderMotVideoStage(motVideoSelected());
   }
 
   /* ---------- add / mutate ---------- */
@@ -1737,6 +1857,7 @@
     };
     if(parsed.igKind) rec.igKind = parsed.igKind;
     state.motivation.videos.push(rec);
+    if(!motVideoLiveId) motVideoSelId = rec.id; // up next in the player, unless something is playing
     input.value = '';
     setMotVideoHint('');
     save();
@@ -1748,6 +1869,9 @@
     const rec = motVideoById(id);
     if(!rec) return;
     if(!confirm('Remove "' + (rec.title || rec.url) + '"?')) return;
+    // The player moves on to the neighbour, as a poster. Read before the record goes.
+    const vids = motVideosSorted(), i = vids.indexOf(rec);
+    if(motVideoSelId === id) motVideoSelId = (vids[i+1] || vids[i-1] || {}).id || null;
     state.motivation.videos = state.motivation.videos.filter(v=>v.id!==id);
     save();
     renderMotivationVideos();
@@ -1791,7 +1915,7 @@
       const th = typeof j.thumbnail_url === 'string' ? j.thumbnail_url : '';
       // Cache only, never save() — see the note on motVideoThumbCache above.
       if(th && /^https:\/\//.test(th) && !motVideoThumbCache[key]){ motVideoThumbCache[key] = th; changed = true; }
-      if(changed && !el('motivationPaneVideos').contains(document.activeElement)) renderMotivationVideos();
+      if(changed) renderMotivationVideos();
     }).catch(()=>{}).then(()=>{ delete motVideoMetaPending[key]; });
   }
 
@@ -1800,47 +1924,6 @@
      that already has what it needs, so this is cheap to call repeatedly. */
   function ensureMotVideoMeta(){
     state.motivation.videos.forEach(v=> fetchMotVideoMeta(v.id));
-  }
-
-  /* ---------- the lightbox ---------- */
-  function openMotVideoPlayer(id){
-    const rec = motVideoById(id);
-    if(!rec) return;
-    const src = motVideoEmbedSrc(rec);
-    if(!src) return;
-    const wrap = el('motVideoFrameWrap');
-    const card = el('motVideoCard');
-    wrap.innerHTML = ''; // never two players
-    card.classList.toggle('is-tall', !!rec.vertical);
-    // Drives the chrome-crop offsets in styles.css. Instagram and TikTok each wrap their player in
-    // their own header/like/caption bar, and a cross-origin iframe can't be styled from here — the
-    // only lever is to oversize the frame and clip theirs off, per platform.
-    card.dataset.platform = rec.platform;
-    const meta = MOT_VIDEO_PLATFORMS[rec.platform] || { label:'Video' };
-    el('motVideoBarTitle').textContent = rec.title || meta.label + ' video';
-    const openBtn = el('motVideoOpenBtn');
-    openBtn.href = rec.url || '#';
-    openBtn.title = 'Open in ' + meta.label;
-    const f = document.createElement('iframe');
-    f.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
-    f.setAttribute('allowfullscreen', '');
-    f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-    // Belt to the CSS's braces: the frames are sized past their own content so they never need to
-    // scroll, but a cross-origin document's overflow can't be reached from here, so ask as well.
-    f.setAttribute('scrolling', 'no');
-    f.setAttribute('title', el('motVideoBarTitle').textContent);
-    f.src = src;
-    wrap.appendChild(f);
-    el('motVideoOverlay').style.display = 'flex';
-  }
-
-  function closeMotVideoPlayer(){
-    const overlay = el('motVideoOverlay');
-    if(!overlay || overlay.style.display === 'none') return;
-    overlay.style.display = 'none';
-    // Removing the iframe, not just hiding the overlay: a hidden iframe carries on playing, so
-    // closing the video would leave its audio running with nothing on screen to stop it.
-    el('motVideoFrameWrap').innerHTML = '';
   }
 
   /* ---------- panes ---------- */
@@ -1853,7 +1936,7 @@
     el('motivationPaneSlideshow').style.display = onSlides ? '' : 'none';
     el('motivationPaneVideos').style.display = motivationActiveSubtab === 'videos' ? 'block' : 'none';
     if(onSlides){
-      closeMotVideoPlayer();
+      stopMotVideo();
       renderMotivation();
       return;
     }
@@ -1864,6 +1947,7 @@
     hideMotivationVideo();
     closeMotivationMenu();
     setMotVideoHint('');
+    setMotVideoList(!motVideoLiveId);
     renderMotivationVideos();
     ensureMotVideoMeta();
   }
@@ -1962,36 +2046,36 @@
   // the box it's sitting under. Never re-renders — see the change-vs-input note below.
   el('motVideoUrl').addEventListener('input', ()=> setMotVideoHint(''));
 
-  // Delegated from the list, which renderMotivationVideos() rebuilds wholesale on every change.
+  // Delegated: renderMotivationVideos() rebuilds the rows, and the stage swaps poster for iframe.
   el('motVideoList').addEventListener('click', e=>{
-    const hit = e.target.closest('[data-act]');
-    const row = e.target.closest('.mot-video-row');
-    if(!hit || !row) return;
-    const id = row.dataset.videoId;
-    if(hit.dataset.act === 'play') openMotVideoPlayer(id);
-    else if(hit.dataset.act === 'fav') toggleMotivationVideoFav(id);
-    else if(hit.dataset.act === 'del') deleteMotivationVideo(id);
-    // 'open' is a real <a href> — let it navigate.
+    const row = e.target.closest('.mot-vid-row');
+    if(!row) return;
+    playMotVideo(row.dataset.videoId);
+    setMotVideoList(false, el('motVideoListBtn').offsetWidth > 0); // focus moves only where the list is about to be hidden
   });
-  // 'change' (i.e. on blur / Enter), deliberately NOT 'input'. Two reasons: these ride the shared
-  // blob, which doSave() re-uploads in full, so a per-keystroke save would re-send every goal and
-  // habit in the app on every letter; and per the notes.js rule a live field must never trigger a
-  // re-render, which would rebuild the input mid-keystroke and drop the caret.
-  el('motVideoList').addEventListener('change', e=>{
-    const field = e.target.closest('[data-act="title"], [data-act="note"]');
-    const row = e.target.closest('.mot-video-row');
-    if(!field || !row) return;
-    const rec = motVideoById(row.dataset.videoId);
-    if(!rec) return;
-    const val = field.value.trim();
-    if(field.dataset.act === 'title'){ if(rec.title === val) return; rec.title = val; }
-    else { if(rec.note === val) return; rec.note = val; }
-    save(); // no re-render: the field already shows the value, and rebuilding it would fight focus
+  el('motVideoStage').addEventListener('click', e=>{ if(e.target.closest('.mot-vid-poster')) playMotVideo(motVideoSelId); });
+  el('motVideoListBtn').addEventListener('click', ()=> setMotVideoList(true, true));
+  el('motVideoListCloseBtn').addEventListener('click', ()=> setMotVideoList(false, true));
+  el('motVideoPrevBtn').addEventListener('click', ()=> stepMotVideo(-1));
+  el('motVideoNextBtn').addEventListener('click', ()=> stepMotVideo(1));
+  el('motVideoFavBtn').addEventListener('click', ()=> toggleMotivationVideoFav(motVideoSelId));
+  el('motVideoDelBtn').addEventListener('click', ()=> deleteMotivationVideo(motVideoSelId));
+  // 'change' (i.e. on blur / Enter), deliberately NOT 'input': these ride the shared blob, which
+  // doSave() re-uploads in full, so a per-keystroke save would re-send every goal and habit in the
+  // app on every letter. It fires before the click that caused the blur, so motVideoSelId is still
+  // the video being edited, and only that row's text is repainted (see paintMotVideoRow()).
+  [['motVideoTitle','title'], ['motVideoNote','note']].forEach(([id, key])=>{
+    const field = el(id);
+    field.addEventListener('change', ()=>{
+      const rec = motVideoById(motVideoSelId);
+      const val = field.value.trim();
+      if(!rec || rec[key] === val) return;
+      rec[key] = val;
+      paintMotVideoRow(rec);
+      save();
+    });
+    field.addEventListener('keydown', e=>{ if(e.key === 'Enter') field.blur(); });
   });
-
-  el('motVideoCloseBtn').addEventListener('click', closeMotVideoPlayer);
-  el('motVideoOverlay').addEventListener('click', e=>{ if(e.target === el('motVideoOverlay')) closeMotVideoPlayer(); });
-  document.addEventListener('keydown', e=>{ if(e.key === 'Escape') closeMotVideoPlayer(); });
 
   // Swiping switches between categories (not images — tap the image for that). Bound to the
   // always-visible wrapper, not #motivationSlideshow itself, since that's display:none whenever

@@ -5,7 +5,7 @@
    this worker deliberately leaves supabase.co requests alone so load()/save()
    see real network failures instead of a stale cached API response.
 ------------------------------------------------- */
-const SHELL_CACHE = 'p25-shell-v86';
+const SHELL_CACHE = 'p25-shell-v87';
 // Bumped to v2 alongside adding pinimg.com to LIVE_DATA_HOSTS below: the activate handler
 // deletes every cache not in CURRENT_CACHES, so renaming this is what reclaims the Pinterest
 // images an earlier build had already written into it.
@@ -62,7 +62,10 @@ const SHELL_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(SHELL_CACHE)
-      .then(cache => cache.addAll(SHELL_ASSETS))
+      // 'reload' for our own files: a plain addAll() is answered from the browser's HTTP cache, so
+      // right after a deploy it would store the previous build's files under the new cache name.
+      .then(cache => cache.addAll(SHELL_ASSETS.map(u =>
+        u.startsWith('./') ? new Request(u, { cache: 'reload' }) : u)))
       .then(() => self.skipWaiting())
   );
 });
@@ -128,12 +131,19 @@ self.addEventListener('fetch', (event) => {
 
 async function networkFirst(req, cacheName, fallbackUrl) {
   const cache = await caches.open(cacheName);
+  // index.html asks for styles.css?v=N and js/*.js?v=N (N is the same number as SHELL_CACHE), so a new page
+  // can never be handed an old file by a cache in front of this worker. Stored without the ?v=, so
+  // the precached copy and the fetched one are the same entry and offline finds it either way.
+  const key = req.url.replace(/\?v=\d+$/, '');
   try {
-    const res = await fetch(req);
-    if (res && res.ok) cache.put(req, res.clone());
+    // 'no-cache' = always ask the server whether our copy is current (a 304 when it is). GitHub Pages
+    // serves everything with max-age=600, so without it "network first" meant "HTTP cache first" for
+    // ten minutes after a deploy: the page reloaded as the new index.html with the OLD styles.css.
+    const res = await fetch(req, { cache: 'no-cache' });
+    if (res && res.ok) cache.put(key, res.clone());
     return res;
   } catch (e) {
-    const cached = (await cache.match(req)) || (fallbackUrl && await cache.match(fallbackUrl));
+    const cached = (await cache.match(key)) || (fallbackUrl && await cache.match(fallbackUrl));
     if (cached) return cached;
     throw e;
   }

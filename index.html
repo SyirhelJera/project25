@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=87">
 </head>
 <body>
 
@@ -65,7 +65,7 @@
     </label>
   </div>
 </div>
-<script src="js/pin.js"></script>
+<script src="js/pin.js?v=87"></script>
 
 <div id="loadScreen" class="load-screen">
   <div class="load-plane-scene">
@@ -159,10 +159,15 @@
       <div class="g-sec-head">
         <h2 class="g-eyebrow" id="gHeroLabel">In progress</h2>
         <span class="g-sec-note" id="workingCount"></span>
+        <div class="wc-nav" id="workingNav" style="display:none;">
+          <button type="button" class="wc-nav-btn" id="workingPrevBtn" aria-label="Previous goals"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+          <button type="button" class="wc-nav-btn" id="workingNextBtn" aria-label="Next goals"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+        </div>
       </div>
 
       <div id="workingCarouselWrap" style="display:none;">
         <div class="working-carousel" id="workingCarousel"></div>
+        <div class="wc-dots" id="workingDots" aria-hidden="true"></div>
       </div>
       <p class="g-hero-empty" id="workingCarouselEmpty" style="display:none;">Nothing in flight yet — open a goal from the counters below and tap <b>Work on this</b> to pin it up here.</p>
     </section>
@@ -2042,22 +2047,48 @@
       </div>
       </div><!-- /#motivationPaneSlideshow -->
 
-      <!-- Saved video links. Paste-a-URL + ＋ + an editable list, the same shape as the Session
-           Music saved-playlists row (js/music.js) — including its rule that user text is assigned
-           via .value, never interpolated into an innerHTML attribute, since escapeHtml() does not
-           escape double quotes. Playback is the #motVideoOverlay lightbox at body level, NOT here:
-           these clips are third-party players, so one iframe is alive at a time and nothing
-           embeds until you click. -->
+      <!-- Saved video links: a player with the playlist beside it (js/motivation.js, VIDEO LINKS).
+           #motVideoStage is filled by script and holds either a poster or ONE third-party iframe,
+           and nothing embeds until you press play. The title and note are real fields for the
+           SELECTED video, set through .value and never an interpolated attribute, since
+           escapeHtml() does not escape double quotes. -->
       <div id="motivationPaneVideos" style="display:none;">
-        <div class="mot-video-add">
-          <input id="motVideoUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false"
-                 placeholder="Paste a YouTube, Instagram Reel or TikTok link">
-          <button class="btn btn-primary" id="motVideoAddBtn" type="button" title="Save this link">＋</button>
+        <div class="mot-vid" id="motVid">
+          <section class="mot-vid-main" id="motVideoMain" aria-label="Player">
+            <div class="mot-vid-stage" id="motVideoStage"></div>
+            <div class="mot-vid-info">
+              <div class="mot-vid-fields">
+                <input class="mot-vid-title" id="motVideoTitle" type="text" autocomplete="off" aria-label="Video title">
+                <input class="mot-vid-note" id="motVideoNote" type="text" autocomplete="off" placeholder="Add a note…" aria-label="Note">
+              </div>
+              <div class="mot-vid-acts">
+                <!-- Phone only: there the player and the playlist take turns in the same space. -->
+                <button class="mot-vid-act mot-vid-listbtn" id="motVideoListBtn" type="button"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7.500 5h9M7.500 10h9M7.500 15h9M3.500 5h.01M3.500 10h.01M3.500 15h.01"/></svg>Playlist</button>
+                <button class="mot-vid-act" id="motVideoPrevBtn" type="button" title="Previous video" aria-label="Previous video"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M15.5 4.6v10.8c0 .7-.8 1.1-1.4.7L6.8 11v4a1 1 0 0 1-2 0V5a1 1 0 0 1 2 0v4l7.3-5.1c.6-.4 1.4 0 1.4.7z"/></svg></button>
+                <button class="mot-vid-act" id="motVideoNextBtn" type="button" title="Next video" aria-label="Next video"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M4.5 4.6v10.8c0 .7.8 1.1 1.4.7l7.3-5.1v4a1 1 0 0 0 2 0V5a1 1 0 0 0-2 0v4L5.9 3.9c-.6-.4-1.4 0-1.4.7z"/></svg></button>
+                <button class="mot-vid-act" id="motVideoFavBtn" type="button"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.8l2.2 4.6 5 .7-3.6 3.5.9 5L10 14.2l-4.5 2.4.9-5L2.800 8.100l5-.7z"/></svg></button>
+                <!-- The escape hatch: a private, age-gated or region-locked post refuses to embed,
+                     and no code here can change that. Opening it where it lives is the answer. -->
+                <a class="mot-vid-act" id="motVideoOpenBtn" href="#" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.500 3.500h5v5M16.200 3.800L9.500 10.500M8 4.500H5A1.500 1.500 0 0 0 3.500 6v9A1.500 1.500 0 0 0 5 16.500h9a1.500 1.500 0 0 0 1.500-1.500v-3"/></svg></a>
+                <button class="mot-vid-act danger" id="motVideoDelBtn" type="button" title="Remove video" aria-label="Remove video"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.500 5.500h13M8 5.500v-2h4v2M5 5.500l.7 11h8.600l.7-11M8.300 8.500v5M11.700 8.500v5"/></svg></button>
+              </div>
+            </div>
+          </section>
+          <section class="mot-vid-side" aria-label="Playlist">
+            <div class="mot-vid-panel">
+              <div class="mot-vid-head">Playlist <span id="motVideoCount"></span><button class="mot-vid-act mot-vid-listclose" id="motVideoListCloseBtn" type="button" title="Back to the player" aria-label="Back to the player"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" aria-hidden="true"><path d="M1.500 1.500l9 9M10.500 1.500l-9 9"/></svg></button></div>
+              <div class="mot-vid-add">
+                <input id="motVideoUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+                       placeholder="Paste a video link" aria-label="YouTube, Instagram or TikTok link">
+                <button class="btn btn-primary" id="motVideoAddBtn" type="button">Add</button>
+              </div>
+              <!-- Parse errors, the duplicate notice, and the file:// warning all land here. -->
+              <div class="mot-vid-hint" id="motVideoHint" role="status" style="display:none;"></div>
+              <div class="mot-vid-list" id="motVideoList"></div>
+              <div class="mot-vid-empty" id="motVideoEmpty" style="display:none;"><b>No videos yet</b>Paste a YouTube, Instagram Reel or TikTok link above.</div>
+            </div>
+          </section>
         </div>
-        <!-- Parse errors, the duplicate notice, and the file:// warning all land here. -->
-        <div class="motivation-menu-hint" id="motVideoHint" style="display:none;"></div>
-        <div class="mot-video-list" id="motVideoList"></div>
-        <div class="empty" id="motVideoEmpty" style="display:none;">No videos yet — paste a link above.</div>
       </div>
 
       <!-- Everything that used to sit in a row above the slideshow. Same button ids as before, so
@@ -2547,25 +2578,6 @@
 
 </div>
 
-<!-- MOTIVATION VIDEO LIGHTBOX. Body level, a sibling of .main and NOT inside #view-motivation:
-     .view{display:none} would hide it whenever Motivation wasn't the active tab, the same trap the
-     #valItemPreviewOverlay / #view-games note in CLAUDE.md records, and it has to cover the sidebar.
-     #motVideoFrameWrap is left EMPTY on purpose — openMotVideoPlayer() builds a fresh <iframe> into
-     it per open and closeMotVideoPlayer() removes it again, because an iframe merely hidden keeps
-     playing audio behind the overlay. -->
-<div id="motVideoOverlay" class="mot-video-overlay" style="display:none;" role="dialog" aria-modal="true" aria-label="Video player">
-  <div class="mot-video-card" id="motVideoCard">
-    <div class="mot-video-bar">
-      <span class="mot-video-bar-title" id="motVideoBarTitle"></span>
-      <!-- The escape hatch: a private, age-gated or region-locked post refuses to embed, and no
-           code here can change that — opening it where it lives is the answer. -->
-      <a class="mot-video-bar-btn" id="motVideoOpenBtn" href="#" target="_blank" rel="noopener noreferrer" title="Open in the app it came from">↗</a>
-      <button class="mot-video-bar-btn" id="motVideoCloseBtn" type="button" title="Close" aria-label="Close">✕</button>
-    </div>
-    <div class="mot-video-frame-wrap" id="motVideoFrameWrap"></div>
-  </div>
-</div>
-
 <!-- SCRATCH — the napkin. ONE free-form page: no files, no tree, no titles, no preview. The Notes
      tab is the organized outliner; this is deliberately its opposite, which is why it isn't a tab
      and has no nav item, no Settings entry and no discoverability of any kind. The only way in is
@@ -2829,41 +2841,41 @@
   </div>
 </div>
 
-<script src="js/core.js"></script>
-<script src="js/persistence.js"></script>
-<script src="js/protecteddays.js"></script>
-<script src="js/nav.js"></script>
-<script src="js/goals.js"></script>
-<script src="js/habits.js"></script>
-<script src="js/countdowns.js"></script>
-<script src="js/settings.js"></script>
-<script src="js/subtaborder.js"></script>
-<script src="js/backups.js"></script>
-<script src="js/access.js"></script>
-<script src="js/mantras.js"></script>
-<script src="js/motivation.js"></script>
-<script src="js/music.js"></script>
-<script src="js/checklists.js"></script>
-<script src="js/notes.js"></script>
+<script src="js/core.js?v=87"></script>
+<script src="js/persistence.js?v=87"></script>
+<script src="js/protecteddays.js?v=87"></script>
+<script src="js/nav.js?v=87"></script>
+<script src="js/goals.js?v=87"></script>
+<script src="js/habits.js?v=87"></script>
+<script src="js/countdowns.js?v=87"></script>
+<script src="js/settings.js?v=87"></script>
+<script src="js/subtaborder.js?v=87"></script>
+<script src="js/backups.js?v=87"></script>
+<script src="js/access.js?v=87"></script>
+<script src="js/mantras.js?v=87"></script>
+<script src="js/motivation.js?v=87"></script>
+<script src="js/music.js?v=87"></script>
+<script src="js/checklists.js?v=87"></script>
+<script src="js/notes.js?v=87"></script>
 <!-- the app's other free-text surface, and its fourth storage resource; not a tab, so
      nothing in renderAll() or the nav ever touches it -->
-<script src="js/scratch.js"></script>
-<script src="js/finance.js"></script>
-<script src="js/wishlist.js"></script>
-<script src="js/jobs.js"></script>
-<script src="js/fitness.js"></script>
-<script src="js/valorant.js"></script>
-<script src="js/clock.js"></script>
+<script src="js/scratch.js?v=87"></script>
+<script src="js/finance.js?v=87"></script>
+<script src="js/wishlist.js?v=87"></script>
+<script src="js/jobs.js?v=87"></script>
+<script src="js/fitness.js?v=87"></script>
+<script src="js/valorant.js?v=87"></script>
+<script src="js/clock.js?v=87"></script>
 <!-- the Time tab's third pane, kept next to clock.js; showTimeSubTab() in countdowns.js reveals it -->
-<script src="js/calendar.js"></script>
+<script src="js/calendar.js?v=87"></script>
 <!-- after valorant.js: showGameSubTab() calls renderValorant() and syncValLivePolling() -->
-<script src="js/tft.js"></script>
+<script src="js/tft.js?v=87"></script>
 <!-- after notes.js: the History pane renders saved answers through renderMarkdown() -->
-<script src="js/board.js"></script>
+<script src="js/board.js?v=87"></script>
 <!-- after every feature file: it reads their helpers (totalExp, calcStreak, moneyGoalSaved,
      tftSortedEntries, …) rather than re-deriving any number of its own -->
-<script src="js/insights.js"></script>
-<script src="js/main.js"></script>
+<script src="js/insights.js?v=87"></script>
+<script src="js/main.js?v=87"></script>
 <script>
   if('serviceWorker' in navigator){
     window.addEventListener('load', () => {

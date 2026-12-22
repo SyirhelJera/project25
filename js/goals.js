@@ -993,70 +993,59 @@
   // second record shape); goalNeedsAttention() already answers the same question from updatedAt
   // without asking the user anything.
 
-  // Auto-scroll state for the "Working On" carousel — driven via scrollLeft (not CSS transform)
-  // so real touch/wheel/drag scrolling shares the same axis and can naturally interrupt it.
-  const WC_SPEED_PX_S = 32;
-  const WC_RESUME_DELAY_MS = 3000;
+  /* The "Working On" carousel rests on WHOLE cards. The strip's CSS sizes the cards so a round number
+     of them fills the width, and scroll-snap stops it on a card edge, so nothing is ever left cut
+     off at either side. It used to drift sideways continuously, which meant it always was.
+     It moves one card at a time: by swipe, by the arrows, or by itself every WC_STEP_MS. */
+  const WC_STEP_MS = 6000;
+  const WC_RESUME_DELAY_MS = 12000; // after you touch it yourself, it leaves you alone for a while
+  const WC_MAX_DOTS = 12;
   // a pointer that travelled further than this since pointerdown was a swipe, not a tap — the
   // click it still fires at the end must not open the goal modal
   const WC_DRAG_SLOP_PX = 8;
   const wcReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let wcTrack = null;
-  let wcPaused = false;
   let wcModalOpen = false;
-  // set when one full set of cards already fits the viewport — nothing to scroll, so no clone
-  // set is built and the marquee stays parked
-  let wcStatic = true;
-  let wcResumeTimer = null;
-  let wcProgrammatic = false;
-  let wcLastTs = null;
+  let wcQuietUntil = 0;
   let wcPointerStart = null;
   let wcDragMoved = false;
-  // float accumulator for scroll position — viewport.scrollLeft rounds to whole pixels on
-  // most displays, so reading it back every frame and adding a sub-pixel delta would round
-  // the movement away to nothing; this tracks true position and only writes rounded pixels out
-  let wcScrollPos = 0;
 
-  function wcScheduleResume(){
-    clearTimeout(wcResumeTimer);
-    wcResumeTimer = setTimeout(() => { wcPaused = false; }, WC_RESUME_DELAY_MS);
+  function wcOnUserActivity(){ wcQuietUntil = Date.now() + WC_RESUME_DELAY_MS; }
+
+  // Read off the laid-out cards, so the "how many fit" rule lives in styles.css alone.
+  // `last` is the final resting position, 0 when everything already fits (or the tab is hidden).
+  function wcPosition(){
+    const v = el('workingCarousel');
+    const cards = v.querySelectorAll('.wc-card');
+    const step = cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : 0;
+    if(!step) return { step:0, index:0, last:0 };
+    const last = Math.max(0, Math.round((v.scrollWidth - v.clientWidth) / step));
+    return { step, last, index: Math.min(last, Math.round(v.scrollLeft / step)) };
   }
-  function wcOnUserActivity(){
-    wcPaused = true;
-    wcScheduleResume();
+  function wcGo(dir){
+    const p = wcPosition();
+    if(!p.last) return;
+    const to = (p.index + dir + p.last + 1) % (p.last + 1); // past either end comes round again
+    el('workingCarousel').scrollTo({ left: to * p.step, behavior: wcReducedMotion ? 'auto' : 'smooth' });
   }
-  function wcWrap(viewport){
-    if(!wcTrack || wcStatic) return;
-    const setWidth = wcTrack.scrollWidth / 2;
-    if(setWidth <= 0) return;
-    if(viewport.scrollLeft >= setWidth){
-      wcProgrammatic = true;
-      viewport.scrollLeft -= setWidth;
-    } else if(viewport.scrollLeft < 0){
-      wcProgrammatic = true;
-      viewport.scrollLeft += setWidth;
-    }
+  function wcPaintNav(){
+    const p = wcPosition();
+    el('workingNav').style.display = p.last ? '' : 'none';
+    const dots = el('workingDots');
+    const n = p.last && p.last < WC_MAX_DOTS ? p.last + 1 : 0;
+    if(dots.children.length !== n) dots.innerHTML = '<i></i>'.repeat(n);
+    Array.from(dots.children).forEach((d,i)=> d.classList.toggle('on', i === p.index));
   }
-  function wcTick(ts){
-    requestAnimationFrame(wcTick);
-    const viewport = el('workingCarousel');
-    if(!viewport || !wcTrack) { wcLastTs = null; return; }
-    if(wcLastTs == null){ wcLastTs = ts; wcScrollPos = viewport.scrollLeft; return; }
-    const dt = Math.min(ts - wcLastTs, 100) / 1000;
-    wcLastTs = ts;
-    if(wcPaused || wcModalOpen || wcStatic || wcReducedMotion){ wcScrollPos = viewport.scrollLeft; return; }
-    const setWidth = wcTrack.scrollWidth / 2;
-    if(setWidth <= 0) return;
-    wcScrollPos += WC_SPEED_PX_S * dt;
-    if(wcScrollPos >= setWidth) wcScrollPos -= setWidth;
-    wcProgrammatic = true;
-    viewport.scrollLeft = wcScrollPos;
-  }
-  requestAnimationFrame(wcTick);
+  setInterval(()=>{
+    const v = el('workingCarousel');
+    // offsetParent is null while another tab is showing
+    if(wcReducedMotion || wcModalOpen || document.hidden || !v.offsetParent || Date.now() < wcQuietUntil) return;
+    if(v.matches(':hover') || el('workingNav').contains(document.activeElement) || v.contains(document.activeElement)) return;
+    wcGo(1);
+  }, WC_STEP_MS);
   (function wcSetupInteractionListeners(){
     const viewport = el('workingCarousel');
-    if(!viewport) return;
     viewport.addEventListener('touchstart', wcOnUserActivity, {passive:true});
+    viewport.addEventListener('wheel', wcOnUserActivity, {passive:true});
     viewport.addEventListener('pointerdown', e=>{
       wcPointerStart = {x:e.clientX, y:e.clientY};
       wcDragMoved = false;
@@ -1066,13 +1055,11 @@
       if(!wcPointerStart || wcDragMoved) return;
       if(Math.abs(e.clientX-wcPointerStart.x) > WC_DRAG_SLOP_PX || Math.abs(e.clientY-wcPointerStart.y) > WC_DRAG_SLOP_PX) wcDragMoved = true;
     }, {passive:true});
-    viewport.addEventListener('wheel', wcOnUserActivity, {passive:true});
-    viewport.addEventListener('scroll', () => {
-      if(wcProgrammatic){ wcProgrammatic = false; return; }
-      wcOnUserActivity();
-      wcWrap(viewport);
-      wcScrollPos = viewport.scrollLeft;
-    });
+    viewport.addEventListener('scroll', wcPaintNav, {passive:true});
+    el('workingPrevBtn').addEventListener('click', ()=>{ wcOnUserActivity(); wcGo(-1); });
+    el('workingNextBtn').addEventListener('click', ()=>{ wcOnUserActivity(); wcGo(1); });
+    // Covers a window resize and the tab being revealed, when the strip first gets a width.
+    if(window.ResizeObserver) new ResizeObserver(()=> requestAnimationFrame(wcPaintNav)).observe(viewport);
   })();
 
   /* A hero card is a teaser and a single tap target — it opens the goal in the modal rather than
@@ -1141,49 +1128,23 @@
     if(!working.length){
       wrap.style.display='none';
       if(emptyEl) emptyEl.style.display='block';
-      viewport.innerHTML=''; wcTrack = null; wcStatic = true;
+      viewport.innerHTML='';
+      wcPaintNav();
       return;
     }
     wrap.style.display='block';
     if(emptyEl) emptyEl.style.display='none';
 
-    // preserve the current scroll position (as a fraction of one set's width) across re-renders,
-    // so routine state updates elsewhere don't yank the carousel back to the start
-    const prevSetWidth = (wcTrack && !wcStatic) ? wcTrack.scrollWidth / 2 : 0;
-    const prevFraction = prevSetWidth > 0 ? (viewport.scrollLeft % prevSetWidth) / prevSetWidth : 0;
-
+    // keep the card you were on across re-renders, so a routine update elsewhere doesn't yank the
+    // strip back to the start
+    const at = viewport.scrollLeft;
     viewport.innerHTML='';
     const track = document.createElement('div');
     track.className = 'wc-track';
     working.forEach(g => track.appendChild(buildWorkingCard(g)));
     viewport.appendChild(track);
-
-    // A strip that already fits its viewport has nothing to scroll: cloning it there would leave
-    // a visible gap and the marquee would jump across it. This is what kept the carousel
-    // phone-only before — it now just goes static instead of being hidden on a wide screen.
-    // scrollWidth carries the last card's trailing 12px margin, and clientWidth carries the
-    // viewport's own 10px of side padding — both come off before the comparison
-    wcStatic = (track.scrollWidth - 12) <= (viewport.clientWidth - 10);
-    if(!wcStatic){
-      // duplicate the set so scrollLeft can wrap seamlessly once it passes one full set's width
-      working.forEach(g => {
-        const clone = buildWorkingCard(g);
-        clone.classList.add('wc-clone');
-        clone.setAttribute('aria-hidden', 'true');
-        clone.setAttribute('tabindex', '-1');
-        track.appendChild(clone);
-      });
-    }
-
-    wcTrack = track;
-    wcLastTs = null;
-    if(wcStatic){ wcScrollPos = 0; return; }
-    requestAnimationFrame(() => {
-      const setWidth = track.scrollWidth / 2;
-      wcProgrammatic = true;
-      viewport.scrollLeft = prevFraction * setWidth;
-      wcScrollPos = viewport.scrollLeft;
-    });
+    viewport.scrollLeft = at;
+    wcPaintNav();
   }
 
   const SWATCHES = ['#6366F1','#16A34A','#EF4444','#F5A524','#3B82F6','#EC4899','#6B7280'];

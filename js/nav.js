@@ -55,7 +55,7 @@
       /* ---- teardown: synchronous ---- */
       // stopMantraSpeech() too: a voice still reading a mantra from a tab you've left has nothing
       // on screen to explain where it's coming from.
-      if(tab!=='motivation'){ stopMotivationSlideshow(); stopMantraSpeech(); closeMotVideoPlayer(); }
+      if(tab!=='motivation'){ stopMotivationSlideshow(); stopMantraSpeech(); stopMotVideo(); }
       // same idea for the Live Match poll loop: a timer hitting Riot every few seconds from a tab
       // you've navigated away from has nothing on screen to justify the traffic.
       if(tab!=='games'){ stopValLivePolling(); stopTftLobbyPolling(); }

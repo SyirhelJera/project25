@@ -739,7 +739,7 @@
       // A saved video link. `videoId` is the regex-validated id/shortcode parsed out of `url` by
       // parseMotivationVideoUrl() in js/motivation.js, and it is the ONLY thing the embed src is
       // built from — so a bad record here can't become a bad iframe. `vertical` picks the 9:16
-      // lightbox (Shorts / Reels / TikTok) over the 16:9 one.
+      // player (Shorts / Reels / TikTok) over the 16:9 one.
       state.motivation.videos = state.motivation.videos.filter(v => v && typeof v === 'object');
       state.motivation.videos.forEach(v=>{
         if(v.id===undefined) v.id = uid();

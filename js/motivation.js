@@ -208,15 +208,17 @@
     setMotivationMenuState('motivationKeywordsBtn', !!(nKw || nEx),
       [nKw ? nKw + ' wanted' : '', nEx ? nEx + ' blocked' : ''].filter(Boolean).join(', ') || 'None');
 
-    // Shown only for a Pinterest collection, and only where a helper could plausibly answer. On a
-    // phone there is nothing this button could do, and an entry that always says "not available"
-    // is worse than no entry.
+    // Shown only for a Pinterest collection, and only where something could answer. On a
+    // computer that is the local helper. On an iPhone it opens the Scriptable script instead,
+    // which reads the same feed on the phone itself. Any other phone has neither, so it gets no entry.
     const hfBtn = el('motivationHomeFeedBtn');
-    hfBtn.style.display = (isPinterest && typeof valLocalUrl === 'function' && !motivationOnHandheld()) ? '' : 'none';
+    const onIos = motivationOnIos();
+    hfBtn.style.display = (isPinterest && (onIos || (typeof valLocalUrl === 'function' && !motivationOnHandheld()))) ? '' : 'none';
     // Carries the last sync's verdict, so a broken sign-in is visible in the menu rather than only
     // in a console line nobody reads.
     setMotivationMenuState('motivationHomeFeedBtn', pinterestUsedHomeFeed,
-      pinterestHelperNote === 'no_session' ? 'Not signed in'
+      onIos ? 'Get new pins'
+      : pinterestHelperNote === 'no_session' ? 'Not signed in'
       : (pinterestHelperNote === 'expired' || pinterestHelperNote === 'signed_out') ? 'Sign-in expired'
       : pinterestUsedHomeFeed ? 'On' : 'Sign in…');
     // Uploading into a Pinterest category would look like it worked and then vanish at the next
@@ -890,6 +892,9 @@
   function motivationOnHandheld(){
     return typeof accessDeviceType === 'function' && accessDeviceType() !== 'desktop';
   }
+  function motivationOnIos(){
+    return typeof accessOS === 'function' && /^i(Pad)?OS$/.test(accessOS());
+  }
   function valHelperReady(){
     return typeof valLocalUrl === 'function' && !!valHelperToken() && !motivationOnHandheld();
   }
@@ -936,6 +941,53 @@
   }
   let pinterestHelperNote = ''; // '' | 'no_session' | 'expired' | …, from the last attempt
   let pinterestUsedHomeFeed = false; // whether the last sync's pins actually came from your feed
+
+  /* ---------- the home feed, read by the iPhone ----------
+     scripts/pinterest-iphone-feed.js runs in Scriptable on the phone, signed in there, and leaves
+     a list of your feed's pins in its own app_data row. The login stays on the phone; the row only
+     ever holds public picture addresses. Its own row, and read only when a refresh wants it, so
+     the ~13KB isn't downloaded with every app open or uploaded with every save.
+     Nothing is ticked off the list as it is shown: cat.seenIds already remembers turns, so the
+     ordinary picker shows each pin once and only then starts again. */
+  const PINTEREST_FEED_ROW = 'pinterest-feed';
+  const PINTEREST_FEED_SCRIPT = 'scriptable:///run?scriptName=pinterest-iphone-feed';
+  const PINTEREST_FEED_MAX = 200; // WANTED in the script
+  // Never throws: [] means "use the public path". Each entry is checked whole, because both halves
+  // are built into URLs and the row is as open to writing as every other one.
+  async function fetchPhoneHomeFeed(cat){
+    // The list carries no text to match, so a collection with keywords is left to the public path,
+    // which does honour them.
+    if((cat.keywords || []).length || (cat.excludeWords || []).length) return [];
+    try{
+      const { data, error } = await supa.from('app_data').select('data').eq('id', PINTEREST_FEED_ROW).maybeSingle();
+      const list = (!error && data && data.data && Array.isArray(data.data.pins)) ? data.data.pins : [];
+      const pins = list.slice(0, PINTEREST_FEED_MAX).map(s=>{
+        const m = typeof s === 'string' && s.match(/^([A-Za-z0-9_-]{1,64}) ([A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*)$/);
+        if(!m) return null;
+        const link = 'https://www.pinterest.com/pin/' + m[1] + '/';
+        return { id: link, link, url: 'https://i.pinimg.com/736x/' + m[2], fallbackUrl: 'https://i.pinimg.com/236x/' + m[2], title: '' };
+      }).filter(Boolean);
+      return pins.length >= PINTEREST_PICK_COUNT ? pins : [];
+    }catch(e){
+      console.error('Saved home feed read failed', e);
+      return [];
+    }
+  }
+  // Opens the script, then refreshes when you come back from it. Waits for the page to be hidden
+  // first: iOS asks "Open in Scriptable?" over the page, and that must not count as coming back.
+  function openPhoneHomeFeedScript(){
+    const cat = activeMotivationCategory(); if(!cat || cat.source !== 'pinterest') return;
+    const catId = cat.id;
+    let left = false;
+    const onChange = ()=>{
+      if(document.visibilityState === 'hidden'){ left = true; return; }
+      if(!left) return;
+      document.removeEventListener('visibilitychange', onChange);
+      syncPinterestCategory(catId, true);
+    };
+    document.addEventListener('visibilitychange', onChange);
+    window.location.href = PINTEREST_FEED_SCRIPT;
+  }
 
   // Sign-in management, kept in the collection menu because that is where the collection is.
   // Prompt-driven like the rest of this menu.
@@ -1157,6 +1209,10 @@
     const created = commitPinterestPicks(cat, picked);
     console.info('Pinterest sync: picked ' + picked.length + ' of ' + pins.length + ' pins '
       + opts.note + ' (' + fresh + ' never shown before)');
+    if(opts.manual && opts.fromPhone && fresh < picked.length){
+      window.alert('You’ve now seen every pin in your saved feed, so some of these are repeats.\n\n'
+        + 'On your iPhone, tap Home feed in this menu to get new ones.');
+    }
     if(opts.manual && opts.matched === 0){
       window.alert('None of your keywords matched anything in your home feed just now, so it is '
         + 'showing unfiltered pins.\n\nTry broader words, or fewer of them.');
@@ -1222,14 +1278,21 @@
         // like a working one showing worse pins, which is indistinguishable from the feature simply
         // being bad. Said only on a sync you asked for — the daily one stays quiet — and only when
         // this machine could plausibly have answered, so a phone never sees it.
+        const saved = await fetchPhoneHomeFeed(cat);
         if(manual && pinterestHelperNote){
           const why = pinterestHelperNote === 'no_session'
             ? 'you are not signed in to Pinterest on this machine yet'
             : (pinterestHelperNote === 'expired' || pinterestHelperNote === 'signed_out')
               ? 'your saved Pinterest sign-in is no longer valid'
               : 'your Pinterest home feed could not be read (' + pinterestHelperNote + ')';
-          window.alert('Showing the public Discover pins, because ' + why + '.\n\n'
+          window.alert('Showing ' + (saved.length ? 'the feed your iPhone saved' : 'the public Discover pins') + ', because ' + why + '.\n\n'
             + 'Use “🏠 Home feed sign-in…” in this menu to fix that.');
+        }
+        if(saved.length){
+          cat = await pinterestCategoryForCommit(catId, manual);
+          if(!cat) return;
+          applyPinterestPins(cat, saved, { source: 'iphone feed', note: 'from the home feed your iPhone saved', matched: null, manual, fromPhone: true });
+          return;
         }
       }
 
@@ -2254,7 +2317,7 @@
   el('motivationPinterestUserBtn').addEventListener('click', promptPinterestUser);
   el('motivationDiscoverBtn').addEventListener('click', toggleMotivationDiscover);
   el('motivationKeywordsBtn').addEventListener('click', promptMotivationKeywords);
-  el('motivationHomeFeedBtn').addEventListener('click', promptPinterestHomeFeed);
+  el('motivationHomeFeedBtn').addEventListener('click', ()=> motivationOnIos() ? openPhoneHomeFeedScript() : promptPinterestHomeFeed());
   el('motivationActiveName').addEventListener('click', ()=> openMotivationSheet('motivationPicker'));
   el('motivationEmptyBtn').addEventListener('click', addMotivationCategory);
   el('motivationRenameCatBtn').addEventListener('click', ()=>{ const cat = activeMotivationCategory(); if(cat) promptRenameMotivationCategory(cat.id); });

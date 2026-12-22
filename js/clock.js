@@ -176,7 +176,7 @@
 
     const numerals = [[0,'12'],[90,'3'],[180,'6'],[270,'9']].map(pair=>{
       const p = clockPolar(cx,cy,62,pair[0]);
-      return '<text x="'+p.x.toFixed(2)+'" y="'+p.y.toFixed(2)+'" text-anchor="middle" dominant-baseline="central" font-size="12.5" font-weight="800" font-family="Manrope,sans-serif" fill="rgba(255,255,255,.82)">'+pair[1]+'</text>';
+      return '<text x="'+p.x.toFixed(2)+'" y="'+p.y.toFixed(2)+'" text-anchor="middle" dominant-baseline="central" font-size="12.5" font-weight="800" font-family="var(--font-display)" fill="rgba(255,255,255,.82)">'+pair[1]+'</text>';
     }).join('');
 
     svg.innerHTML =

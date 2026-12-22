@@ -67,7 +67,7 @@
     header.className = 'finance-group-lbl wishlist-section-toggle';
     header.style.cursor = 'pointer';
     header.innerHTML = '<span class="wlg-chevron">'+(collapsed?'▶':'▼')+'</span> '+icon+' '+label+' '
-      + '<span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--faint);">('+itemsArr.length+')</span>';
+      + '<span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--subtle);">('+itemsArr.length+')</span>';
     header.addEventListener('click', ()=>{ wishlistSectionCollapsed[key] = !wishlistSectionCollapsed[key]; renderWishlist(); });
     list.appendChild(header);
     if(!collapsed){
@@ -158,7 +158,7 @@
         +     '<button class="btn btn-primary" type="button" id="wishlistDetailFundsBtn">+ Add</button>'
         +   '</div>'
         +   '<div class="section-lbl" style="margin-top:16px;">Contribution History</div>'
-        +   (contribs.length ? '<div class="wishlist-contrib-grid" id="wishlistContribGrid"></div>' : '<div style="font-size:12px;color:var(--faint);padding:2px 0;">No funds added yet.</div>')
+        +   (contribs.length ? '<div class="wishlist-contrib-grid" id="wishlistContribGrid"></div>' : '<div style="font-size:12px;color:var(--subtle);padding:2px 0;">No funds added yet.</div>')
         +   '<div class="goal-footer"><button class="del-goal" id="wishlistDetailDeleteBtn">Delete item</button></div>'
         + '</div>';
 

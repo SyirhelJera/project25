@@ -5,7 +5,7 @@
    this worker deliberately leaves supabase.co requests alone so load()/save()
    see real network failures instead of a stale cached API response.
 ------------------------------------------------- */
-const SHELL_CACHE = 'p25-shell-v82';
+const SHELL_CACHE = 'p25-shell-v86';
 // Bumped to v2 alongside adding pinimg.com to LIVE_DATA_HOSTS below: the activate handler
 // deletes every cache not in CURRENT_CACHES, so renaming this is what reclaims the Pinterest
 // images an earlier build had already written into it.
@@ -36,7 +36,6 @@ const SHELL_ASSETS = [
   './js/access.js',
   './js/mantras.js',
   './js/motivation.js',
-  './js/avatar.js',
   './js/music.js',
   './js/checklists.js',
   './js/notes.js',
@@ -57,7 +56,7 @@ const SHELL_ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js',
-  'https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap'
+  'https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap'
 ];
 
 self.addEventListener('install', (event) => {

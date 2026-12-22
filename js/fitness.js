@@ -86,78 +86,6 @@
     // after the trend, not before: the Goals board mirrors both the tier and its arrow on phones,
     // where the profile card is hidden, and syncing first would copy last update's arrow
     if(typeof syncBoardStats === 'function') syncBoardStats();
-    updateAvatar();
-  }
-
-  // Hair size/shape and color by age bracket — bigger head + higher hairline reads as younger,
-  // grey hair + glasses reads as older. Kept to broad, respectful brackets rather than exact age.
-  function avatarAgeProfile(age){
-    if(isNaN(age)) return { headR:21, hairR:24, hairCy:36, hairColor:'#3D2B1F', glasses:false };
-    if(age < 18) return { headR:23, hairR:21, hairCy:32, hairColor:'#6B4226', glasses:false };
-    if(age < 60) return { headR:21, hairR:24, hairCy:36, hairColor:'#3D2B1F', glasses:false };
-    return { headR:21, hairR:22, hairCy:37, hairColor:'#B8BCC4', glasses:true };
-  }
-  // Chest-pin color by XP level tier — the bronze/silver/gold/platinum/diamond progression whose
-  // thresholds and colors levelTier() in goals.js owns (the level-up popup names the same tier),
-  // so this is only the lookup.
-  function avatarLevelColor(level){ return levelTier(level).color; }
-  // Outfit color (and a crown at the top tier) by net worth — richer colors as net worth climbs.
-  function avatarWorthTier(nw){
-    if(nw >= 1000000) return { color:'#A855F7', crown:true };
-    if(nw >= 100000) return { color:'#F5A524', crown:false };
-    if(nw >= 10000) return { color:'#818CF8', crown:false };
-    if(nw >= 1000) return { color:'#60A5FA', crown:false };
-    return { color:'#94A3B8', crown:false };
-  }
-
-  // Player-card avatar: a hand-drawn SVG character (no external images/fonts) whose hair/build
-  // reflects age, chest pin reflects level tier, and outfit color (plus a crown at the top
-  // tier) reflects net worth — all redrawn from current state.
-  function updateAvatar(){
-    const ringEl = el('pfAvatarRing'), svg = el('pfAvatarSvg');
-    if(!ringEl || !svg) return;
-
-    const blockEl = el('pfAvatarBlock');
-    if(blockEl) blockEl.style.display = state.profile.hideAvatar ? 'none' : '';
-
-    const fitTier = getFitnessTier();
-
-    const ap = avatarAgeProfile(parseFloat(state.profile.age));
-    const { level } = currentLevelInfo();  // the shown level, Mythical bonus included
-    const emblemColor = avatarLevelColor(level);
-    const worthTier = avatarWorthTier(getNetWorthNum());
-    const skin = '#F2C79E';
-    const headCx = 50, headCy = 44;
-    const hairTop = ap.hairCy - ap.hairR;
-
-    const parts = [];
-    parts.push('<path d="M14,100 Q14,66 50,66 Q86,66 86,100 Z" fill="'+worthTier.color+'"/>');
-    parts.push('<path d="M50,66 L42,80 L50,74 L58,80 Z" fill="#fff" opacity="0.35"/>');
-    parts.push('<rect x="43" y="54" width="14" height="16" rx="5" fill="'+skin+'"/>');
-    parts.push('<circle cx="'+headCx+'" cy="'+ap.hairCy+'" r="'+ap.hairR+'" fill="'+ap.hairColor+'"/>');
-    parts.push('<circle cx="'+headCx+'" cy="'+headCy+'" r="'+ap.headR+'" fill="'+skin+'"/>');
-    parts.push('<circle cx="'+(headCx-8)+'" cy="'+headCy+'" r="2.3" fill="#2B2B2B"/>');
-    parts.push('<circle cx="'+(headCx+8)+'" cy="'+headCy+'" r="2.3" fill="#2B2B2B"/>');
-    parts.push('<path d="M'+(headCx-8)+','+(headCy+8)+' Q'+headCx+','+(headCy+14)+' '+(headCx+8)+','+(headCy+8)+'" stroke="#2B2B2B" stroke-width="2" fill="none" stroke-linecap="round"/>');
-    if(ap.glasses){
-      parts.push('<circle cx="'+(headCx-8)+'" cy="'+headCy+'" r="6" fill="none" stroke="#4B5563" stroke-width="1.6"/>');
-      parts.push('<circle cx="'+(headCx+8)+'" cy="'+headCy+'" r="6" fill="none" stroke="#4B5563" stroke-width="1.6"/>');
-      parts.push('<line x1="'+(headCx-2)+'" y1="'+headCy+'" x2="'+(headCx+2)+'" y2="'+headCy+'" stroke="#4B5563" stroke-width="1.6"/>');
-    }
-    if(level >= 10 && !worthTier.crown){
-      parts.push('<path d="M46,'+(hairTop+2)+' L50,'+(hairTop-6)+' L54,'+(hairTop+2)+' Z" fill="'+ap.hairColor+'"/>');
-    }
-    const emblemSize = 6 + Math.min(4, Math.floor(level/10));
-    parts.push('<rect x="'+(50-emblemSize/2)+'" y="'+(84-emblemSize/2)+'" width="'+emblemSize+'" height="'+emblemSize+'" transform="rotate(45 50 84)" fill="'+emblemColor+'" stroke="#fff" stroke-width="0.8"/>');
-    if(worthTier.crown){
-      parts.push('<path d="M36,20 L40,28 L50,17 L60,28 L64,20 L61,30 L39,30 Z" fill="#FFD700" stroke="#B8860B" stroke-width="0.8"/>');
-    }
-    if(level >= 30){
-      parts.push('<rect x="16" y="70" width="4" height="4" transform="rotate(45 18 72)" fill="#EC4899"/>');
-      parts.push('<rect x="80" y="70" width="4" height="4" transform="rotate(45 82 72)" fill="#EC4899"/>');
-    }
-    svg.innerHTML = parts.join('');
-    ringEl.title = 'Lv.'+level+' · '+(fitTier?fitTier.label:'Fitness not set')+' · $'+Math.round(getNetWorthNum()).toLocaleString()+' net worth';
   }
 
   /* The BMR -> TDEE -> daily-target ladder, lifted out of calcFitness() so the Calorie Budget
@@ -672,7 +600,7 @@
       if(has) cls += ' has';
       /* An ideal-conditions day is tinted rather than badged: the point is to see at a glance which
          stretches of the month are comparable, and a glyph per cell reads one day at a time. The
-         weight value is underlined in the same blue as a second, non-colour channel — the tint
+         weight value is underlined in the same colour as a second, non-colour channel — the tint
          alone would vanish in greyscale and for a colour-blind reader. Only on a day that has a
          weigh-in: this qualifies a reading, and there is nothing to qualify without one. */
       if(controlled) cls += ' is-ideal';

@@ -210,7 +210,7 @@
      bar past its own end. Every grant is a half or a whole, so the sum is exact in binary and
      Math.floor() needs no epsilon. Nothing here is stored — the same goals always give the same
      number, on every device.
-     Everything user-facing (profile chip, avatar emblem, Insights tile, the level-up popup) reads
+     Everything user-facing (profile chip, Insights tile, the level-up popup) reads
      this; levelInfo() and levelFloorExp() stay the pure inverse pair for the 100 / x1.25 curve, so
      don't fold the bonus into either of them. `base` is the raw curve level the bar belongs to, for
      the callers that walk the curve itself. */
@@ -224,11 +224,8 @@
     return { level: info.level + whole, base: info.level, into: info.into, need: info.need };
   }
 
-  /* Level tiers — the bronze/silver/gold/platinum/diamond progression the profile avatar's chest
-     pin already used. Owned here now, with names attached, because the level-up popup says the
-     tier out loud: avatarLevelColor() in fitness.js reads its colour off this, so a tier can't
-     mean one colour on the card and another in the popup. Highest threshold first — levelTier()
-     takes the first match. */
+  /* Level tiers — the bronze/silver/gold/platinum/diamond progression the level-up popup
+     names out loud. Highest threshold first — levelTier() takes the first match. */
   const LEVEL_TIERS = [
     { at:30, label:'Diamond',  color:'#EC4899' },
     { at:20, label:'Platinum', color:'#3B82F6' },
@@ -239,14 +236,6 @@
   function levelTier(level){
     return LEVEL_TIERS.find(t=> level >= t.at) || LEVEL_TIERS[LEVEL_TIERS.length-1];
   }
-  /* The tier ABOVE the one this level sits in — what the Self sheet's Rank tile counts toward, and
-     null once there is nothing left to climb. LEVEL_TIERS is highest-threshold first, so the next
-     tier up is the LAST entry still out of reach, not the first. */
-  function nextLevelTier(level){
-    const ahead = LEVEL_TIERS.filter(t=> level < t.at);
-    return ahead.length ? ahead[ahead.length-1] : null;
-  }
-
   function updateExpUI(){
     const { level, into, need } = currentLevelInfo();
     el('pfLevel').textContent = 'Lv. ' + level;
@@ -394,12 +383,10 @@
   if(levelUpPreviewBtn) levelUpPreviewBtn.addEventListener('click', previewLevelUp);
 
   /* The sidebar profile card is hidden below 760px, so level / net worth / fitness are mirrored
-     onto the Goals board for phones — and, since Motivation -> Self grew a character sheet out of
-     the same figures, onto that too. Copied from that card's own elements rather than recomputed:
+     onto the Goals board for phones. Copied from that card's own elements rather than recomputed:
      one source per figure, and no second copy of the maths to drift. Called from updateExpUI()
      (which renderGoals runs after it has written the net worth), from fitness.js when the fitness
-     tier changes, and from renderSelf() in motivation.js so opening that pane fills it even when
-     nothing has saved since the last render. Every copy is a no-op when its target is absent, so
+     tier changes. Every copy is a no-op when its target is absent, so
      a reader that isn't on screen costs nothing. */
   function syncBoardStats(){
     const copy = (dstId, srcId, withColor) => {
@@ -420,16 +407,6 @@
     copy('meFitness', 'pfFitnessLevel', true);
     copyHtml('meNetWorthTrend', 'pfNetWorthTrend');
     copyHtml('meFitnessTrend', 'pfFitnessTrend');
-    // Motivation -> Self (js/motivation.js). The XP bar comes across as well as the figures,
-    // because unlike the board that sheet draws the whole profile card, bar and all.
-    copy('selfLevel', 'pfLevel');
-    copy('selfExpNum', 'pfExpNum');
-    copy('selfNetWorth', 'pfNetWorthCalc');
-    copy('selfFitness', 'pfFitnessLevel', true);
-    copy('selfGoalsDone', 'pfGoalsCompleted');
-    copyHtml('selfNetWorthTrend', 'pfNetWorthTrend');
-    copyHtml('selfFitnessTrend', 'pfFitnessTrend');
-    { const dst = el('selfExpFill'), src = el('pfExpFill'); if(dst && src) dst.style.width = src.style.width; }
     if(openBoardNote) showBoardNote(openBoardNote); // keep an open note in step with the figures
   }
 
@@ -735,6 +712,9 @@
   function afterMomentumPopup(fn){
     if(momPopupOpen) momPopupQueue.push(fn); else fn();
   }
+  // the ✕ both of these popups share (js/calendar.js draws the other). An SVG, not the character:
+  // a glyph sits wherever its font puts it, and never quite in the middle of a circle.
+  const POP_CLOSE_ICON = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg>';
   function maybeShowMomentumPopup(){
     if(momPopupDone) return;
     momPopupDone = true;
@@ -745,11 +725,10 @@
     if(diff < 0) return;
     const inner = momentumHtml(c, 'gMomPop');
     if(!inner) return;
-    pop.innerHTML = '<div class="mom-pop-card" role="dialog" aria-modal="true" aria-labelledby="momPopTitle">'
-      + '<div class="mom-pop-top">'
-      +   '<div class="mom-pop-id"><div class="mom-pop-label" id="momPopTitle"></div>'
-      +     '<div class="mom-pop-days"><b>' + diff + '</b> ' + (diff === 1 ? 'day left' : 'days left') + '</div></div>'
-      +   '<button type="button" class="mom-pop-close" aria-label="Close">✕</button>'
+    pop.innerHTML = '<div class="pop-card mom-pop-card" role="dialog" aria-modal="true" aria-labelledby="momPopTitle">'
+      + '<div class="pop-head"><div><div class="pop-title" id="momPopTitle"></div>'
+      +   '<div class="mom-pop-days">' + (diff === 0 ? 'Today' : diff === 1 ? '1 day left' : diff + ' days left') + '</div></div>'
+      +   '<button type="button" class="pop-close" aria-label="Close">' + POP_CLOSE_ICON + '</button>'
       + '</div>'
       + inner
       + '</div>';
@@ -763,7 +742,7 @@
     // the way out gets focus on a fine pointer only — focusing on touch scrolls, the
     // scratchWantsAutoFocus() rule
     const fine = !window.matchMedia || !window.matchMedia('(pointer:coarse)').matches;
-    if(fine){ const x = pop.querySelector('.mom-pop-close'); if(x) try{ x.focus({ preventScroll:true }); }catch(_){} }
+    if(fine){ const x = pop.querySelector('.pop-close'); if(x) try{ x.focus({ preventScroll:true }); }catch(_){} }
   }
   function closeMomentumPopup(){
     if(!momPopupOpen) return;
@@ -783,7 +762,7 @@
   }
   function onMomPopupKey(e){ if(e.key === 'Escape') closeMomentumPopup(); }
   el('momPopup').addEventListener('click', e=>{
-    if(e.target.closest('.mom-pop-close')) closeMomentumPopup();
+    if(e.target.closest('.pop-close')) closeMomentumPopup();
   });
 
   /* Perfect / Showed up / Wasted totals (plus Days left) under the map (mosaicDayCounts() in js/countdowns.js
@@ -1497,7 +1476,7 @@
     const cRow = document.createElement('div'); cRow.className='swatches';
     cRow.innerHTML = '<div class="swatch-none '+(g.color?'':'selected')+'" title="No color"></div>'
       + SWATCHES.map(c=>'<div class="swatch '+(g.color===c?'selected':'')+'" style="background:'+c+';" data-color="'+c+'"></div>').join('')
-      + '<input type="color" class="swatch-custom" value="'+(g.color||'#6366F1')+'">';
+      + '<input type="color" class="swatch-custom" value="'+(g.color||'#0E5E85')+'">';
     cRow.querySelector('.swatch-none').addEventListener('click', ()=>{ g.color = ''; touchGoal(g); save(); renderGoals(); });
     cRow.querySelectorAll('.swatch').forEach(sw=>{
       // clicking the already-selected color clears it, so a color can always be unset from the swatches themselves
@@ -2152,7 +2131,6 @@
       }
     }
     updateExpUI();
-    updateAvatar();
 
     // the detail sheet shows the same goal as the list, so any rerender has to reach it too
     if(openGoalModalId) renderGoalModal();

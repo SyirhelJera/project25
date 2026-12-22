@@ -556,7 +556,12 @@
           + statTile(best || '—', (best && best===streak) ? 'at your best' : (best ? 'in a row' : ''), 'best streak', 'Longest run ever recorded. Protected days bridge a gap, just as they do for the current streak.')
           + statTile(consistency===null ? '—' : consistency+'%', doneDates.length ? 'since '+habitShortDate(doneDates[0]) : 'no data', 'consistency', 'Share of days completed since the first one. Protected days you skipped are excused, so they are left out of the maths.')
           + statTile(lastVal, lastSub, 'last done', 'The most recent day marked done.');
-        card.appendChild(stats);
+        // two columns on a wide card: the numbers and this week, then the month beside them
+        const body = document.createElement('div'); body.className='habit-body';
+        const colMain = document.createElement('div'); colMain.className='habit-col-main';
+        const colCal = document.createElement('div'); colCal.className='habit-col-cal';
+        body.append(colMain, colCal); card.appendChild(body);
+        colMain.appendChild(stats);
 
         const wgrid = document.createElement('div'); wgrid.className='week-grid';
         weekDates.forEach((d,i)=>{
@@ -574,7 +579,7 @@
           cell.querySelector('.day-box').addEventListener('click', ()=> openHabitDayModal(h, ds));
           wgrid.appendChild(cell);
         });
-        card.appendChild(wgrid);
+        colMain.appendChild(wgrid);
 
         const mlblRow = document.createElement('div'); mlblRow.className='month-lbl-row';
         const offset = habitMonthOffset[h.id] || 0;
@@ -591,7 +596,7 @@
             renderHabits();
           });
         });
-        card.appendChild(mlblRow);
+        colCal.appendChild(mlblRow);
         const mgrid = document.createElement('div'); mgrid.className='month-grid';
         const y = viewDate.getFullYear(), m = viewDate.getMonth();
         const daysInMonth = new Date(y, m+1, 0).getDate();
@@ -610,7 +615,7 @@
           cell.addEventListener('click', ()=> openHabitDayModal(h, ds));
           mgrid.appendChild(cell);
         }
-        card.appendChild(mgrid);
+        colCal.appendChild(mgrid);
       }
       list.appendChild(card);
     });

@@ -21,9 +21,9 @@ Project 25 is organized into tabs (left sidebar), each a self-contained tracker:
 | **Mantras** | Short phrases; one is shown (rerollable) on the Goals page each day. |
 | **Board** | A personal board of advisers — a roster of AI personas (Truth-Teller, Pragmatist, Visionary, Health Anchor, Outsider, plus eight more to hire and any number you write yourself), a prompt maker that turns a decision into one block of markdown, and a log of past consults with the answer pasted back. Nothing here calls a model: it builds the prompt and hands it to whichever AI tool you already use. See "Board of Advisers" below. |
 | **Insights** | The one cross-tracker view — every other tab answers "how is *this* going", this one answers "how am I doing". Four sections of summary cards: *Today* (level/XP, habits done, dailies done, and a "needs you" count), *Trends* (net worth, weight, habit consistency and daily activity, each a headline figure with a ▲▼ delta and a 90-day sparkline), *Pipelines* (goal completion, money goals/debts/subscriptions, the job funnel, the next countdowns) and *Games* (Valorant RR — with a chip row to pick which tracked account the card reads, defaulting to whichever one the Valorant tab has selected — and TFT LP with progress toward your goal rank). Every card is a doorway: it summarises, then links into the tab that owns the data, where the real chart lives. Nothing here is a new number — each figure is read through the owning tab's own helper, so the two can never disagree. Read-only; it never writes to `state`. |
-| **Settings** | Theme (light/dark/iOS light/iOS dark), avatar visibility, net worth display currency, protected days (vacation/sick/event — exempts Habits streaks and Checklists miss-streaks, and rings those days on the habit calendars and the Goals heat map in a configurable color), backup restore, and the **access log** — every device this dashboard has been opened on and roughly where from. See "Access log" below. |
+| **Settings** | Theme (light/dark/iOS light/iOS dark), net worth display currency, protected days (vacation/sick/event — exempts Habits streaks and Checklists miss-streaks, and rings those days on the habit calendars and the Goals heat map in a configurable color), backup restore, and the **access log** — every device this dashboard has been opened on and roughly where from. See "Access log" below. |
 
-**Gamification layer:** completing goals and checklist items earns XP (weighted by goal tier) that drives a level shown on the profile card; the profile also shows a hand-drawn SVG avatar whose hair/build reflects age, chest emblem reflects level, and outfit/crown reflects net worth. Motivation → **Self** lays the same figures out as a full character sheet — see [Self (character sheet)](#self-character-sheet) — which is also where they can be read on a phone, since the profile card is hidden below 760px. The figure beside them is a **living avatar** that starts each morning soft, broke, unkempt and exhausted and is earned back over the day from your daily checklists, one independent layer per habit axis, with a PNG slot per state for your own artwork — see [Living avatar](#living-avatar). Net worth = a manually-entered figure + everything tracked in Finance. The Net Worth and Fitness Level rows each carry a ▲/▼ trend marker (`trendMarker()` in `js/core.js`) — net worth against the newest `netWorthHistory` point from an earlier day, fitness against the previous `weightLog` entry. Arrow direction and color are independent: rising net worth is a green ▲, but rising weight is a red ▲ and losing weight a green ▼.
+**Gamification layer:** completing goals and checklist items earns XP (weighted by goal tier) that drives a level shown on the profile card. Net worth = a manually-entered figure + everything tracked in Finance. The Net Worth and Fitness Level rows each carry a ▲/▼ trend marker (`trendMarker()` in `js/core.js`) — net worth against the newest `netWorthHistory` point from an earlier day, fitness against the previous `weightLog` entry. Arrow direction and color are independent: rising net worth is a green ▲, but rising weight is a red ▲ and losing weight a green ▼.
 
 ## Architecture
 
@@ -51,6 +51,17 @@ All modules share one global `state` object (defined in `core.js`) and a handful
 - **`sw.js`** — service worker; precaches the app shell for offline use (see PWA section).
 
 Rendering is done by tearing down and rebuilding `innerHTML` for the relevant section on every state change (no virtual DOM, no diffing) — `save()` is called after essentially every mutation, and most mutations are followed by a call to that tab's own `render*()`.
+
+### Look and feel
+
+Every colour and font is a token at the top of `styles.css`, defined once per theme (light, dark, iOS Light, iOS Dark). The palette is a horizon: a deep sky blue for "you / done / selected", sun gold for "perfect / earned", cool neutrals for the rest. All four themes use San Francisco, the iOS font, on devices that have it (iPhone, iPad, Mac). Apple doesn't license it for the web, so Windows and Android get Inter, its closest free match.
+
+- **The accent token is still called `--violet`**, because some 600 rules and several JS files read it. Nothing about it is violet any more.
+- **`--muted` and `--subtle` are for text, `--faint` never is.** `--faint` is for hairlines, empty dots and idle outlines; as text it is about 1.9:1.
+- **Text on an accent fill is `--on-accent`, never `#fff`** (and `--on-solid` on a success/danger fill). The dark theme's accent is a pale sky blue, and white on it is 2.2:1.
+- **Depth is one light from above**, in the DEPTH block of `styles.css`. A card or button is *raised* (`background:var(--raised)`, a `var(--edge)` border, an `--elev-0`…`--elev-3` shadow), a field, track or empty cell is *sunk* (`--well`), and an accent or progress fill gets `--fill` / `--fill-run`. `--hero-glow` goes on the one card a tab is about. Shadows can't show on a black page, so in the dark themes the lit top edge and the glow behind the page do the work. `--fill` only darkens, because white text on the accent has no contrast to spare.
+- **Tabs have three shapes**: sub-tabs are underlined text (`.finance-subnav`), a switch between views of the same thing is a segmented control (`.unit-toggle`), and filters are chips.
+- **Each tab's page title follows its custom name** from Settings (`applyTabLooks()` in `js/settings.js`). Phones hide the title visually, since the open tab already shows its name in the bar, and `revealNavItem()` in `js/nav.js` scrolls that bar to the open tab.
 
 ### Data model
 
@@ -379,7 +390,7 @@ state = {
                                        // target.startValue anchors the progress bar at where the
                                        // climb started, so a Diamond target set from Platinum doesn't
                                        // show 85% before a single game.
-  profile: { name, age, netWorth, netWorthCurrency, hideAvatar },
+  profile: { name, age, netWorth, netWorthCurrency },
   focus: { date, pick },              // vestigial: the "today's focus" panel it fed was removed
                                        // from the Goals tab. Still loaded so old saves stay valid;
                                        // nothing writes it any more.
@@ -876,7 +887,7 @@ The left side opens on **today’s photo, or the most recent one before it**, an
 
 **Weights carry two decimals.** `roundWeight()` (hundredths) is used for anything that is a *reading* — a weigh-in, a target, or the difference between two of them — while `roundDisp()` stays at tenths for derived summaries and axis labels, where a gridline at 72.42 or a headline reading "1.24 kg to go on the 5-day avg" is false precision about a smoothed figure. The split is not cosmetic: the input fields are pre-filled from state and written back on save, so rounding a stored 73.65 down to 73.7 for display meant the next save persisted 73.7 and the real reading was gone. The three weight inputs step by 0.01 to match.
 
-**Measurement conditions.** A weigh-in is only comparable to the one before it if it was taken the same way, so each day carries four tick boxes, ordered the way the morning actually runs — no eating after 7 PM (the night before), ate only after 8 AM, no water before weighing, no heavy clothes (`WEIGH_CHECKS`). Tick all four and the day is **tinted blue** on the calendar with its weight value underlined in the same blue: the reading was taken under the same protocol as every other tinted day, so a jump can be read as a real change rather than as a measurement artefact. A tint rather than a badge because the question is which *stretches* of the month are comparable, and a glyph per cell answers one day at a time; the underline is a second, non-colour channel so the meaning survives greyscale and colour blindness. Blue deliberately — not the green/red the weight deltas own, not the violet the selection owns, so it cannot be misread as either (`--ok-blue`, 5.3:1 at worst on the light surfaces and 5.5:1 on the dark ones). The tint rule sits ahead of `.sel` and `.today` in the sheet so those interactive states still win on a tinted day, and a legend appears under the grid naming the count — only in a month that has one, so the calendar stays bare until the tint needs explaining.
+**Measurement conditions.** A weigh-in is only comparable to the one before it if it was taken the same way, so each day carries four tick boxes, ordered the way the morning actually runs — no eating after 7 PM (the night before), ate only after 8 AM, no water before weighing, no heavy clothes (`WEIGH_CHECKS`). Tick all four and the day is **tinted blue** on the calendar with its weight value underlined in the same blue: the reading was taken under the same protocol as every other tinted day, so a jump can be read as a real change rather than as a measurement artefact. A tint rather than a badge because the question is which *stretches* of the month are comparable, and a glyph per cell answers one day at a time; the underline is a second, non-colour channel so the meaning survives greyscale and colour blindness. Violet deliberately — not the green/red the weight deltas own, not the blue accent the selection owns, so it cannot be misread as either (the token is still called `--ok-blue`; about 5:1 at worst on the light surfaces and 4.5:1 on the dark ones). The tint rule sits ahead of `.sel` and `.today` in the sheet so those interactive states still win on a tinted day, and a legend appears under the grid naming the count — only in a month that has one, so the calendar stays bare until the tint needs explaining.
 
 Four rules. Only the **ticked keys** are stored (`state.fitness.measureLog`), which keeps a day with nothing ticked out of the array entirely and means adding a condition later leaves old days honestly short of it rather than retroactively declaring them controlled — which is exactly what happened when "no heavy clothes" was added as a fourth: days ticked under the old three read as "3 of 4" and lose their tint until the new box is ticked, because nobody actually verified the clothing on those mornings. The ✓ appears only on a day that **has a weigh-in** — it qualifies a reading, and on a day with nothing weighed there is no reading to qualify (the editor says so instead: "all conditions met — log a weight to mark the day"). Ticking a box re-renders the editor, so the handler calls `applyWeightDayFields()` first, the same rule adding an activity follows. And it is a **label, not a filter**: the trend regression, the measured maintenance and the suggested budget all still read every weigh-in, controlled or not. Restricting them to controlled days only would be a defensible next step, but it is a change to what the figures mean and would silently drop most of the data on a month when the boxes went unticked.
 
@@ -899,7 +910,7 @@ Two gates keep it from answering with noise: the estimate reads the average as i
 
 The BMR → TDEE → daily-target ladder lives in `fitnessBmr()` / `fitnessTdee()` / `fitnessPaceWeekly()` / `fitnessCalorieTarget()`, shared with `calcFitness()`, so this panel and the calculator card can never print two different answers to "what is my daily target".
 
-**The verdict** is one chip plus the evidence it came from, and the words repeat whatever the colour says so it survives greyscale. Within 60 kcal of the suggestion reads *green* ("Budget is working") — that is inside the noise of food logging itself, and shaving 30 kcal off would be false precision. An adjustment reads *violet*, not red: being 300 kcal out is a dial to turn, not a failure. Red is kept for the one case that genuinely is one — the weight moving **away** from the target. On the chart, which side of the budget line counts as the miss follows the goal: over-budget days on a cut, under-budget days on a bulk.
+**The verdict** is one chip plus the evidence it came from, and the words repeat whatever the colour says so it survives greyscale. Within 60 kcal of the suggestion reads *green* ("Budget is working") — that is inside the noise of food logging itself, and shaving 30 kcal off would be false precision. An adjustment reads in the *accent*, not red: being 300 kcal out is a dial to turn, not a failure. Red is kept for the one case that genuinely is one — the weight moving **away** from the target. On the chart, which side of the budget line counts as the miss follows the goal: over-budget days on a cut, under-budget days on a bulk.
 
 Bars rather than a line, because intake is a set of separate days and an unlogged day has to read as a gap — a line would quietly interpolate straight across it. The range buttons aren't persisted, matching the weight chart's zoom, and open on **7D** — the most current answer the panel can give. It is also the noisiest: a week gives the regression fewer weigh-ins, so the maintenance figure moves around more than the 14D one does, and the two gates bite sooner on a week with a gap in it. 14D is one tap away and is the steadier read. The weight chart opens on **1M** for the matching reason — that is the window a cut or a bulk is actually judged over. The chart is sized the same way as the weight chart (type and gutters in rendered pixels, converted into viewBox units by `k`) and has no `ResizeObserver` of its own: it rides the weight chart's, since the two sit in the same column at the same width.
 
@@ -919,7 +930,7 @@ The Fitness tab's fourth pane (`renderSleep()` and the `SLEEP` section of `js/fi
 
 **Circadian rhythm** (`circadianStats()` / `renderCircadianRhythm()` / `renderCircadianChart()`, below the review) is an actogram: one row per calendar day, a bar wherever you were actually asleep, positioned by clock time rather than stacked into a total. It exists because the review above only answers "how much" — a person who averages 8h a night by sleeping 11pm-7am one day and 3am-11am the next has a perfectly good average and no rhythm at all, and a duration bar chart cannot show that; only plotting bed and wake times *on the clock* can. `circadianStats()` reads each day's longest session only (`sleepDayAgg()`'s `main`), the same choice `sleepReview()` makes for bedtime consistency — a nap's bed/wake time is real but is not "when you sleep", and mixing it in would blur a genuinely late chronotype with someone who merely naps at odd hours. The verdict is a regularity chip (Regular / Somewhat irregular / Irregular, from the average of the bedtime and wake-time standard deviations) plus the usual bedtime and wake time in words, so the chart and the sentence can never disagree.
 
-The x-axis mixes two zero points on purpose: the bed edge uses `bedAxis()`'s midnight-centred convention (18:00 onward reads negative, "the evening before"), the wake edge uses plain clock hours — because a bed time clusters in the evening and a wake time clusters in the morning, and forcing both onto one zero point is what would make the row wrap. The domain defaults to 16:00-the-evening-before through 16:00-same-day and only widens for data that actually needs it, so a normal week's rows aren't stretched thin to fit one outlier nap. Rows compress as the window widens (14D reads as thick week-and-a-half bars, 60D as thin but legible two months) rather than growing the chart without bound, and day labels thin out past 20 rows for the same reason. A session under three hours draws in gold rather than violet — a nap, not the night — and two dashed lines (violet for the usual bedtime, gold for the usual wake) let you see at a glance which nights actually drifted from the pattern rather than only knowing the aggregate spread. Every session down to naps is fed to it, unaggregated, because "when did each thing happen" is exactly what this chart is for and `sleepDayAgg()`'s day-total would collapse two sessions on one date into a single misleading bar. Its own `ResizeObserver`, the calorie/sleep chart rule: this section can be the one being resized while its siblings are `display:none`.
+The x-axis mixes two zero points on purpose: the bed edge uses `bedAxis()`'s midnight-centred convention (18:00 onward reads negative, "the evening before"), the wake edge uses plain clock hours — because a bed time clusters in the evening and a wake time clusters in the morning, and forcing both onto one zero point is what would make the row wrap. The domain defaults to 16:00-the-evening-before through 16:00-same-day and only widens for data that actually needs it, so a normal week's rows aren't stretched thin to fit one outlier nap. Rows compress as the window widens (14D reads as thick week-and-a-half bars, 60D as thin but legible two months) rather than growing the chart without bound, and day labels thin out past 20 rows for the same reason. A session under three hours draws in gold rather than the accent — a nap, not the night — and two dashed lines (accent for the usual bedtime, gold for the usual wake) let you see at a glance which nights actually drifted from the pattern rather than only knowing the aggregate spread. Every session down to naps is fed to it, unaggregated, because "when did each thing happen" is exactly what this chart is for and `sleepDayAgg()`'s day-total would collapse two sessions on one date into a single misleading bar. Its own `ResizeObserver`, the calorie/sleep chart rule: this section can be the one being resized while its siblings are `display:none`.
 
 ### Google Calendar
 
@@ -954,28 +965,26 @@ to make it local midnight instead, which is why the day grouping agrees with wha
 occupies, and `renderAll()` runs at the end of `load()`, which is exactly "when I first open the
 app". Its fetch is async on purpose, so it never delays first paint or `hideLoadScreen()`; the bubble
 simply appears when the function returns. It shows the **next `bubbleCount` events on the calendar,
-whatever they are** — as long as they land within `bubbleDays` (default 7) — as a stack of cards.
+whatever they are** — as long as they land within `bubbleDays` (default 7) — as rows in a single card.
 `#calBubbleStack` is the fixed, always-present `aria-live` container (a live region has to exist
-*before* the content it announces is put into it) and owns the positioning; the cards inside it are
-ordinary flow items, so a second or third just extends the column downward. It carries
-`pointer-events:none` with `auto` on the cards, or it would swallow clicks aimed at the app in the
-gaps between them and whenever it is empty. Cards are rebuilt on every show, so the click and
-keydown handlers are **delegated from the stack** rather than attached per card. The ding fires once
-for the batch, not once per card. It auto-hides after 12s, ✕ clears one card, and a
-click anywhere outside the stack clears all of them — all three play the card back out the way it
-came in, faster than it arrived, since an exit that lingers reads as sluggish where an entrance that
-lingers reads as deliberate — getting on with something else takes a
-notification down, rather than leaving you to dismiss it card by card first. Removal is driven by a **timer**, not an `animationend` listener: the animation is switched off
-under `prefers-reduced-motion`, that event would then never fire, and the card would sit on screen
-forever — the removal must not depend on the decoration happening. For the same reason the
-reduced-motion path detaches immediately rather than waiting out a delay that animates nothing.
-`hideCalBubbles()` animates; `clearCalBubbles()` is the synchronous twin used by
-`showCalBubbles()`'s reset, which can't animate because the next batch is appended on the very next
-line and cards on their way out would still be in the stack. That outside-click
-listener is registered only while the stack is up and removed with it, and it runs in the **capture**
-phase on purpose: in the bubble phase it would fire after the stack's own handler, which removes the
-card on ✕, so the button would already be detached, `closest('#calBubbleStack')` would find nothing,
-and dismissing one card would read as a click outside and take the whole stack with it.
+*before* the content it announces is put into it) and owns the positioning. It carries `pointer-events:none`
+with `auto` on the card, so it never swallows a click aimed at the app. The card is rebuilt on every
+show, so the click and keydown handlers are **delegated from the stack** rather than attached per row.
+It auto-hides after 12s, and its one ✕, Escape, or a click anywhere outside closes it. Removal is
+driven by a **timer**, not an `animationend` listener: the animation is switched off under
+`prefers-reduced-motion`, that event would then never fire, and the card would sit on screen forever.
+`hideCalBubbles()` animates; `clearCalBubbles()` is the synchronous twin used by `showCalBubbles()`'s
+reset, which can't animate because the next card is appended on the very next line. The outside-click
+listener is registered only while the card is up, and runs in the **capture** phase on purpose: in the
+bubble phase it would fire after the stack's own handler, which can detach the card first, and a
+detached target has no `#calBubbleStack` above it.
+
+**One card, not one per event.** It used to be a stack of up to six floating pills, each with its own
+outline, coloured stripe, coloured second line and ✕. Now each event is a row: a **date tile** (month
+over day, a clock for the event you're in), the title, the weekday and time, and how far off it is on
+the right. The Momentum popup wears the same `.pop-card` frame, header and close button, so the two
+read as a pair. The page behind is blurred as well as dimmed, because it is usually a full-screen
+photo: Motivation is the landing tab.
 All of it lasts for **this app open only**, recording nothing anywhere.
 
 That last part was a deliberate retreat. Dismissals used to persist as `{id, startMs}` in state
@@ -998,13 +1007,9 @@ rather than on `startMs`, which sits at midnight and would otherwise test as alr
 Without it the bubble goes quiet in the one window where it has the most to say: open the app twenty
 minutes into a two-hour meeting and the next thing on the calendar is whatever *follows* it, so the
 card reads "in 1h 40m" and says nothing about the block you're actually sitting in — or, on an empty
-afternoon, nothing appears at all. It reads **"now until 3:00 PM · 25m left"**, naming the day only
+afternoon, nothing appears at all. It reads **"Now until 3:00 PM"** with "25m left" beside it, naming the day only
 when the event runs past midnight, and it's a `.cal-bubble.is-now`: same colour and same deep link
-as any other Calendar card, with a 2px border, a 9% wash of the calendar's accent, a ⏱ chip and
-rings that keep pulsing rather than stopping after two, because it's the only card describing
-something happening right now. (That last one is spelled out again under `prefers-reduced-motion`,
-since `.cal-bubble.is-now::after` outranks `.cal-bubble::after` and a media query adds no
-specificity of its own.)
+as any other Calendar row, with a clock on its tile and a wash of the calendar's colour behind it.
 
 Four rules hold it up. It is **extra, not one of the counted slots** — `bubbleCount` means "how many
 things coming up", and quietly answering that with the meeting you are already in would displace the
@@ -1031,8 +1036,9 @@ was excluded at 08:24 and included at 11:00, while the bubble called it "in 7 da
 also clamped to `lookaheadDays`, since the bubble can only ever see events the agenda actually
 fetched. `calRelative()` speaks the same unit — a duration inside today ("in 2h 10m"), a day count
 past it ("tomorrow", "in 5 days"), with the one exception that something under 12 hours away but
-after midnight still reads as a duration. The bubble spells the date out only when the phrase
-doesn't already imply it, so "tomorrow · 9:00 AM" but "in 5 days · Mon, Aug 31 9:00 AM".
+after midnight still reads as a duration. The tile carries the date,
+so the line under the title only names the weekday and the time. An all-day event says "today" or
+"tomorrow" rather than counting the hours to midnight.
 
 `bubbleEnabled` is the one preference here with a UI: **Settings → Tracking → Calendar
 reminder**, a `.unit-toggle` wired in `renderSettings()` like the others. Switching it off also hides
@@ -1049,10 +1055,8 @@ maps one onto the same record the rest of the file consumes rather than giving i
 through the card builder, the sorting and the wording; `calBubbleCandidates()` merges both sources
 and re-sorts, so a birthday and a standup interleave by date rather than by origin. The date string
 gets the same `T00:00:00` treatment as an all-day `start.date`, for the same UTC reason. A countdown
-card shows ⏳ rather than 📅, takes the app's own `var(--violet)` instead of a Google colour (which
-needs no contrast correction, being a themed token the app already uses for text), carries no time
-at all — `calEventTime()` would render the literal word "all-day", which is true of the record and
-meaningless on a card counting down to a birthday — and **deep-links to the Countdowns pane**, since
+row takes the app's own accent instead of a Google colour, says "Countdown" where an event says its
+time, and **deep-links to the Countdowns pane**, since
 sending you to an agenda that doesn't contain what you just clicked would be a dead end.
 
 Two consequences worth knowing. The bubble now works with **no Supabase at all** — countdowns are
@@ -1070,27 +1074,18 @@ load, before that has ever happened. The `"primary"` alias needs its own entry i
 request for the literal string `primary` — what an untouched picker sends — would match nothing.
 
 Client side, `calAccentFor()` turns that hex into **two** values, because one can't do both jobs.
-`--cal-accent` is the calendar's colour untouched, painting the **spine**, the ping rings and the
-wash behind the icon chip — shapes, where fidelity is what makes two calendars tell apart.
-`--cal-accent-ink` is that same colour dragged toward the theme until it clears WCAG AA against
-`--surface`, and is used only where the accent becomes something to read: the countdown line and
-the icon glyph. Correcting one shared value for both instead would crush "Banana" to a dark olive
-just so eleven words of 11.5px text could sit on white. The surface luminance is read live off
+`accent` is the calendar's colour untouched, for shapes, where fidelity is what makes two calendars
+tell apart. `ink` is that same colour dragged toward the theme until it clears WCAG AA against
+`--surface`, and is used only where the colour becomes something to read, as on the picker's selected
+chip. Correcting one shared value for both instead would crush "Banana" to a dark olive. The surface luminance is read live off
 `--surface` rather than hardcoded per theme, and the nudge loop tests the *rounded* colour, since
 rounding to whole channels is exactly what turns a 4.50 into a failing 4.49.
 
-**The accent is spent in one place, not four.** The card's own edge is a neutral `--border` hairline
-and the colour lives in a 4px spine down its left side (a `::before`, so the card's radius rounds
-it and `::after` stays free for the ping). It used to be the whole 1px border, which is not a colour
-signal at all: half of Google's palette is pale by design — it is drawn as small blocks on a white
-grid — so "Banana" on white was a border you could not see, on a card whose only reason to be
-coloured is telling two calendars apart. For the same reason the icon chip is a *wash* of the accent
-with the corrected ink on top, rather than a solid fill of the raw colour with an emoji on it. And
-the same spine, at 3px, now runs down every `.cal-row` in the agenda and every chip in the picker
-carries the calendar's dot — the picker colour-codes five calendars, and the agenda is the list it
-filters, so that is the one place those colours are worth anything. The ping is a `box-shadow`
-spread rather than `transform:scale()`: a card is about 340×62, so scaling by 1.07 pushed the ring
-12px out at the sides and 2px at the top, which is a smear rather than a ring.
+**The calendar's colour is spent in one place: a solid band across the top of the date tile.** Never
+a thin border or a tint, because half of Google's palette is pale by design and neither can be seen on
+white. Nothing on the tile or in the row is written in that colour, so no calendar can make its own
+date hard to read. The same colour runs as a 4px spine down every `.cal-row` in the agenda, and every
+chip in the picker carries the calendar's dot.
 
 **The picker chips are a toggle and are drawn as one.** The selected chip used to be
 `background:var(--cal-ink); color:#fff` with the *raw* colour — white on "Banana" is about 1.6:1,
@@ -1181,59 +1176,6 @@ Five things hold the ElevenLabs half up, and each is load-bearing:
 - Rendered audio is **memoized per key+voice+text for the session** (capped, object URLs revoked on eviction), so tapping the same mantra twice is free — and it is memory-only, since an mp3 per mantra must never reach the shared blob.
 - **One utterance at a time across both engines.** `stopMantraSpeech()` cancels the browser queue, pauses the `<audio>` *and* bumps `mantraSpeakToken`, which is what makes an already-in-flight fetch discard its own result instead of talking over the mantra you have moved on to.
 - `api.elevenlabs.io` is called **straight from the page** (permissive CORS, the `api.metatft.com` ruling) — so no Edge Function is involved, and its host must stay in `sw.js`'s `LIVE_DATA_HOSTS`: the cross-origin branch is cache-*first*, and a cached audio response would pin one mantra's recording over every later line.
-
-### Self (character sheet)
-
-The Motivation tab's third pane (`#motivationPaneSelf`, `js/motivation.js`) is a character sheet: a **portrait of you** beside the figures the app already keeps about you — level and XP bar, rank tier, net worth, fitness level, goals cleared, best running habit streak, and today's dailies. It exists because the sidebar profile card holding most of those is **hidden below 760px**, so on a phone there was nowhere to read them at all; the Goals board already mirrors three of them for exactly that reason, and this is the same mirror taken the rest of the way.
-
-- **Read-only by contract, bar the portrait.** Nothing in the pane derives a figure. The five the profile card already shows (level, the XP bar, net worth, fitness tier, goals cleared) are *copied off it* by `syncBoardStats()` in `js/goals.js` — the same function the Goals board uses — and the rest are read through their owning tab's own helper: `currentLevelInfo()` / `levelTier()` / `nextLevelTier()`, `calcStreak()`, `dailiesOverallProgress()`, `kgToDisplay()`. That is the `js/insights.js` rule, and it is what stops the sheet and its source tab ever disagreeing about the same number. A figure that needs new maths goes in the file that owns it.
-- **`state.self` is preferences only** — one Storage URL (`portraitUrl`) and a timestamp. The portrait goes through `uploadCompressedImage()` like every other image in the app, so what lands in `state` is a URL and never bytes: this key rides the shared blob that is re-uploaded in full on every save from every tab. Replacing a portrait uploads a new file and reclaims the old one with `deleteStorageImage()`.
-- **The stage is a light plinth in all four themes, on purpose.** Portrait art almost always arrives on a white background, and a white rectangle dropped into a dark theme reads as a broken image rather than as a framed picture. The art bleeds edge to edge with no mat, so an opaque background simply fills the frame; a cut-out PNG keeps its alpha (`uploadCompressedImage()` picks the output format from the pixels) and gets a soft ground shadow underneath so the figure isn't floating.
-- **The rank colour is a 4px spine, never the frame's border.** Half the tier palette is pale — Silver is `#B7C0CC` — so a 1px line in it is invisible on the very frame whose one job is telling ranks apart. Same ruling as the calendar bubble's accent. It also has to live *at* the frame rather than behind the figure, because opaque art would cover anything painted underneath it.
-- **With no portrait uploaded, the app's own generated avatar stands in** — copied out of `#pfAvatarSvg` rather than drawn again, so `updateAvatar()` in `js/fitness.js` stays the one place that knows how that figure is built.
-- **Every element it writes into is static markup.** Nothing in the pane is ever rebuilt, so the `<label>` that opens the file picker can't be destroyed between mousedown and click, and there is no caret to protect — which is what lets `renderMotivation()` refresh the figures after any save from any tab. On a phone the frame is driven from its height and centred, rather than stretched to the column, so the art still fits edge to edge instead of sitting between two gutters.
-
-### Living avatar
-
-The figure on Motivation → Self is a character who **visibly becomes the person you're trying to be, over the course of a single day** (`js/avatar.js`). You start each morning as the soft, broke, unkempt, exhausted version of him. Every checklist item you tick pushes him closer to fit, well-off, groomed and rested. Finish the day and he's the version of himself you'd want to be; tomorrow he resets and you earn him again.
-
-**The requirement that drives the whole design is that the axes are independent.** He shows the exact combination of what you actually did — not an average, and not a single overall level. Do fitness and work but skip grooming and you get a man who is athletic and sharply dressed *with* messy hair and heavy stubble. That rules out the obvious implementation (one progress score picking one of five pre-drawn illustrations), so the figure is **composited from a stack of layers, one stack position per habit axis**, each reading only its own number:
-
-| Stack position | Axis | What moves | States |
-|---|---|---|---|
-| body | **Physique** | shoulders, waist, arm definition | Soft → Softening → Average → Athletic |
-| clothing | **Wealth** | the outfit, from worn grey sweats to a collared shirt and a watch | Broke → Getting by → Comfortable → Well-off |
-| face | **Rest** | eyelids, under-eye shadow, brow, skin tone, mouth | Exhausted → Tired → Rested → Bright |
-| hair | **Grooming** | fringe length, how the cut sits, stubble, sheen | Unkempt → Scruffy → Tidy → Sharp |
-| presence *(behind him)* | **Social status** | rings spreading from where he stands, marks out past the shoulders | Unknown → Noticed → Respected → Admired |
-
-Five axes at four states is 1,024 combinations out of seven layers, and adding a sixth is one more entry in `AV_AXES` plus one more stack position — not a new set of drawings. Social status is the one axis that isn't drawn *on* him: it defaults to the back of the stack, because it describes the room around a person rather than anything he is wearing, and because a backdrop you drop into its slots should sit behind the figure.
-
-**It runs off your real checklists.** Each daily checklist is assigned to one axis (Motivation → Self → *What shapes him*); an axis's state is the share of items ticked across everything assigned to it, pooled by **item** so a 15-item grooming routine outweighs a 2-item one. The steps are lopsided on purpose: 0% is the morning state, anything above it moves him off the floor, 50% is the third state, and only a genuine **100%** reaches the top one. The app makes a first guess at the mapping from your checklist names, and you can change any of it.
-
-- **The daily reset isn't a mechanism here at all.** Only checklists set to **Reset daily** are eligible, so the reset that already clears their ticks at the day rollover *is* the avatar's reset. A second mechanism with its own idea of "today" would eventually disagree with the list you're looking at — and a checklist that never resets could otherwise pin an axis at 100% forever.
-- **Nothing here writes.** The day's state is read straight off `state.checklists`, so the figure can't drift from the list it describes. The only things stored are the mapping and the artwork, both preferences.
-- **An axis with nothing assigned sits at the middle state and says "Not tracked"** rather than bottoming out — a figure permanently stuck at "unkempt" because you never assigned a checklist reads as a bug, whereas a neutral figure plus a chip reads as a setup step.
-- The chips under his name are the readout: each names the state he's in, its share of the day, and what's left. Above them, one line says how many axes are fully earned — counting only the ones you've actually assigned a checklist to, so an unassigned axis can't put the earned-day glow out of reach.
-- **Test mode** (Motivation → Self → *Artwork*) lets you mix and match states to see a combination without living it — pick any state on any axis, or jump to all-worst / all-best / back to today. It's for judging artwork, and it is deliberately **session-only**: nothing is saved, it ends when you close the tab, and while it's on the frame carries a dashed ring and the line under his name says so in words. It changes only what the figure is drawn from; your real checklists are untouched.
-
-#### Using your own artwork
-
-The drawn figure is the fallback, not the ceiling. **Every layer has one PNG slot per state — 16 in all — and any slot you fill is used instead of the drawing for that one layer in that one state.** Motivation → Self → *Artwork*: pick a state, then drop a PNG on the figure, paste one with **Ctrl+V**, or use the button. Drag on the figure to move the layer, and use the slider to size it.
-
-- **Slots you leave empty stay drawn**, so a half-finished set never leaves a hole in the figure and you can replace it one layer at a time.
-- **Position is dragged, not exported.** Layered character art normally has to come out of one shared canvas at one origin so the pieces land in register — a build step this repo doesn't have and won't get. Dragging moves that alignment into the app, where it only has to be right once per slot and you can see whether it is. **Match other states** copies a placement to the rest of that axis, which is what you want when four hair layers came off the same canvas.
-- Position is stored as **x/y/width as a percentage of the frame**, not pixels, so a layer placed on a laptop is still in register on a phone where the frame is a different size. Same reasoning as the scratch page's floating images.
-- What lands in `state` is a Storage URL and three numbers — never image bytes (the repo's image convention). Replacing a slot's art reclaims the file it replaced.
-- **Transparency survives**: `uploadCompressedImage()` picks its output format from the pixels, so a cut-out comes back as PNG with its alpha intact while an opaque plate is still stored as a JPEG.
-- **Remove BG** cuts a flat backdrop off the slot's art — the same flood-fill lift-a-subject-off-a-plain-background tool the scratch page's image studio uses, reused rather than rebuilt. It floods in from the four edges, so it lifts a subject off one plain-ish backdrop and will not segment a person out of a busy scene.
-- **Strength decides whether it works at all on checkerboarded art.** Art exported with the transparency checkerboard flattened into the pixels is *two* alternating greys, and the fill only walks up/down/left/right — so at a tolerance too tight to cross between the two shades it gets trapped inside single squares and leaves a grid of them behind. That is what "it still leaves residue" almost always is. Raising **BG strength** past the gap between the two shades clears it in one pass; the subject is untouched either way.
-- **Erase brushes away whatever is left.** Switch the mode to *Erase* and drag on the figure — the layer is swapped for a live canvas on a checker so a hole reads as a hole, and you are erasing it in place, composited against the layers around it, which is the only way to judge whether a speck actually matters. Brush size is in screen pixels, so it feels the same on every layer.
-- **Nothing reaches Storage until Apply.** The fill and the brush are one editing session over a single decoded bitmap, so fill → brush → **Apply** is one upload, not three, and **Undo** steps back across both kinds of edit. **Discard** throws the session away; leaving the slot or the mode with unsaved work asks first.
-- **You can reorder the stack.** The rows in *Artwork* run front to back, and **▲▼** moves a layer through the others. The default is anatomical — body, then clothes, then face, then hair — which is right for the drawn figure but wrong for, say, a PNG set whose "physique" plate is already a fully dressed figure and needs the clothing layer behind it instead. Reordering moves the drawn layers too, so what you see is always the stack you actually set.
-- **The drawn ground shadow and the earned-day aura disappear as soon as any real art is in play.** They belong to no axis, so there's no slot to drag them into place with, and a drawn shadow under a photographed figure lands under nobody's feet.
-
-A **Photo** toggle sits beside **Avatar** if you'd rather the frame just held one fixed picture — that's the static portrait described under [Self (character sheet)](#self-character-sheet).
 
 ### External APIs used
 
@@ -1366,7 +1308,6 @@ js/
   subtaborder.js                    drag-to-reorder for every sub-tab strip (data-subtab-sort) + Settings reset
   music.js                          background music for a checklist Play session (YouTube IFrame player)
   board.js                          Board of Advisers — adviser roster, prompt maker, consult log (no API calls)
-  avatar.js                         the Motivation -> Self figure: layer stack, checklist-driven axes, PNG slots
   goals.js / habits.js / finance.js / fitness.js / valorant.js / motivation.js /
   checklists.js / notes.js / countdowns.js / mantras.js / backups.js / settings.js
   insights.js

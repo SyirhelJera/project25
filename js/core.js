@@ -113,12 +113,7 @@
     // at parse time would hit the temporal dead zone. applyLoadedState() does the seeding instead,
     // which is also the only place that can tell "never had a board" from "fired everyone".
     board: { advisers: [], sessions: [], prefs: { attach:{}, rules:'', tool:'chatgpt' } },
-    profile: {name:'',age:'',netWorth:'',netWorthCurrency:'USD',hideAvatar:false},
-    // Motivation -> Self: the character sheet's portrait, and nothing else. Every FIGURE that pane
-    // shows is mirrored from the profile card or read through its owning tab's helper, so this key
-    // stays preferences — the js/calendar.js ruling, at a much smaller scale. A Storage URL, never
-    // bytes (CLAUDE.md's image convention): this row is re-uploaded in full on every save.
-    self: { portraitUrl:'', updatedAt:0, figure:'avatar', map:{}, layers:{}, order:null },
+    profile: {name:'',age:'',netWorth:'',netWorthCurrency:'USD'},
     focus: null, playSession: null, theme: 'light',
     // background music for Play sessions (js/music.js) — `url` is the playlist currently loaded
     // (any YouTube / YouTube Music link), `playlists` the saved shortlist you can switch between
@@ -143,8 +138,8 @@
        snapshotted from the DOM at load, before applyTabLooks() can overwrite it.
          tabNames      key -> custom label
          tabIcons      key -> { type:'preset'|'emoji', value }   (preset ids: TAB_ICON_PRESETS)
-         tabIconColors key -> any CSS colour, applied inline so it beats the per-tab rules in
-                              styles.css (.nav-item[data-tab="goals"] svg{color:var(--blue)} etc.) */
+         tabIconColors key -> any CSS colour, applied inline so it beats the single
+                              nav-icon ink in styles.css */
     tabNames: {}, tabIcons: {}, tabIconColors: {},
     // pinned-countdown mosaic dot colors (Settings tab) — empty string means "use the theme default".
     // perfectGlow toggles whether 100%-completed ("perfect") days are highlighted differently;

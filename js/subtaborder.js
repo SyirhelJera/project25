@@ -16,8 +16,8 @@
      - SPARSE and REPAIRED ON READ. state.subtabOrder only holds strips that differ from the
        markup (dragging one back to its original order deletes the entry), and subtabOrderFor()
        repairs each list against the buttons that actually exist — strangers and duplicates
-       dropped, a sub-tab added to the markup later slotted in at its own default position. The
-       avStackOrder() ruling: rejecting a list wholesale would throw away an order set by hand the
+       dropped, a sub-tab added to the markup later slotted in at its own default position. Repaired
+       rather than rejected: refusing a list wholesale would throw away an order set by hand the
        day a strip gains a button. SUBTAB_DEFAULTS is snapshotted from the DOM at load, before
        anything can reorder it, the NAV_TAB_DEFAULTS reason.
 

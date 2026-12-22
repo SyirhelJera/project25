@@ -168,6 +168,15 @@
       const key = it.dataset.tab;
       const lab = it.querySelector('.nav-label');
       if(lab){ const t = tabLabelFor(key); if(lab.textContent !== t) lab.textContent = t; }
+      // the page heading follows a renamed tab, and goes back to its own wording when the custom
+      // name is cleared ("Board of Advisers" is longer than its nav label, so it is remembered)
+      const h1 = document.querySelector('#view-' + key + ' > .view-title');
+      if(h1){
+        if(h1.dataset.label === undefined) h1.dataset.label = h1.textContent;
+        const custom = (state.tabNames || {})[key];
+        const t = (typeof custom === 'string' && custom.trim()) ? custom.trim() : h1.dataset.label;
+        if(h1.textContent !== t) h1.textContent = t;
+      }
       const svg = it.querySelector('svg');
       if(svg){
         /* Compared by signature, not by markup: reading innerHTML back off an SVG re-serialises it
@@ -537,20 +546,6 @@
       });
     }
     sel.value = state.profile.netWorthCurrency || 'USD';
-
-    const avatarVisToggle = el('avatarVisToggle');
-    if(avatarVisToggle && !avatarVisToggle.dataset.wired){
-      avatarVisToggle.dataset.wired = '1';
-      avatarVisToggle.addEventListener('click', e=>{
-        const btn = e.target.closest('[data-vis]');
-        if(!btn) return;
-        state.profile.hideAvatar = btn.dataset.vis === 'hide';
-        save(); renderSettings(); updateAvatar();
-      });
-    }
-    document.querySelectorAll('#avatarVisToggle [data-vis]').forEach(b=>{
-      b.classList.toggle('active', (b.dataset.vis === 'hide') === !!state.profile.hideAvatar);
-    });
 
     // Trend Comparison — how far back the Net Worth / Fitness ▲▼ arrows measure (trendCutoffKey()
     // in core.js). Both trends redraw through the renders below.

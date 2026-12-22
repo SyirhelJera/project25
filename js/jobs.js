@@ -287,7 +287,7 @@
      name in state.jobCategoryColors, so every application in a subcategory shares one color and
      recoloring one recolors them all. That map lives in the SHARED row, not the jobs row (see
      core.js) — so color edits save with save(), while j.group edits save with saveJobs(). */
-  const JOB_GROUP_DEFAULT_COLOR = '#6366F1';
+  const JOB_GROUP_DEFAULT_COLOR = '#0E5E85';
   // only ever emit a validated hex into an inline style attribute
   function jobGroupColor(name){
     const key = (name||'').trim();
@@ -420,7 +420,7 @@
      photos (js/fitness.js): only the Drive file id/link are kept in state, never the PDF bytes. ---------- */
   function jobResumeAttachmentHtml(j){
     if(usingClaudeStorage || !supabaseConfigured){
-      return '<div class="field-row"><label>Resume PDF</label><div style="font-size:11.5px;color:var(--faint);">PDF attachment isn’t available in this mode.</div></div>';
+      return '<div class="field-row"><label>Resume PDF</label><div style="font-size:11.5px;color:var(--subtle);">PDF attachment isn’t available in this mode.</div></div>';
     }
     const hasFile = !!j.resumeFileId;
     return '<div class="field-row"><label>Resume PDF</label>'
@@ -429,7 +429,7 @@
             ? '<span class="job-resume-filename">📎 '+escapeHtml(j.resumeFileName||'resume.pdf')+'</span>'
               + (j.resumeViewLink ? '<a href="'+escapeHtml(j.resumeViewLink)+'" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">View in Drive ↗</a>' : '')
               + '<button type="button" class="btn btn-ghost btn-sm" id="jdResumeRemoveBtn">Remove</button>'
-            : '<span style="font-size:11.5px;color:var(--faint);">No PDF attached yet.</span>')
+            : '<span style="font-size:11.5px;color:var(--subtle);">No PDF attached yet.</span>')
       +   '<button type="button" class="btn btn-ghost btn-sm" id="jdResumeAttachBtn">'+(hasFile?'Replace PDF':'📎 Attach PDF')+'</button>'
       +   '<input type="file" accept="application/pdf" id="jdResumeFileInput" style="display:none;">'
       +   '<span id="jdResumeStatus" class="job-resume-status"></span>'
@@ -697,7 +697,7 @@
         // star + close wrapped together so space-between keeps them as one right-hand cluster
         +   '<div class="job-detail-head-actions">'
         +     '<button type="button" class="star-btn'+(j.starred?' active':'')+'" id="jdStarBtn" title="'+(j.starred?'Unstar':'Star')+'">'+(j.starred?'★':'☆')+'</button>'
-        +     '<button class="wishlist-hero-close" type="button" id="jobDetailCloseBtn" style="position:static;background:none;color:var(--faint);">✕</button>'
+        +     '<button class="wishlist-hero-close" type="button" id="jobDetailCloseBtn" style="position:static;background:none;color:var(--subtle);">✕</button>'
         +   '</div>'
         + '</div>'
 
@@ -773,7 +773,7 @@
         + '<div class="field-row"><textarea id="jdNotes" class="job-notes-input" rows="4" placeholder="Interview prep, recruiter chats, salary talk, what to follow up on…">'+escapeHtml(j.notes||'')+'</textarea></div>'
 
         + '<div class="section-lbl">Key Contacts</div>'
-        + (contactRows ? contactRows : '<div style="font-size:12px;color:var(--faint);padding:2px 0;">No contacts added yet.</div>')
+        + (contactRows ? contactRows : '<div style="font-size:12px;color:var(--subtle);padding:2px 0;">No contacts added yet.</div>')
         + '<div class="add-tx-row">'
         +   '<input type="text" class="job-new-contact-name" placeholder="Name">'
         +   '<input type="text" class="job-new-contact-title" placeholder="Title">'

@@ -899,19 +899,19 @@
         + '<div class="checklist-name">'+escapeHtml(c.name)+'</div>'
         + (allItemsDone ? '<span class="checklist-done-chip">✓ COMPLETED</span>' : '')
         + '<span class="checklist-count-chip">'+doneCt+'/'+c.items.length+'</span>'
+        + (c.items.some(i=>!i.done && !isItemLocked(i)) ? '<button class="btn btn-primary btn-sm" data-act="play">▶ Play</button>' : '')
+        // everything that configures the list sits on its own line under the title (.checklist-opts)
         + (c.collapsed ? '' :
-            '<input type="text" class="mini-input checklist-group-input" placeholder="Subgroup…" maxlength="40" value="'+escapeHtml(c.group||'')+'" style="width:100px;flex:none;padding:5px 8px;font-size:11.5px;" title="Organize this checklist into a subgroup">'
+            '<div class="checklist-opts"><input type="text" class="mini-input checklist-group-input" placeholder="Subgroup…" maxlength="40" value="'+escapeHtml(c.group||'')+'" style="width:112px;flex:none;padding:5px 8px;font-size:13px;" title="Organize this checklist into a subgroup">'
           + '<select class="checklist-habit-link" title="Mark a habit done when this checklist reaches its completion threshold">'
             + '<option value="">🔗 Link a habit…</option>'
             + state.habits.map(h=>'<option value="'+h.id+'" '+(c.linkedHabitId===h.id?'selected':'')+'>🔗 '+escapeHtml(h.name)+'</option>').join('')
           + '</select>'
-          + (c.linkedHabitId ? '<input type="number" class="mini-input checklist-habit-threshold" min="1" max="100" step="1" value="'+(c.linkedHabitThreshold||100)+'" style="width:56px;flex:none;padding:5px 6px;font-size:11.5px;" title="Percentage of items that must be checked off to count towards the linked habit\'s streak">%' : '')
+          + (c.linkedHabitId ? '<input type="number" class="mini-input checklist-habit-threshold" min="1" max="100" step="1" value="'+(c.linkedHabitThreshold||100)+'" style="width:58px;flex:none;padding:5px 6px;font-size:13px;" title="Percentage of items that must be checked off to count towards the linked habit\'s streak">%' : '')
           + '<select class="checklist-freq">' + Object.keys(FREQ_LABELS).map(f=>'<option value="'+f+'" '+(c.resetFreq===f?'selected':'')+'>'+FREQ_LABELS[f]+'</option>').join('') + '</select>'
-          + '<button class="reset-chk-btn" data-act="reset" title="Reset all items now">↺</button>')
-        + (c.items.some(i=>!i.done && !isItemLocked(i)) ? '<button class="btn btn-primary" data-act="play">▶ Play</button>' : '')
-        + (c.collapsed ? '' :
-            '<button class="rename-btn" data-act="rename" title="Rename">✎</button>'
-          + '<button class="del-goal">Delete</button>');
+          + '<span class="checklist-opts-end"><button class="reset-chk-btn" data-act="reset" title="Reset all items now">↺ Reset</button>'
+          + '<button class="rename-btn" data-act="rename" title="Rename" aria-label="Rename checklist">✎</button>'
+          + '<button class="del-goal">Delete</button></span></div>');
       const groupInput = top.querySelector('.checklist-group-input');
       if(groupInput) groupInput.addEventListener('change', e=>{
         c.group = e.target.value.trim(); save(); renderChecklists();

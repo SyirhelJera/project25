@@ -28,6 +28,17 @@
   function afterNavPaint(fn){
     requestAnimationFrame(()=> requestAnimationFrame(fn));
   }
+  /* On a phone the tabs are one sideways-scrolling strip, and opening a tab grows it (it gains its
+     label), so the one you just tapped near the edge could end up half off-screen. scrollTo on the
+     strip itself, never scrollIntoView(): that also scrolls the page to reach a sticky bar. On
+     desktop the list doesn't scroll sideways and this does nothing. */
+  function revealNavItem(t){
+    const strip = el('navList');
+    if(!strip || strip.scrollWidth <= strip.clientWidth) return;
+    const s = strip.getBoundingClientRect(), r = t.getBoundingClientRect();
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    strip.scrollTo({ left: strip.scrollLeft + (r.left - s.left) - (s.width - r.width) / 2, behavior: calm ? 'auto' : 'smooth' });
+  }
   document.querySelectorAll('.nav-item').forEach(t => {
     t.addEventListener('click', () => {
       const tab = t.dataset.tab;
@@ -36,6 +47,10 @@
       document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));
       t.classList.add('active');
       el('view-' + tab).classList.add('active');
+      // screen readers hear which tab is open; sighted users see .active
+      document.querySelectorAll('.nav-item[aria-current]').forEach(x=>x.removeAttribute('aria-current'));
+      t.setAttribute('aria-current', 'page');
+      revealNavItem(t);
 
       /* ---- teardown: synchronous ---- */
       // stopMantraSpeech() too: a voice still reading a mantra from a tab you've left has nothing

@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="Project 25">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -87,42 +87,37 @@
   </div>
 
   <div class="profile-card">
-    <div id="pfAvatarBlock">
-      <div class="avatar-wrap">
-        <div class="avatar-ring" id="pfAvatarRing" title="Your avatar changes with age, level, fitness, and net worth">
-          <svg id="pfAvatarSvg" viewBox="0 0 100 100"></svg>
-        </div>
+    <div class="pf-head">
+      <div class="pf-id">
+        <input id="pfName" type="text" placeholder="Your name" aria-label="Your name" maxlength="40">
+        <label class="pf-age">Age <input id="pfAge" type="number" min="0" placeholder="–"></label>
       </div>
     </div>
-    <div class="profile-row"><div class="profile-lbl">Name</div><input id="pfName" type="text" placeholder="Your name" maxlength="40"></div>
-    <div class="profile-row"><div class="profile-lbl">Age</div><input id="pfAge" type="number" min="0" placeholder="Age"></div>
-    <div class="profile-row profile-stat"><span>Goals Completed</span><b id="pfGoalsCompleted">0</b></div>
-    <div class="profile-row profile-stat"><span>Net Worth</span><span class="profile-stat-val"><b id="pfNetWorthCalc">$0</b><span id="pfNetWorthTrend"></span></span></div>
-    <div class="profile-row profile-stat"><span>Fitness Level</span><span class="profile-stat-val"><b id="pfFitnessLevel">—</b><span id="pfFitnessTrend"></span></span></div>
-    <div class="profile-row">
+    <div class="pf-exp">
       <div class="exp-row"><span class="exp-level" id="pfLevel">Lv. 1</span><span class="exp-num" id="pfExpNum">0 / 100 XP</span></div>
       <div class="exp-track"><div class="exp-fill" id="pfExpFill" style="width:0%"></div></div>
     </div>
+    <div class="profile-stat"><span>Goals done</span><b id="pfGoalsCompleted">0</b></div>
+    <div class="profile-stat"><span>Net worth</span><span class="profile-stat-val"><b id="pfNetWorthCalc">$0</b><span id="pfNetWorthTrend"></span></span></div>
+    <div class="profile-stat"><span>Fitness</span><span class="profile-stat-val"><b id="pfFitnessLevel">—</b><span id="pfFitnessTrend"></span></span></div>
   </div>
 
-  <div class="nav" id="navList">
-    <div class="nav-item active" data-tab="motivation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0011 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 11-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 002.5 2.5z"/></svg><span class="nav-label">Motivation</span></div>
-    <div class="nav-item" data-tab="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l3.5-4.5L14 14l4-6"/><circle cx="7" cy="15" r="1.3" fill="currentColor" stroke="none"/><circle cx="18" cy="8" r="1.3" fill="currentColor" stroke="none"/></svg><span class="nav-label">Insights</span></div>
-    <div class="nav-item" data-tab="goals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg><span class="nav-label">Goals</span><span class="nav-badge" id="goalRiskBadge" style="display:none;"></span></div>
-    <div class="nav-item" data-tab="habits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg><span class="nav-label">Habits</span><span class="nav-badge" id="habitRiskBadge" style="display:none;"></span></div>
-    <div class="nav-item" data-tab="finance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 6.5v11M9 9.2c0-1.3 1.3-2.2 3-2.2s3 .9 3 2c0 1.5-1.6 1.9-3 2.3-1.5.4-3 .9-3 2.4 0 1.1 1.3 2.1 3 2.1s3-.8 3-2"/></svg><span class="nav-label">Finance</span></div>
-    <div class="nav-item" data-tab="jobs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M2 13h20"/></svg><span class="nav-label">Jobs</span><span class="nav-badge" id="jobProspectBadge" style="display:none;" title="Applications still sitting in Prospect"></span></div>
-    <div class="nav-item" data-tab="fitness"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="9" width="3" height="6" rx="1"/><rect x="19" y="9" width="3" height="6" rx="1"/><rect x="6" y="7" width="2.2" height="10" rx="1"/><rect x="15.8" y="7" width="2.2" height="10" rx="1"/><line x1="8.2" y1="12" x2="15.8" y2="12"/></svg><span class="nav-label">Fitness</span><span class="nav-badge" id="fitnessLogBadge" style="display:none;">!</span></div>
-    <div class="nav-item" data-tab="games"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="6"/><path d="M6.5 12h3M8 10.5v3"/><circle cx="15.5" cy="11" r="1.1" fill="currentColor" stroke="none"/><circle cx="18" cy="13.5" r="1.1" fill="currentColor" stroke="none"/></svg><span class="nav-label">Games</span><span class="nav-badge" id="valWishlistBadge" style="display:none;" title="A wishlisted skin is in today's store"></span><span class="nav-badge nav-badge-warn" id="valStoreStaleBadge" style="display:none;" title="Couldn't check the store — expired session">⚠</span></div>
-    <div class="nav-item" data-tab="checklists"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg><span class="nav-label">Checklists</span></div>
-    <div class="nav-item" data-tab="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span class="nav-label">Time</span><span class="nav-badge" id="cdSoonBadge" style="display:none;" title="A countdown lands in the next few days"></span></div>
-    <div class="nav-item" data-tab="mantras"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg><span class="nav-label">Mantras</span></div>
-    <div class="nav-item" data-tab="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h10M4 5v14M4 12h7M8 12v7M8 19h6M13 5v3M13 8h7"/><circle cx="4" cy="5" r="1.4" fill="currentColor"/><circle cx="8" cy="12" r="1.4" fill="currentColor"/><circle cx="14" cy="19" r="1.4" fill="currentColor"/></svg><span class="nav-label">Notes</span></div>
-    <div class="nav-item" data-tab="board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1.5A4.5 4.5 0 017.5 14h3A4.5 4.5 0 0115 18.5V20"/><circle cx="17.5" cy="9.5" r="2.2"/><path d="M17 14h.8a4.2 4.2 0 014.2 4.2V20"/></svg><span class="nav-label">Board</span></div>
-    <div class="nav-item" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg><span class="nav-label">Settings</span></div>
-  </div>
-
-  <div class="sidebar-footer">Runs in your browser — bookmark this page or use "Install as app" from your browser menu for one-click access.</div>
+  <nav class="nav" id="navList" aria-label="Tabs">
+    <button class="nav-item active" type="button" data-tab="motivation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0011 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 11-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 002.5 2.5z"/></svg><span class="nav-label">Motivation</span></button>
+    <button class="nav-item" type="button" data-tab="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l3.5-4.5L14 14l4-6"/><circle cx="7" cy="15" r="1.3" fill="currentColor" stroke="none"/><circle cx="18" cy="8" r="1.3" fill="currentColor" stroke="none"/></svg><span class="nav-label">Insights</span></button>
+    <button class="nav-item" type="button" data-tab="goals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg><span class="nav-label">Goals</span><span class="nav-badge" id="goalRiskBadge" style="display:none;"></span></button>
+    <button class="nav-item" type="button" data-tab="habits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg><span class="nav-label">Habits</span><span class="nav-badge" id="habitRiskBadge" style="display:none;"></span></button>
+    <button class="nav-item" type="button" data-tab="finance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 6.5v11M9 9.2c0-1.3 1.3-2.2 3-2.2s3 .9 3 2c0 1.5-1.6 1.9-3 2.3-1.5.4-3 .9-3 2.4 0 1.1 1.3 2.1 3 2.1s3-.8 3-2"/></svg><span class="nav-label">Finance</span></button>
+    <button class="nav-item" type="button" data-tab="jobs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M2 13h20"/></svg><span class="nav-label">Jobs</span><span class="nav-badge" id="jobProspectBadge" style="display:none;" title="Applications still sitting in Prospect"></span></button>
+    <button class="nav-item" type="button" data-tab="fitness"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="9" width="3" height="6" rx="1"/><rect x="19" y="9" width="3" height="6" rx="1"/><rect x="6" y="7" width="2.2" height="10" rx="1"/><rect x="15.8" y="7" width="2.2" height="10" rx="1"/><line x1="8.2" y1="12" x2="15.8" y2="12"/></svg><span class="nav-label">Fitness</span><span class="nav-badge" id="fitnessLogBadge" style="display:none;">!</span></button>
+    <button class="nav-item" type="button" data-tab="games"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="6"/><path d="M6.5 12h3M8 10.5v3"/><circle cx="15.5" cy="11" r="1.1" fill="currentColor" stroke="none"/><circle cx="18" cy="13.5" r="1.1" fill="currentColor" stroke="none"/></svg><span class="nav-label">Games</span><span class="nav-badge" id="valWishlistBadge" style="display:none;" title="A wishlisted skin is in today's store"></span><span class="nav-badge nav-badge-warn" id="valStoreStaleBadge" style="display:none;" title="Couldn't check the store — expired session">⚠</span></button>
+    <button class="nav-item" type="button" data-tab="checklists"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg><span class="nav-label">Checklists</span></button>
+    <button class="nav-item" type="button" data-tab="time"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span class="nav-label">Time</span><span class="nav-badge" id="cdSoonBadge" style="display:none;" title="A countdown lands in the next few days"></span></button>
+    <button class="nav-item" type="button" data-tab="mantras"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg><span class="nav-label">Mantras</span></button>
+    <button class="nav-item" type="button" data-tab="notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h10M4 5v14M4 12h7M8 12v7M8 19h6M13 5v3M13 8h7"/><circle cx="4" cy="5" r="1.4" fill="currentColor"/><circle cx="8" cy="12" r="1.4" fill="currentColor"/><circle cx="14" cy="19" r="1.4" fill="currentColor"/></svg><span class="nav-label">Notes</span></button>
+    <button class="nav-item" type="button" data-tab="board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1.5A4.5 4.5 0 017.5 14h3A4.5 4.5 0 0115 18.5V20"/><circle cx="17.5" cy="9.5" r="2.2"/><path d="M17 14h.8a4.2 4.2 0 014.2 4.2V20"/></svg><span class="nav-label">Board</span></button>
+    <button class="nav-item" type="button" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg><span class="nav-label">Settings</span></button>
+  </nav>
 </div>
 
 <div class="main">
@@ -140,10 +135,10 @@
        save(), so it sits outside every data-safety rule in CLAUDE.md (no new state key, no
        applyLoadedState() default, no doSave() change). Every card summarises and then hands off:
        the real chart always lives in the tab that owns the data, reached by the card's → link.
-       class="fin-scope" is load-bearing — --fin-r-card/--fin-shadow/--fin-pos/--fin-neg are
+       class="fin-scope" is load-bearing — --fin-r-card/--fin-pos/--fin-neg are
        defined on #view-finance/.fin-scope/#view-goals/.goal-scope, not on :root. -->
   <div class="view fin-scope" id="view-insights">
-    <div class="view-title">Insights</div>
+    <h1 class="view-title">Insights</h1>
     <div class="view-sub">Everything at a glance — tap any card to open the tab behind it.</div>
     <div id="insBody"></div>
   </div>
@@ -158,6 +153,7 @@
        isn't here — it's a sheet the board's counters open, so this stays something you read at a
        glance instead of scrolling past to reach the list. -->
   <div class="view" id="view-goals">
+    <h1 class="view-title is-solo">Goals</h1>
 
     <section class="g-hero" aria-labelledby="gHeroLabel">
       <div class="g-sec-head">
@@ -212,7 +208,7 @@
 
   <!-- HABITS -->
   <div class="view" id="view-habits">
-    <div class="view-title">Habits</div>
+    <h1 class="view-title">Habits</h1>
     <div class="view-sub">Track daily consistency, weekly and monthly.</div>
     <div id="habitReminderBanner" class="confirm-banner" style="display:none;"></div>
     <div class="add-row">
@@ -254,6 +250,7 @@
 
   <!-- FINANCE -->
   <div class="view" id="view-finance">
+    <h1 class="view-title">Finance</h1>
 
     <div class="finance-subnav" data-subtab-sort="fintab">
       <button class="finance-subnav-btn active" data-fintab="accounts" type="button">Accounts</button>
@@ -550,7 +547,7 @@
 
   <!-- JOBS -->
   <div class="view" id="view-jobs">
-    <div class="view-title">Jobs</div>
+    <h1 class="view-title">Jobs</h1>
     <div class="view-sub">Track applications from first submit to offer (or silence).</div>
 
     <!-- Jobs-scoped conflict/offline banners — Jobs saves to its own storage resource independently
@@ -570,7 +567,7 @@
       <div class="job-filter-chip" data-status="applied"><div class="num" id="jobStatApplied">0</div><div class="lbl">Applied</div></div>
       <div class="job-filter-chip" data-status="interviewing"><div class="num" id="jobStatInterviewing">0</div><div class="lbl">Interviewing</div></div>
       <div class="job-filter-chip" data-status="offer"><div class="num" id="jobStatOffer">0</div><div class="lbl">Offer</div></div>
-      <div class="job-filter-chip" data-status="rejected-ghosted"><div class="num" id="jobStatRejGhost">0</div><div class="lbl">Rejected/Ghosted</div></div>
+      <div class="job-filter-chip" data-status="rejected-ghosted"><div class="num" id="jobStatRejGhost">0</div><div class="lbl">Rejected/<wbr>Ghosted</div></div>
       <div class="job-filter-chip" data-status="all"><div class="num" id="jobStatTotal">0</div><div class="lbl">All</div></div>
     </div>
 
@@ -636,6 +633,7 @@
        it is about the day rather than about any one pane, and its "Log now" button switches to
        Weight before focusing the field, which would otherwise be display:none. -->
   <div class="view" id="view-fitness">
+    <h1 class="view-title">Fitness</h1>
     <!-- The nag's mark is inline SVG in the same 24x24 currentColor idiom as the nav icons, not the
          ⚠️ it used to open with: an emoji is drawn by the platform in its own colours, and this one
          glyph has to take the banner's, which is the whole of what says "attention" here. -->
@@ -964,6 +962,7 @@
        views of one concern; these are two different games — and landing on Valorant every time
        would start the local-helper Live Match poll for someone who only tracks TFT. -->
   <div class="view" id="view-games">
+    <h1 class="view-title">Games</h1>
 
     <!-- The two game marks are hand-drawn inline SVG in the same 24x24 currentColor idiom as the
          nav icons above — not the official brand art. Deliberate: this strip is app shell, so it
@@ -1562,7 +1561,7 @@
 
   <!-- CHECKLISTS -->
   <div class="view" id="view-checklists">
-    <div class="view-title">Checklists</div>
+    <h1 class="view-title">Checklists</h1>
     <div class="view-sub">Reusable checklists you can store and re-check — they reset automatically on whatever schedule you pick.</div>
     <!-- one-line teaser: the full list lives in #strugglingTasksOverlay, opened by clicking this -->
     <div class="struggle-panel" id="strugglingTasksPanel" style="display:none;" title="Click to see all">
@@ -1745,8 +1744,9 @@
        showTimeSubTab() in js/countdowns.js. Clock is first/default — it's the one that's useful at
        a glance every time the tab is opened, countdowns barely change day to day. -->
   <div class="view" id="view-time">
+    <h1 class="view-title">Time</h1>
     <!-- The three marks are inline SVG in the same 24x24 currentColor idiom as the games strip and
-         the nav icons — and they are the SAME three CAL_ICONS js/calendar.js draws on a bubble, so
+         the nav icons, so
          a clock, an hourglass and a calendar mean one thing each across the app. Emoji could do
          neither job: the platform draws them in its own colours, so 🕐⏳📅 stayed multicoloured on
          the violet fill of the active button and reported nothing about which pane you were on. -->
@@ -1851,7 +1851,7 @@
 
   <!-- NOTES -->
   <div class="view" id="view-notes">
-    <div class="view-title">Notes</div>
+    <h1 class="view-title">Notes</h1>
     <div class="view-sub">An outliner — every note can hold sub-notes, as deep as you like. <b>Enter</b> for a new note, <b>Tab</b> / <b>Shift+Tab</b> to nest and un-nest, <b>Shift+Enter</b> for a markdown body. Click a row outside its text to fold it; drag it by the same spot to move it. Type <b>#tags</b> anywhere in a title, and turn any note into a checkbox with <b>☑</b>.</div>
     <!-- Notes-scoped, like the Jobs pair: Notes saves to its own storage resource, so a conflict
          or outage here says nothing about the shared blob the other tabs use (see js/notes.js) -->
@@ -1883,7 +1883,7 @@
        optional summary of your own dashboard data into one block of markdown, then hands it to
        whichever AI tool you already pay for. Three panes, always opening on Ask. -->
   <div class="view fin-scope" id="view-board">
-    <div class="view-title">Board of Advisers</div>
+    <h1 class="view-title">Board of Advisers</h1>
     <div class="view-sub">A standing panel of perspectives to run a decision past. Write the situation, pick who sits, attach whatever the question actually depends on, then take the prompt to ChatGPT, Gemini, Claude or Perplexity.</div>
 
     <div class="finance-subnav board-subnav" data-subtab-sort="boardtab">
@@ -1960,7 +1960,7 @@
 
   <!-- MANTRAS -->
   <div class="view" id="view-mantras">
-    <div class="view-title">Mantras</div>
+    <h1 class="view-title">Mantras</h1>
     <div class="view-sub">Phrases to keep you going. One shows up on your Goals page each day.</div>
     <div class="add-row">
       <input id="newMantraInput" type="text" placeholder='e.g. "You can do this"' maxlength="140">
@@ -1972,6 +1972,7 @@
 
   <!-- MOTIVATION -->
   <div class="view active" id="view-motivation">
+    <h1 class="view-title">Motivation</h1>
     <div class="motivation-lock" id="motivationLock" style="display:none;">
       <div class="empty">Locked. Enter your PIN to view this tab.</div>
       <button class="btn btn-primary" id="motivationUnlockBtn">Unlock</button>
@@ -1988,7 +1989,6 @@
            must all name the same pane — Motivation is the hardcoded landing TAB, so this
            markup is what the first paint shows and nothing clicks it into agreement. -->
       <div class="finance-subnav" data-subtab-sort="motsub">
-        <button class="finance-subnav-btn" data-motsub="self" type="button">Self</button>
         <button class="finance-subnav-btn active" data-motsub="slideshow" type="button">Slideshow</button>
         <button class="finance-subnav-btn" data-motsub="videos" type="button">Videos</button>
       </div>
@@ -2058,166 +2058,6 @@
         <div class="motivation-menu-hint" id="motVideoHint" style="display:none;"></div>
         <div class="mot-video-list" id="motVideoList"></div>
         <div class="empty" id="motVideoEmpty" style="display:none;">No videos yet — paste a link above.</div>
-      </div>
-
-      <!-- SELF — the character sheet. The portrait beside exactly the figures the sidebar profile
-           card carries, which on a phone is hidden entirely (the same gap the Goals board already
-           mirrors three of them into). READ-ONLY BY CONTRACT, the js/insights.js rule: nothing in
-           here computes a figure. The mirrored ones are copied straight off the profile card by
-           syncBoardStats() in js/goals.js, so one number can never come to mean two things, and
-           the rest are read through their owning tab's helper (currentLevelInfo, levelTier,
-           calcStreak, dailiesOverallProgress, kgToDisplay). The one write is the portrait itself.
-           .fin-scope for the --fin-r-card / --fin-shadow tokens, exactly as #view-insights does. -->
-      <div id="motivationPaneSelf" class="fin-scope" style="display:none;">
-        <div class="self-wrap">
-          <!-- The stage is a LIGHT plinth in every theme on purpose: portrait art almost always
-               arrives on a white background, and a white rectangle sitting in a dark theme reads
-               as a broken image rather than as a framed picture. A cut-out PNG composites over it
-               just as well — uploadCompressedImage() keeps alpha when the pixels carry it
-               (js/core.js) — so this costs the transparent case nothing. -->
-          <div class="self-stage is-avatar" id="selfStage">
-            <!-- THE LIVING FIGURE. One fixed character whose CONDITION is composited from eight
-                 layers by buildAvatarSvg() in js/avatar.js — one stack position per habit axis, so
-                 doing fitness and work while skipping grooming shows an athletic, sharply dressed
-                 man with messy hair and heavy stubble rather than an average of the three. A <div>
-                 rather than an <svg> because that builder returns a whole <svg>, viewBox and all. -->
-            <div class="self-figure" id="selfFigure"></div>
-            <img id="selfPortrait" alt="Your portrait" style="display:none;">
-          </div>
-
-          <div class="self-sheet">
-            <div class="self-id">
-              <div class="self-name" id="selfName">Unnamed</div>
-              <div class="self-sub" id="selfSub"></div>
-            </div>
-
-            <!-- How much of today he still has to be earned, in one line. -->
-            <div class="self-day" id="selfDayLine"></div>
-
-            <!-- ONE CHIP PER AXIS — deliberately four separate readings and not one combined bar,
-                 because the entire design is that the axes never average into each other. Built by
-                 renderSelfAvatar() in js/avatar.js from the same numbers the figure is drawn from,
-                 so the chips can't describe a man the picture isn't showing. -->
-            <div class="self-axes" id="selfAxisRow"></div>
-
-            <!-- Same .exp-row / .exp-track markup as the profile card, so the bar reads identically
-                 in both places; syncBoardStats() copies the label and the fill width across. -->
-            <div class="self-xp">
-              <div class="exp-row"><span class="exp-level" id="selfLevel">Lv. 1</span><span class="exp-num" id="selfExpNum">0 / 100 XP</span></div>
-              <div class="exp-track"><div class="exp-fill" id="selfExpFill" style="width:0%"></div></div>
-            </div>
-
-            <div class="self-stats">
-              <div class="self-stat">
-                <div class="self-stat-lbl">Rank</div>
-                <div class="self-stat-val"><b id="selfRank">—</b></div>
-                <div class="self-stat-sub" id="selfRankSub"></div>
-              </div>
-              <div class="self-stat">
-                <div class="self-stat-lbl">Net Worth</div>
-                <div class="self-stat-val"><b id="selfNetWorth">—</b><span id="selfNetWorthTrend"></span></div>
-                <div class="self-stat-sub" id="selfNetWorthSub"></div>
-              </div>
-              <div class="self-stat">
-                <div class="self-stat-lbl">Fitness</div>
-                <div class="self-stat-val"><b id="selfFitness">—</b><span id="selfFitnessTrend"></span></div>
-                <div class="self-stat-sub" id="selfFitnessSub"></div>
-              </div>
-              <div class="self-stat">
-                <div class="self-stat-lbl">Goals Cleared</div>
-                <div class="self-stat-val"><b id="selfGoalsDone">0</b></div>
-                <div class="self-stat-sub" id="selfGoalsSub"></div>
-              </div>
-              <div class="self-stat">
-                <div class="self-stat-lbl">Best Streak</div>
-                <div class="self-stat-val"><b id="selfStreak">0</b></div>
-                <div class="self-stat-sub" id="selfStreakSub"></div>
-              </div>
-              <div class="self-stat">
-                <div class="self-stat-lbl">Dailies Today</div>
-                <div class="self-stat-val"><b id="selfDailies">—</b></div>
-                <div class="self-stat-sub" id="selfDailiesSub"></div>
-              </div>
-            </div>
-
-            <!-- Static, never rebuilt: renderSelf() only ever writes text and visibility into these,
-                 so a repaint can't destroy the <label> between mousedown and click (the VOD-tally
-                 rule in js/valorant.js). The stage can show either the living figure or a fixed
-                 photo you upload; the upload controls appear only on the Photo side, since they are
-                 meaningless on the other. -->
-            <div class="self-figure-row">
-              <div class="unit-toggle self-fig-toggle" id="selfFigureToggle">
-                <button type="button" data-figure="avatar">Avatar</button>
-                <button type="button" data-figure="portrait">Photo</button>
-              </div>
-              <div class="img-row self-portrait-row" id="selfPortraitRow" style="display:none;">
-                <label><span id="selfUploadText">＋ Add portrait</span><input type="file" accept="image/*" id="selfPortraitInput" style="display:none;"></label>
-                <button class="btn btn-sm" id="selfPortraitRemoveBtn" type="button" style="display:none;">Remove</button>
-                <span class="self-hint" id="selfPortraitHint"></span>
-              </div>
-            </div>
-
-            <!-- Which checklist feeds which part of him. Closed by default — it is setup, done once,
-                 and the figure is the thing you came to look at. Reuses the .g-more disclosure the
-                 goal sheet already uses rather than inventing a second one. -->
-            <details class="g-more self-map">
-              <summary class="g-more-summary"><span class="g-more-title">What shapes him</span><span class="g-more-hint">Which checklist feeds which part</span></summary>
-              <div class="g-more-body">
-                <div class="self-map-intro">Only <b>daily</b> checklists can shape him — that reset is what makes him start over each morning. Each one feeds exactly one part, and the parts never average together.</div>
-                <div class="self-map-list" id="selfMapList"></div>
-              </div>
-            </details>
-
-            <!-- YOUR OWN ARTWORK. One PNG slot per (axis, state) — 16 in all — and any slot left
-                 empty stays drawn, so a half-finished set never leaves a hole in the figure.
-                 Position is dragged on the stage rather than baked into the export, because
-                 aligning layered art is otherwise a build-step problem and this repo has no build
-                 step; see js/avatar.js. Every control in here is static markup for the VOD-tally
-                 reason — only the grid's rows are ever rebuilt. -->
-            <details class="g-more self-art">
-              <summary class="g-more-summary"><span class="g-more-title">Artwork</span><span class="g-more-hint">Use your own PNGs for any state</span></summary>
-              <div class="g-more-body">
-                <div class="self-map-intro">Pick a state, then drop a PNG on the figure, paste one with <b>Ctrl+V</b>, or use the button. <b>Move</b> drags the layer into place; <b>Erase</b> brushes parts of it away. The rows below run front to back — use <b>▲▼</b> when a layer is covering one it should sit behind. Anything you leave empty stays drawn.</div>
-                <!-- TEST MODE. A made-up day, for looking at a combination without living it.
-                     Session-only and never stored (js/avatar.js): an override that survived a
-                     reload would leave the figure quietly lying about the day. -->
-                <div class="self-test"><button class="btn btn-sm self-test-toggle" id="selfTestToggle" type="button"
-                     title="Mix and match states to preview a combination. Nothing is saved and it ends when you close the tab.">Test mode</button></div>
-                <div class="self-test-panel" id="selfTestPanel" style="display:none;"></div>
-                <div class="self-art-grid" id="selfArtGrid"></div>
-                <div class="self-art-allrow"><button class="btn btn-sm" id="selfArtDefaultOrder" type="button" title="Body, then clothes, then face, then hair">Default order</button><button class="btn btn-sm" id="selfArtResetAll" type="button" title="Put every layer back to filling the frame, keeping the artwork">Reset all positions</button></div>
-                <div class="self-art-tools" id="selfArtTools" style="display:none;">
-                  <div class="self-art-now" id="selfArtNow"></div>
-                  <div class="self-art-btns">
-                    <label class="self-art-up"><span id="selfArtUpText">＋ Add PNG</span><input type="file" accept="image/*" id="selfArtInput" style="display:none;"></label>
-                    <button class="btn btn-sm" id="selfArtRemoveBg" type="button" title="Cut the background off this layer, in place — a flat backdrop only, not a real photo">Remove BG</button>
-                    <button class="btn btn-sm" id="selfArtRemove" type="button">Remove</button>
-                    <button class="btn btn-sm" id="selfArtReset" type="button" title="Put this layer back to filling the frame">Reset position</button>
-                    <button class="btn btn-sm" id="selfArtMatch" type="button" title="Give every other state on this axis the same position and size">Match other states</button>
-                    <button class="btn btn-sm" id="selfArtDone" type="button">Done</button>
-                  </div>
-                  <div class="unit-toggle self-art-mode" id="selfArtMode">
-                    <button type="button" data-artmode="move" class="active">Move</button>
-                    <button type="button" data-artmode="erase">Erase</button>
-                  </div>
-                  <div id="selfArtMoveRow"><label class="self-art-size">Size <input type="range" id="selfArtSize" min="10" max="300" step="1" value="100"></label></div>
-                  <!-- Erase side: the brush, and the three things an unsaved edit needs. Nothing
-                       here touches Storage until Apply — see js/avatar.js's editing session. -->
-                  <div id="selfArtEraseRow" style="display:none;">
-                    <label class="self-art-size">Brush <input type="range" id="selfArtBrush" min="6" max="140" step="1" value="30"></label>
-                    <label class="self-art-size">BG strength <input type="range" id="selfArtTol" min="2" max="100" step="1" value="22"><b id="selfArtTolNum">22</b></label>
-                    <div class="self-art-btns">
-                      <button class="btn btn-sm" id="selfArtUndo" type="button" title="Step back one stroke">Undo</button>
-                      <button class="btn btn-sm self-art-apply" id="selfArtApply" type="button" title="Save these edits to this layer">Apply</button>
-                      <button class="btn btn-sm" id="selfArtRevert" type="button" title="Throw the edits away and go back to the stored art">Discard</button>
-                    </div>
-                  </div>
-                  <div class="self-art-hint" id="selfArtHint"></div>
-                </div>
-              </div>
-            </details>
-          </div>
-        </div>
       </div>
 
       <!-- Everything that used to sit in a row above the slideshow. Same button ids as before, so
@@ -2296,7 +2136,7 @@
        the switching. Every control id below is unchanged, so the wiring in settings.js,
        valorant.js, protecteddays.js and backups.js still finds all of them. -->
   <div class="view" id="view-settings">
-    <div class="view-title">Settings</div>
+    <h1 class="view-title">Settings</h1>
     <div class="view-sub">App-wide preferences.</div>
 
     <div class="finance-subnav settings-subnav" data-subtab-sort="settab">
@@ -2314,30 +2154,21 @@
         <div class="set-card-sub">Applies everywhere, instantly.</div>
         <div class="theme-picker" id="themePicker">
           <div class="theme-option" data-theme="light">
-            <div class="theme-swatch" style="background:#F5F6FA;"><span style="background:#6366F1;"></span></div>
+            <div class="theme-swatch" style="background:#F1F4F6;"><span style="background:#0E5E85;"></span></div>
             <div class="theme-option-label">Light</div>
           </div>
           <div class="theme-option" data-theme="dark">
-            <div class="theme-swatch" style="background:#14161F;"><span style="background:#818CF8;"></span></div>
+            <div class="theme-swatch" style="background:#0B1217;"><span style="background:#6DB9DF;"></span></div>
             <div class="theme-option-label">Dark</div>
           </div>
           <div class="theme-option" data-theme="ios-light">
-            <div class="theme-swatch" style="background:#F2F2F7;"><span style="background:#007AFF;"></span></div>
+            <div class="theme-swatch" style="background:#F2F2F7;"><span style="background:#0071EB;"></span></div>
             <div class="theme-option-label">iOS Light</div>
           </div>
           <div class="theme-option" data-theme="ios-dark">
             <div class="theme-swatch" style="background:#000000;"><span style="background:#0A84FF;"></span></div>
             <div class="theme-option-label">iOS Dark</div>
           </div>
-        </div>
-      </div>
-
-      <div class="set-card">
-        <div class="set-card-h">Profile avatar</div>
-        <div class="set-card-sub">Show or hide your avatar on the profile card.</div>
-        <div class="unit-toggle" id="avatarVisToggle">
-          <button data-vis="show" id="avatarVisBtnShow" type="button">Show</button>
-          <button data-vis="hide" id="avatarVisBtnHide" type="button">Hide</button>
         </div>
       </div>
 
@@ -2489,7 +2320,7 @@
 
       <div class="set-card">
         <div class="set-card-h">Calendar reminder</div>
-        <div class="set-card-sub">Bubbles in the top corner showing what's next on your Google Calendar, as long as it's within the coming week — all-day events included. They appear once each time you open the app. Click one to jump to the Calendar pane, ✕ to clear just that card, or click anywhere else to clear them all — either way it only lasts until the next time you open the app, so nothing is ever silenced for good. Countdowns show a ⏳ and open the Countdowns pane instead. Turning the reminder off also stops the app reading your calendar on load.</div>
+        <div class="set-card-sub">A card listing what's next on your Google Calendar, shown once each time you open the app. Click an event to jump to the Calendar pane (countdowns open theirs), or click its date to open it in Google Calendar. Turning this off also stops the app reading your calendar when it opens.</div>
         <div class="unit-toggle" id="calBubbleToggle">
           <button data-calbubble="on" type="button">Reminder on</button>
           <button data-calbubble="off" type="button">Reminder off</button>
@@ -2960,15 +2791,15 @@
      opened the app to — the same reason #valItemPreviewOverlay sits outside #view-games.
      Not a modal: it never traps focus and never blocks the page (see .cal-bubble's z-index note).
      This container is EMPTY and always present: it is the aria-live region, and a live region has
-     to exist before the content it announces is put into it. renderCalBubbles() fills it with one
-     .cal-bubble card per upcoming event (Settings → Tracking sets how many), led by a .is-now
-     "now until 3:00 PM" card when an event is already under way — that one is extra rather than
+     to exist before the content it announces is put into it. showCalBubbles() fills it with one
+     card holding a .cal-bubble row per upcoming event (Settings → Tracking sets how many), led by a .is-now
+     "now until 3:00 PM" row when an event is already under way — that one is extra rather than
      one of the counted slots, since the count means "things coming up".
-     Each whole card is the click target (there's no View button) — tabindex/title/keydown are what
+     Each whole row is the click target (there's no View button) — tabindex/title/keydown are what
      keep that reachable without a mouse, since cursor:pointer alone announces nothing. role=status
      is kept over role=button on purpose: this thing's first job is to be ANNOUNCED when it arrives,
-     and a button role would silence that. The ✕ on each card stops propagation so dismissing one
-     can't also navigate; it clears that card for this app open only and records nothing. -->
+     and a button role would silence that. One ✕ closes the whole card, for this
+     app open only, and records nothing. -->
 <!-- the dim behind the bubbles while they're up. A sibling, not the stack's own background: the
      stack keeps pointer-events:none so it never eats a click in the gaps between cards, and a click
      on this layer is simply "outside" to onCalOutsideClick(), which already closes the stack. -->
@@ -3011,7 +2842,6 @@
 <script src="js/access.js"></script>
 <script src="js/mantras.js"></script>
 <script src="js/motivation.js"></script>
-<script src="js/avatar.js"></script>
 <script src="js/music.js"></script>
 <script src="js/checklists.js"></script>
 <script src="js/notes.js"></script>

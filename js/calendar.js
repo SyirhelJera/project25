@@ -282,7 +282,7 @@
       // and without this you hear "Work, button" whether that calendar is on the agenda or not.
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       // the dot is an element rather than markup because the label beside it is arbitrary user text
-      // out of Google, and escapeHtml() does not escape double quotes — same rule as calBubbleCard()
+      // out of Google, and escapeHtml() does not escape double quotes — same rule as calBubbleRow()
       const dot = document.createElement('span');
       dot.className = 'cal-chip-dot';
       dot.setAttribute('aria-hidden', 'true');
@@ -322,7 +322,7 @@
      reason #valItemPreviewOverlay and #scratchOverlay sit outside theirs.
   --------------------------------------------- */
 
-  /* ✕ dismisses a card for THIS APP OPEN only, and there is deliberately no record of it anywhere.
+  /* ✕ closes the popup for THIS APP OPEN only, and there is deliberately no record of it anywhere.
      Dismissals used to persist as {id,startMs} in state until the event started, which made sense
      while this only looked an hour ahead — waving off "Dentist in 40 minutes" shouldn't have it
      return on every reload for the rest of the hour. Over a seven-day horizon that same rule
@@ -408,7 +408,7 @@
     // A copy, never the record itself: calEvents is the fetched agenda the pane renders from, and
     // stamping source:'now' onto it would follow the event into the agenda rows and the next
     // nextCalBubbleEvents() walk. 'now' is also what keeps it clear of the isCd branch in
-    // calBubbleCard(), which tests for source === 'countdown'.
+    // calBubbleRow(), which tests for source === 'countdown'.
     return best ? Object.assign({}, best, { source:'now' }) : null;
   }
 
@@ -479,14 +479,11 @@
     fetchCalendarAgenda(false).then(showWhenFree);
   }
 
-  /* ---- the bubble's colour comes from the calendar the event is on ----
+  /* ---- a calendar's own colour, made usable ----
      Google's palette is chosen to look good as small blocks on a white grid, so plenty of it is
-     pale — and this bubble uses the accent for a border, a filled chip, body text AND a button
-     label. Dropped in raw, "Banana" (#fbd75b) gives white-on-pale-yellow on the View button and
-     near-invisible text on the card. So the colour is nudged toward the current theme's contrast
-     direction until it reads, and the ink that sits ON it is then picked from its final luminance.
-     Nudged rather than replaced: two calendars that differ only in shade must still look different,
-     which is the whole point of colouring it. ---- */
+     pale: "Banana" (#fbd75b) as text on a light card is near-invisible. So a colour that has to be
+     READ is nudged toward the current theme's contrast direction until it is legible. Nudged rather
+     than replaced: two calendars that differ only in shade must still look different. ---- */
   const CAL_HEX_RE = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
   function calParseHex(hex){
     const m = CAL_HEX_RE.exec(String(hex || '').trim());
@@ -553,17 +550,14 @@
 
     return { accent, ink: calRgbHex(r,g,b) };
   }
+  // The popup's rows need only the raw colour: it is the band on the date tile, and nothing there
+  // writes text in it.
   function applyCalBubbleAccent(box, hex){
     const a = calAccentFor(hex);
-    if(a){
-      box.style.setProperty('--cal-accent', a.accent);
-      box.style.setProperty('--cal-accent-ink', a.ink);
-    } else {
-      // removeProperty, not a hardcoded green: the stylesheet's var(--success) is themed, and
-      // re-stating it here would freeze one theme's value onto the element.
-      box.style.removeProperty('--cal-accent');
-      box.style.removeProperty('--cal-accent-ink');
-    }
+    if(a) box.style.setProperty('--cal-accent', a.accent);
+    // removeProperty, not a hardcoded green: the stylesheet's var(--success) is themed, and
+    // re-stating it here would freeze one theme's value onto the element.
+    else box.style.removeProperty('--cal-accent');
   }
 
   /* A small two-note ding on arrival (A5 → E6, plus a quiet octave partial for shimmer).
@@ -602,121 +596,97 @@
     emit();
   }
 
-  /* The three marks a card can wear, and they are the same three the Time tab's sub-nav wears —
-     a clock, an hourglass and a calendar mean one thing each wherever they appear, so the icon on
-     a bubble already tells you which pane its card will take you to.
-
-     Inline SVG in the app's 24x24 currentColor idiom, not the ⏱ ⏳ 📅 these used to be. Two reasons
-     an emoji cannot do this job: it is drawn by the platform in its own colours, so it could take
-     neither the chip's contrast-corrected ink nor the theme's, and it sat on a chip filled with the
-     RAW calendar colour — a multicoloured glyph on pale yellow, which is the same failure
-     calAccentFor() exists to prevent one screen over.
-
-     These are constants with no interpolation, which is the only reason innerHTML is allowed near
-     this file at all — everything carrying event text below is still built as elements. */
+  /* The clock on the tile of the event you're in — the others show their date there instead.
+     Inline SVG in the app's 24x24 currentColor idiom, never an emoji, which the platform draws in
+     its own colours. A constant with no interpolation, which is the only reason innerHTML is
+     allowed near this file at all — everything carrying event text is built as elements. */
   const CAL_ICONS = {
-    calendar: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">'
-      + '<rect x="3.3" y="5.3" width="17.4" height="15.4" rx="2.6" stroke="currentColor" stroke-width="1.9"/>'
-      + '<path d="M3.3 10.1h17.4" stroke="currentColor" stroke-width="1.9"/>'
-      + '<path d="M8.3 3.3v3.6M15.7 3.3v3.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
-    countdown: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">'
-      + '<path d="M6.4 3.4h11.2M6.4 20.6h11.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'
-      + '<path d="M7.8 3.4c0 4.2 4.2 5.4 4.2 8.6 0 3.2-4.2 4.4-4.2 8.6" stroke="currentColor" stroke-width="1.9"/>'
-      + '<path d="M16.2 3.4c0 4.2-4.2 5.4-4.2 8.6 0 3.2 4.2 4.4 4.2 8.6" stroke="currentColor" stroke-width="1.9"/></svg>',
     now: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">'
       + '<circle cx="12" cy="12" r="8.6" stroke="currentColor" stroke-width="1.9"/>'
       + '<path d="M12 7.2V12l3.2 2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
 
-  // One card per event. Built as elements with textContent rather than interpolated markup: the
+  // One row per event. Built as elements with textContent rather than interpolated markup: the
   // summary comes from Google and is arbitrary user text, and escapeHtml() does not escape double
   // quotes, so it must never reach an attribute.
-  function calBubbleCard(ev, index){
-    const box = document.createElement('div');
+  function calBubbleRow(ev){
+    const mk = (tag, cls, text)=>{
+      const n = document.createElement(tag);
+      n.className = cls;
+      if(text !== undefined) n.textContent = text;
+      return n;
+    };
     // A countdown deep-links to the Countdowns pane, not the Calendar one — sending you to an
     // agenda that doesn't contain the thing you just clicked would be a dead end.
     const isCd = ev.source === 'countdown';
-    // The event you are currently in. It stays a Calendar card in every mechanical sense — same
-    // colour, same deep link, same handlers — and differs only in what its second line says and
-    // how loudly the card says it, which is why this is one class rather than a second builder.
+    // The event you are currently in: same colour, same deep link, same handlers. Only its tile
+    // (a clock rather than a date), its second line and its wash differ.
     const isNow = ev.source === 'now';
-    box.className = 'cal-bubble' + (isNow ? ' is-now' : '');
-    box.tabIndex = 0;
-    box.dataset.subtab = isCd ? 'countdowns' : 'calendar';
-    box.title = isCd ? 'Open the Countdowns tab' : 'Open the Calendar tab';
-    // Staggered entry, so a stack of three reads as arriving rather than as one block appearing.
-    // The CSS pairs this with animation-fill-mode:both — without it a delayed card would sit at its
-    // FINAL state through the delay and then jump back to the start.
-    box.style.animationDelay = (index * 0.07) + 's';
+    const start = new Date(ev.startMs);
+    const days = daysLeft(start);
+    const row = mk('div', 'cal-bubble' + (isNow ? ' is-now' : '') + (!isNow && days <= 1 ? ' is-soon' : ''));
+    row.tabIndex = 0;
+    row.dataset.subtab = isCd ? 'countdowns' : 'calendar';
+    row.title = isCd ? 'Open the Countdowns tab' : 'Open the Calendar tab';
     // A countdown has no Google calendar behind it to take a colour from, so it gets the app's own
-    // accent — which also makes the two kinds of card tell apart at a glance, alongside the icon.
-    // var(--violet) rather than a resolved hex: it is already a themed token the app uses for body
-    // text elsewhere, so it needs none of applyCalBubbleAccent()'s contrast correction.
-    if(isCd){
-      box.style.setProperty('--cal-accent', 'var(--violet)');
-      box.style.setProperty('--cal-accent-ink', 'var(--violet)');
-    } else {
-      applyCalBubbleAccent(box, ev.color);
-    }
+    // accent, which is also what tells the two kinds of row apart at a glance.
+    if(isCd) row.style.setProperty('--cal-accent', 'var(--violet)');
+    else applyCalBubbleAccent(row, ev.color);
 
-    // The card has TWO targets: the glyph opens the event in Google Calendar, everything else still
-    // deep-links into the Time tab. A real <a>, mirroring the agenda row's own ↗ rather than a
-    // click handler — it costs nothing and buys middle-click, "open in new tab" and Enter for free.
-    // A countdown is local and carries htmlLink:'', so it keeps the plain div and the whole card
-    // stays one target exactly as before; the https test is what stops a malformed link becoming a
-    // javascript: href, the same rule renderMarkdown() applies in notes.js.
-    const iconHref = (!isCd && typeof ev.htmlLink === 'string' && /^https:\/\//i.test(ev.htmlLink))
-      ? ev.htmlLink : '';
-    const icon = document.createElement(iconHref ? 'a' : 'div');
-    icon.className = 'cal-bubble-icon' + (iconHref ? ' is-link' : '');
-    if(iconHref){
-      icon.href = iconHref;
-      icon.target = '_blank'; icon.rel = 'noopener noreferrer';
-      // Focusable, so it must NOT be aria-hidden — an aria-hidden node in the tab order is one a
-      // screen reader is required to skip and then asked to focus. The label is to the icon what
-      // the card's title attribute is to the body.
-      icon.setAttribute('aria-label', 'Open in Google Calendar');
-      icon.title = 'Open in Google Calendar';
-    } else {
-      icon.setAttribute('aria-hidden', 'true');
+    // The row has TWO targets: the date tile opens the event in Google Calendar, everything else
+    // deep-links into the Time tab. A real <a>, mirroring the agenda row's own ↗ — it buys
+    // middle-click, "open in new tab" and Enter for free. A countdown is local and carries
+    // htmlLink:'', so its tile stays a plain div; the https test is what stops a malformed link
+    // becoming a javascript: href, the same rule renderMarkdown() applies in notes.js.
+    const href = (!isCd && typeof ev.htmlLink === 'string' && /^https:\/\//i.test(ev.htmlLink)) ? ev.htmlLink : '';
+    const tile = mk(href ? 'a' : 'div', 'cal-bubble-icon' + (href ? ' is-link' : ''));
+    if(href){
+      tile.href = href;
+      tile.target = '_blank'; tile.rel = 'noopener noreferrer';
+      tile.title = 'Open in Google Calendar';
     }
-    icon.innerHTML = isNow ? CAL_ICONS.now : (isCd ? CAL_ICONS.countdown : CAL_ICONS.calendar);
-
-    const body = document.createElement('div');
-    body.className = 'cal-bubble-body';
-    const title = document.createElement('div');
-    title.className = 'cal-bubble-title';
-    title.textContent = ev.summary || '(no title)';
-    const when = document.createElement('div');
-    when.className = 'cal-bubble-when';
     if(isNow){
-      // The END is the useful number for something already under way. calRelative() would render
-      // this event's start as a bare "now" followed by a start time that has already gone by,
-      // which reads as a card that arrived late rather than as one describing what you're in.
-      when.textContent = calNowUntilText(ev);
+      tile.innerHTML = CAL_ICONS.now;   // a constant, see CAL_ICONS
+      if(href) tile.setAttribute('aria-label', 'Open in Google Calendar');
     } else {
-      // The date is only spelled out when the relative phrase doesn't already imply it: "in 25m ·
-      // 9:00 AM" and "tomorrow · 9:00 AM" need no date, but "in 5 days · 9:00 AM" is useless without
-      // one. calDayLabel() is reused so the bubble names a day exactly as the agenda behind it does.
-      const label = calDayLabel(localDateStr(new Date(ev.startMs)));
-      const dated = (label === 'Today' || label === 'Tomorrow') ? '' : label;
-      // A countdown gets no time at all. It is stored as a date with no clock time, so calEventTime()
-      // would render the literal word "all-day" — true of the underlying record, and meaningless as a
-      // thing to read on a card counting down to a birthday.
-      const timePart = isCd ? '' : calEventTime(ev);
-      when.textContent = [calRelative(ev.startMs), [dated, timePart].filter(Boolean).join(' ')]
-        .filter(Boolean).join(' · ');
+      tile.appendChild(mk('span', 'cal-bubble-mon', start.toLocaleDateString(undefined, { month:'short' })));
+      tile.appendChild(mk('span', 'cal-bubble-day', String(start.getDate())));
     }
-    body.appendChild(title); body.appendChild(when);
 
-    const close = document.createElement('button');
-    close.className = 'cal-bubble-close';
-    close.type = 'button';
-    close.setAttribute('aria-label', 'Dismiss');
-    close.textContent = '×';
+    const body = mk('div', 'cal-bubble-body');
+    body.appendChild(mk('div', 'cal-bubble-title', ev.summary || '(no title)'));
+    let when, rel;
+    if(isNow){
+      // The END is the useful number for something already under way: "now until 3:00 PM" / "25m left"
+      const parts = calNowUntilText(ev).split(' · ');
+      when = parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
+      rel = parts[1] || '';
+    } else {
+      // The tile already says the date, so this line only adds what it can't: which weekday, and
+      // what time. A countdown is stored as a date with no clock time, so it says what it is.
+      const weekday = start.toLocaleDateString(undefined, { weekday:'long' });
+      when = weekday + ' · ' + (isCd ? 'Countdown' : ev.allDay ? 'All day' : calEventTime(ev));
+      // An all-day event has no hour to count to: "in 6h" for tomorrow's holiday would be counting
+      // down to midnight, and "now" for today's says nothing.
+      rel = ev.allDay && days <= 1 ? (days <= 0 ? 'today' : 'tomorrow') : calRelative(ev.startMs);
+    }
+    body.appendChild(mk('div', 'cal-bubble-when', when));
 
-    box.appendChild(icon); box.appendChild(body); box.appendChild(close);
-    return box;
+    row.appendChild(tile); row.appendChild(body);
+    if(rel) row.appendChild(mk('div', 'cal-bubble-rel', rel));
+    return row;
+  }
+
+  // The card around the rows: one heading, one close button.
+  function calBubblePanel(events){
+    const card = document.createElement('div');
+    card.className = 'pop-card';
+    card.innerHTML = '<div class="pop-head"><div class="pop-title">Coming up</div>'
+      + '<button type="button" class="pop-close" aria-label="Close">' + POP_CLOSE_ICON + '</button></div>'
+      + '<div class="cal-bubble-list"></div>';
+    const list = card.querySelector('.cal-bubble-list');
+    events.forEach(ev=> list.appendChild(calBubbleRow(ev)));
+    return card;
   }
 
   function showCalBubbles(events){
@@ -726,10 +696,8 @@
     // below, which would otherwise leave the listener registered against nothing.
     clearCalBubbles();
     if(!events || !events.length) return;
-    events.forEach((ev, i)=> stack.appendChild(calBubbleCard(ev, i)));
+    stack.appendChild(calBubblePanel(events));
     setCalScrim(true);
-    // Once for the batch, not once per card — three dings on top of each other is a noise, not a
-    // notification.
     playCalBubbleDing();
     clearTimeout(calBubbleTimer);
     calBubbleTimer = setTimeout(hideCalBubbles, CAL_BUBBLE_AUTOHIDE_MS);
@@ -738,20 +706,19 @@
     document.addEventListener('click', onCalOutsideClick, true);
   }
   // Everything that ends a stack's life goes through here first: the auto-hide timer, an outside
-  // click, and navigating away from a card. Detaching the listener and killing the timer happen
-  // immediately; only the cards themselves wait for their animation.
+  // click, the close button, and navigating away from a row. Detaching the listener and killing the
+  // timer happen immediately; only the card itself waits for its animation.
   function hideCalBubbles(){
     const stack = el('calBubbleStack');
     clearTimeout(calBubbleTimer);
     document.removeEventListener('click', onCalOutsideClick, true);
     setCalScrim(false);
     if(!stack) return;
-    Array.from(stack.children).forEach((card, i)=> leaveCalCard(card, i*0.04));
+    Array.from(stack.children).forEach(leaveCalCard);
   }
 
-  // The synchronous version, for showCalBubbles()'s reset. It can't animate: the next batch of
-  // cards is appended on the very next line, and cards on their way out would still be in the
-  // stack, so a refresh would briefly show both.
+  // The synchronous version, for showCalBubbles()'s reset. It can't animate: the next card is
+  // appended on the very next line, so a refresh would briefly show both.
   function clearCalBubbles(){
     const stack = el('calBubbleStack');
     clearTimeout(calBubbleTimer);
@@ -765,30 +732,25 @@
      fire, leaving the card on screen forever — the removal must not depend on the decoration
      happening. For the same reason the reduced-motion case detaches straight away instead of
      sitting through a delay that animates nothing. */
-  const CAL_BUBBLE_OUT_MS = 220;
+  const CAL_BUBBLE_OUT_MS = 180;
   function calReducedMotion(){
     try{ return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(_){ return false; }
   }
-  function leaveCalCard(card, delaySec){
+  function leaveCalCard(card){
     if(!card || card.classList.contains('is-leaving')) return;
     if(calReducedMotion()){ card.remove(); return; }
-    const delay = delaySec || 0;
-    card.style.animationDelay = delay + 's';
     card.classList.add('is-leaving');
-    setTimeout(()=> card.remove(), CAL_BUBBLE_OUT_MS + delay*1000);
+    setTimeout(()=> card.remove(), CAL_BUBBLE_OUT_MS);
   }
 
-  /* Getting on with anything else takes the stack down — it's a notification, not something to
-     dismiss card by card before you can carry on.
-     CAPTURE phase, deliberately. In the bubble phase this runs after the stack's own handler, and
-     that handler REMOVES the card when ✕ is hit — so by the time the event reached here the button
-     would already be detached from the document, closest('#calBubbleStack') would find nothing, and
-     dismissing one card would read as a click outside and take the whole stack with it. Capture
-     runs before any of that, while the target is still where it was clicked. */
-  /* The bubbles sit in the middle of the screen over a dimmed page (#calBubbleScrim), so they read
+  /* Getting on with anything else takes the card down — it's a notification, not a dialog.
+     CAPTURE phase, deliberately: it runs before the stack's own handler, which can detach the card
+     (at once, under reduced motion), and a detached target has no #calBubbleStack above it, so a
+     click INSIDE the card would read as one outside it. */
+  /* The card sits in the middle of the screen over a dimmed page (#calBubbleScrim), so it reads
      as the one thing to look at on opening the app. The scrim is purely visual and the close logic
      is unchanged: a click on it lands outside #calBubbleStack, which is what onCalOutsideClick()
-     below already treats as "done with these". Escape closes too, the overlay convention. */
+     below already treats as "done with this". Escape closes too, the overlay convention. */
   function setCalScrim(on){
     const s = el('calBubbleScrim');
     if(s) s.classList.toggle('is-on', !!on);
@@ -818,29 +780,15 @@
     });
   }
 
-  /* Delegated from the stack, because the cards are rebuilt on every show — per-card listeners
+  /* Delegated from the stack, because the card is rebuilt on every show — per-row listeners
      would have to be re-attached each time, and the old ones would leak. */
   el('calBubbleStack').addEventListener('click', e=>{
+    if(e.target.closest('.pop-close')){ hideCalBubbles(); return; }
     const card = e.target.closest('.cal-bubble');
     if(!card) return;
-    // The ✕ sits INSIDE the card, and the card itself is the click target, so dismissing has to
-    // stop here or it would also navigate — the exact opposite of what ✕ means. Nothing is recorded
-    // and nothing is saved: see the note above nextCalBubbleEvents() for why ✕ is session-only.
-    if(e.target.closest('.cal-bubble-close')){
-      leaveCalCard(card);
-      // Counts the cards NOT already on their way out — the dismissed one lingers in the DOM for
-      // the length of its animation, so children.length would still include it and the last card
-      // dismissed would never clear the timer.
-      if(!el('calBubbleStack').querySelector('.cal-bubble:not(.is-leaving)')){
-        clearTimeout(calBubbleTimer);
-        document.removeEventListener('click', onCalOutsideClick, true);
-        setCalScrim(false);
-      }
-      return;
-    }
-    // The icon is an <a>, so the browser is already opening Google Calendar — this only has to stop
+    // The tile is an <a>, so the browser is already opening Google Calendar — this only has to stop
     // the card's own in-app navigation firing as well and yanking the Time tab up behind the new
-    // one. Taking the stack down is DEFERRED a tick on purpose: hideCalBubbles() detaches the cards
+    // one. Taking the stack down is DEFERRED a tick on purpose: hideCalBubbles() detaches the card
     // synchronously under prefers-reduced-motion, and removing the anchor the browser is mid-way
     // through following can cancel the navigation outright.
     if(e.target.closest('.cal-bubble-icon.is-link')){
@@ -849,18 +797,17 @@
     }
     openCalBubbleTarget(card.dataset.subtab);
   });
-  // The cards are divs, so they get none of a button's keyboard behaviour for free. Space is
+  // The rows are divs, so they get none of a button's keyboard behaviour for free. Space is
   // preventDefault'd alongside Enter, or activating one also scrolls the page behind.
   el('calBubbleStack').addEventListener('keydown', e=>{
     if(e.key !== 'Enter' && e.key !== ' ') return;
     if(!e.target.closest('.cal-bubble')) return;
-    // The icon link is a real anchor and Enter already activates it — intercepting here would
+    // The tile link is a real anchor and Enter already activates it — intercepting here would
     // replace "open the event" with "open the tab", which is the opposite of what it was focused
     // for. Left alone so the browser's own behaviour runs, preventDefault() included.
     if(e.target.closest('.cal-bubble-icon.is-link')) return;
     e.preventDefault();
-    if(e.target.closest('.cal-bubble-close')) e.target.click();
-    else openCalBubbleTarget(e.target.closest('.cal-bubble').dataset.subtab);
+    openCalBubbleTarget(e.target.closest('.cal-bubble').dataset.subtab);
   });
 
   // What showTimeSubTab('calendar') calls. Both fetches are self-limiting — the agenda one skips

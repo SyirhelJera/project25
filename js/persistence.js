@@ -41,6 +41,9 @@
   // conditional write below matches zero rows, so we stop instead of silently clobbering their edit.
   let lastKnownUpdatedAt = null;
   let conflictShown = false;
+  // True while this page holds an edit the server doesn't: a save is running, was refused as a
+  // conflict, or failed offline. pullIfRemoteNewer() must never replace `state` while it is set.
+  let localUnsaved = false;
 
   function showConflictBanner(){
     if(conflictShown) return;
@@ -138,6 +141,7 @@
       applyLoadedState(cached.data);
       if(cached.updatedAt !== undefined) lastKnownUpdatedAt = cached.updatedAt;
       loadedOk = true;
+      localUnsaved = true; // the cached copy may hold edits made offline
       const when = cached.cachedAt ? new Date(cached.cachedAt).toLocaleString() : 'earlier';
       showOfflineBanner('You’re offline — showing your last synced copy (from ' + escapeHtml(when) + '). '
         + 'Anything you change here is saved on this device and will sync once you’re back online.');
@@ -783,6 +787,7 @@
        conflict", never "the rules are off". */
     if(!appCanWrite()){ noteBlockedWrite(); return; }
     if(!loadedOk) return; // never overwrite remote data before we've confirmed what it actually contains
+    localUnsaved = true;
     cacheStateLocally(); // mirror to this device first, so the edit survives even if the sync below fails
     // Jobs, Notes and the scratch page each live in their own storage resource now (see saveJobs()
     // in js/jobs.js, saveNotes() in js/notes.js and saveScratch() in js/scratch.js), so none of the
@@ -794,7 +799,7 @@
     // jobSiteAccounts in particular looks Jobs-adjacent but must stay included.
     const { jobs, notes, scratch, ...mainState } = state;
     try{
-      if(usingClaudeStorage){ await setWithRetry('app-data', JSON.stringify(mainState)); hideOfflineBanner(); return; }
+      if(usingClaudeStorage){ await setWithRetry('app-data', JSON.stringify(mainState)); localUnsaved = false; hideOfflineBanner(); return; }
       if(!supa) return;
       const nowIso = new Date().toISOString();
       let data, error;
@@ -817,6 +822,7 @@
         if(error) throw error;
       }
       lastKnownUpdatedAt = (data && data[0] && data[0].updated_at) || nowIso;
+      localUnsaved = false;
       hideConflictBanner();
       hideOfflineBanner();
     }catch(e){
@@ -833,7 +839,7 @@
   let saveDebounceTimer = null;
   function debouncedSave(delay){
     clearTimeout(saveDebounceTimer);
-    saveDebounceTimer = setTimeout(save, delay || 700);
+    saveDebounceTimer = setTimeout(()=>{ saveDebounceTimer = null; save(); }, delay || 700);
   }
   // best-effort flush of any pending debounced save when the user navigates away or hides the tab
   function flushPendingSave(){
@@ -849,6 +855,40 @@
       catch(e){ lastErr = e; if(i < attempts-1) await new Promise(r=>setTimeout(r, 400)); }
     }
     throw lastErr;
+  }
+  /* Adopts the shared row if something else has written it since this page last read it. For a slow
+     job that is about to save its result into a page that may have been open for hours: without
+     this the save is refused as a conflict, and the banner's Reload throws the result away. The
+     iPhone widgets write this row directly, so on a phone that is the ordinary case.
+     Returns true when `state` was replaced, so the caller must look its records up again. It gives
+     way to anything of yours that isn't on the server yet, leaving save()'s conflict check to
+     handle it as before. Reads updated_at alone first, because the row itself is ~600KB. */
+  async function pullIfRemoteNewer(){
+    if(usingClaudeStorage || !supa || !loadedOk || !appCanWrite()) return false;
+    const busy = ()=>{
+      const a = document.activeElement;
+      return localUnsaved || !!saveDebounceTimer || !!playTimerHandle
+        || !!(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)));
+    };
+    flushPendingSave();
+    await savePromise;
+    if(busy()) return false;
+    const chain = savePromise;
+    try{
+      const head = await supa.from('app_data').select('updated_at').eq('id', SHARED_ROW_ID).maybeSingle();
+      if(head.error || !head.data || head.data.updated_at === lastKnownUpdatedAt) return false;
+      const { data, error } = await supa.from('app_data').select('data, updated_at').eq('id', SHARED_ROW_ID).maybeSingle();
+      if(error || !data || !data.data) return false;
+      if(busy() || savePromise !== chain) return false; // an edit landed while this was fetching
+      applyLoadedState(data.data);
+      lastKnownUpdatedAt = data.updated_at;
+      cacheStateLocally();
+      renderAll();
+      return true;
+    }catch(e){
+      console.error('refresh from the shared row failed', e);
+      return false;
+    }
   }
   async function load(){
     try{
@@ -896,6 +936,7 @@
             let parsedMain = null;
             if(data && data.data){ parsedMain = data.data; applyLoadedState(parsedMain); }
             lastKnownUpdatedAt = data ? data.updated_at : null;
+            localUnsaved = false;
             await loadJobsData(parsedMain);
             await loadNotesData(parsedMain);
             await loadScratchData();

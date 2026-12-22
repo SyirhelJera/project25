@@ -208,11 +208,11 @@
     setMotivationMenuState('motivationKeywordsBtn', !!(nKw || nEx),
       [nKw ? nKw + ' wanted' : '', nEx ? nEx + ' blocked' : ''].filter(Boolean).join(', ') || 'None');
 
-    // Shown only for a Pinterest collection, and only where a helper could plausibly answer — on a
+    // Shown only for a Pinterest collection, and only where a helper could plausibly answer. On a
     // phone there is nothing this button could do, and an entry that always says "not available"
     // is worse than no entry.
     const hfBtn = el('motivationHomeFeedBtn');
-    hfBtn.style.display = (isPinterest && typeof valLocalUrl === 'function') ? '' : 'none';
+    hfBtn.style.display = (isPinterest && typeof valLocalUrl === 'function' && !motivationOnHandheld()) ? '' : 'none';
     // Carries the last sync's verdict, so a broken sign-in is visible in the menu rather than only
     // in a console line nobody reads.
     setMotivationMenuState('motivationHomeFeedBtn', pinterestUsedHomeFeed,
@@ -885,8 +885,13 @@
   function valHelperToken(){
     return (state.valorant && state.valorant.localServerToken) || '';
   }
+  // The helper is a program on a computer, so a phone or tablet never has one to ask. The token
+  // can't tell them apart: it rides the shared row, so every device has it.
+  function motivationOnHandheld(){
+    return typeof accessDeviceType === 'function' && accessDeviceType() !== 'desktop';
+  }
   function valHelperReady(){
-    return typeof valLocalUrl === 'function' && !!valHelperToken();
+    return typeof valLocalUrl === 'function' && !!valHelperToken() && !motivationOnHandheld();
   }
   // Short and explicit: a fetch to a port with nothing listening costs Chrome ~2s to give up on,
   // and the daily sync must not sit on that before falling back.
@@ -1163,8 +1168,24 @@
   // showing. Any failure leaves the existing images alone — a Pinterest hiccup shouldn't empty
   // the collection — and only speaks up when the user asked for this (manual), not on the silent
   // once-a-day refresh.
+  // Called with the new pins in hand, just before they are committed. Fetching them takes seconds
+  // and the page may have been open for hours, so another writer (the Dailies or Valorant widget,
+  // the PC) may have moved the row on and the save would be refused. Pulling replaces every object
+  // in `state`, which is why this returns the collection again rather than letting the caller keep
+  // its old one. null = there is nothing to commit into any more.
+  async function pinterestCategoryForCommit(catId, manual){
+    const showing = motivationActiveCatId;
+    const pulled = await pullIfRemoteNewer();
+    if(pulled) motivationActiveCatId = showing; // renderAll() went back to the pinned collection
+    const cat = state.motivation.categories.find(c=>c.id===catId && c.source==='pinterest') || null;
+    // Another device already did today's automatic refresh: show its pins, don't replace them.
+    const already = pulled && !manual && cat && cat.lastSync === localDateStr(new Date());
+    if(pulled && (!cat || already)) renderMotivation();
+    return already ? null : cat;
+  }
+
   async function syncPinterestCategory(catId, manual){
-    const cat = state.motivation.categories.find(c=>c.id===catId);
+    let cat = state.motivation.categories.find(c=>c.id===catId);
     if(!cat || cat.source !== 'pinterest' || !cat.pinterestUser) return;
     if(pinterestSyncing) return;
     if(!supa){
@@ -1187,6 +1208,8 @@
       if(cat.discover !== false){
         const home = await fetchPinterestHomeFeed(cat);
         if(home){
+          cat = await pinterestCategoryForCommit(catId, manual);
+          if(!cat) return;
           applyPinterestPins(cat, home.pins, {
             source: 'home feed',
             note: 'from your Pinterest home feed',
@@ -1243,6 +1266,8 @@
       const pins = (data && data.pins) || [];
       if(!pins.length) throw new Error('That Pinterest profile has no public pins to show.');
 
+      cat = await pinterestCategoryForCommit(catId, manual);
+      if(!cat) return;
       const { picked, seenIds, fresh } = pickPinterestPins(pins, cat.seenIds);
 
       // Boards that answered just now go to the front, then the ones already remembered — so a

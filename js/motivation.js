@@ -45,12 +45,20 @@
   // every slide is treated as a still, which is why it's cleared on the next real tap — by then
   // we're inside a gesture and play() will be allowed.
   let motivationVideoBlocked = false;
+  let motivationPaused = false;     // the head's pause button; session-only, like which photo is up
+  let motivationUploading = '';     // '2 of 5' while uploads run, '' otherwise
+
+  // Nothing advances while paused, or while a sheet is open: "Remove photo" has to act on the photo
+  // you opened the menu over, not on whichever one had rotated in by the time you tapped it.
+  const MOTIVATION_SHEETS = ['motivationMenu', 'motivationPicker'];
+  function motivationSheetOpen(id){ return el(id).style.display === 'flex'; }
+  function motivationHeld(){ return motivationPaused || MOTIVATION_SHEETS.some(motivationSheetOpen); }
 
   // A category with source==='pinterest' fills itself: PINTEREST_PICK_COUNT pins from that
   // profile's public pins, swapped for a fresh set the first time the app is opened on a new
   // day (cat.lastSync holds the day key). Nothing is uploaded to Storage — the images stay as
   // i.pinimg.com URLs, so a category costs nothing and a refresh leaves nothing behind.
-  // The 📌 button on a thumbnail copies that pin into PINTEREST_SAVED_CAT_NAME, an ordinary
+  // The bookmark button in the head copies the pin on screen into PINTEREST_SAVED_CAT_NAME, an ordinary
   // category the daily refresh never touches — that's how a good pin outlives its day.
   const PINTEREST_PICK_COUNT = 25;
   const PINTEREST_SAVED_CAT_NAME = 'Saved Pins';
@@ -157,21 +165,20 @@
     el('motivationLockBtn').style.display = state.motivation.pin ? '' : 'none';
     renderMotivationOrderChips();
     renderMantraSpeechControls();
+    renderMotivationPauseBtn();
+    if(motivationSheetOpen('motivationPicker')) renderMotivationPicker();
 
     const categories = orderedMotivationCategories();
     const hasCats = categories.length > 0;
-    el('motivationEmpty').style.display = hasCats ? 'none' : 'block';
-    // The head itself always shows — the ⋯ inside it is the only route to "new collection", so
-    // hiding it with no collections would leave no way to make the first one. Only the name goes.
-    el('motivationActiveName').style.display = hasCats ? '' : 'none';
+    el('motivationEmpty').style.display = hasCats ? 'none' : 'flex';
     el('motivationMenuCatGroup').style.display = hasCats ? '' : 'none';
-    el('motivationUploadRow').style.display = hasCats ? 'flex' : 'none';
 
     if(!hasCats){
-      el('motivationSlideshow').style.display = 'none';
+      el('motivationNameText').textContent = 'Collections';
+      el('motivationCount').textContent = '';
       el('motivationCatEmpty').style.display = 'none';
       el('motivationCatLock').style.display = 'none';
-      el('motivationThumbs').style.display = 'none';
+      showMotivationPhotoUi(null);
       stopMotivationSlideshow();
       hideMotivationVideo();
       return;
@@ -179,12 +186,10 @@
 
     const cat = activeMotivationCategory();
     motivationActiveCatId = cat.id; // adopt the fallback, so next/prev step on from what's shown
-    el('motivationActiveName').textContent = cat.name;
+    el('motivationNameText').textContent = cat.name;
     el('motivationMenuCatLabel').textContent = cat.name;
     el('motivationCatPinBtn').textContent = cat.pin ? 'Change collection PIN' : 'Set collection PIN';
-    const isPinnedFirst = state.motivation.pinnedCategoryId === cat.id;
-    el('motivationCatPinFirstBtn').textContent = isPinnedFirst ? '📌 Unpin as default' : '📌 Pin as default';
-    el('motivationCatPinFirstBtn').classList.toggle('active', isPinnedFirst);
+    setMotivationMenuState('motivationCatPinFirstBtn', state.motivation.pinnedCategoryId === cat.id);
 
     const isPinterest = cat.source === 'pinterest';
     el('motivationSyncPinterestBtn').style.display = isPinterest ? '' : 'none';
@@ -193,20 +198,15 @@
     // have never saved is what the daily refresh is *for*, and a collection of your own saves is
     // the thing you can already scroll on Pinterest.
     const discoverOn = isPinterest && cat.discover !== false;
-    const discoverBtn = el('motivationDiscoverBtn');
-    discoverBtn.style.display = isPinterest ? '' : 'none';
-    discoverBtn.textContent = discoverOn ? '✨ Discover new pins: on' : '✨ Discover new pins: off';
-    discoverBtn.classList.toggle('active', discoverOn);
+    el('motivationDiscoverBtn').style.display = isPinterest ? '' : 'none';
+    setMotivationMenuState('motivationDiscoverBtn', discoverOn);
 
-    // The label carries the count rather than the words themselves: a menu item is one line, and
-    // "🔎 Keywords: 4 + 2 blocked" is readable where a truncated list of the terms is not.
-    const kwBtn = el('motivationKeywordsBtn');
-    kwBtn.style.display = isPinterest ? '' : 'none';
+    // The count rather than the words themselves: a menu row is one line, and "4 wanted, 2 blocked"
+    // is readable where a truncated list of the terms is not.
+    el('motivationKeywordsBtn').style.display = isPinterest ? '' : 'none';
     const nKw = (cat.keywords || []).length, nEx = (cat.excludeWords || []).length;
-    kwBtn.textContent = (nKw || nEx)
-      ? '🔎 Keywords: ' + (nKw ? nKw + ' wanted' : 'none') + (nEx ? ' · ' + nEx + ' blocked' : '')
-      : '🔎 Keywords…';
-    kwBtn.classList.toggle('active', !!(nKw || nEx));
+    setMotivationMenuState('motivationKeywordsBtn', !!(nKw || nEx),
+      [nKw ? nKw + ' wanted' : '', nEx ? nEx + ' blocked' : ''].filter(Boolean).join(', ') || 'None');
 
     // Shown only for a Pinterest collection, and only where a helper could plausibly answer — on a
     // phone there is nothing this button could do, and an entry that always says "not available"
@@ -215,22 +215,21 @@
     hfBtn.style.display = (isPinterest && typeof valLocalUrl === 'function') ? '' : 'none';
     // Carries the last sync's verdict, so a broken sign-in is visible in the menu rather than only
     // in a console line nobody reads.
-    hfBtn.textContent = pinterestHelperNote === 'no_session' ? '🏠 Home feed: not signed in'
-      : (pinterestHelperNote === 'expired' || pinterestHelperNote === 'signed_out') ? '🏠 Home feed: sign-in expired'
-      : pinterestUsedHomeFeed ? '🏠 Home feed: on'
-      : '🏠 Home feed sign-in…';
-    hfBtn.classList.toggle('active', pinterestUsedHomeFeed);
+    setMotivationMenuState('motivationHomeFeedBtn', pinterestUsedHomeFeed,
+      pinterestHelperNote === 'no_session' ? 'Not signed in'
+      : (pinterestHelperNote === 'expired' || pinterestHelperNote === 'signed_out') ? 'Sign-in expired'
+      : pinterestUsedHomeFeed ? 'On' : 'Sign in…');
     // Uploading into a Pinterest category would look like it worked and then vanish at the next
     // daily refresh, which replaces the whole image list — so don't offer it there.
-    el('motivationUploadRow').style.display = isPinterest ? 'none' : 'flex';
-
+    // (The thumbnail strip's own add tile follows the same rule in renderMotivationThumbs().)
     const catLocked = !!cat.pin && !motivationUnlockedCats[cat.id];
+    el('motivationUploadBtn').style.display = (isPinterest || catLocked) ? 'none' : '';
     el('motivationCatLockNowBtn').style.display = (cat.pin && !catLocked) ? '' : 'none';
     el('motivationCatLock').style.display = catLocked ? 'flex' : 'none';
     if(catLocked){
-      el('motivationSlideshow').style.display = 'none';
+      el('motivationCount').textContent = 'Locked';
       el('motivationCatEmpty').style.display = 'none';
-      el('motivationThumbs').style.display = 'none';
+      showMotivationPhotoUi(null);
       stopMotivationSlideshow();
       stopMantraSpeech();
       hideMotivationVideo(); // a locked category must not keep playing its clip behind the lock
@@ -238,15 +237,21 @@
     }
 
     // A category with no images has nothing to show — hide the slideshow entirely rather than
-    // leave the previous category's last-shown image sitting there (it's still the same <img>
-    // elements, just untouched, since showMotivationSlide() has nothing to draw into them).
+    // leave the previous category's last-shown image sitting there (it's still the same layers,
+    // just untouched, since showMotivationSlide() has nothing to draw into them).
     const hasImages = cat.images.length > 0;
-    el('motivationSlideshow').style.display = hasImages ? 'block' : 'none';
+    showMotivationPhotoUi(hasImages ? cat : null);
     el('motivationCatEmpty').style.display = hasImages ? 'none' : 'flex';
-    el('motivationThumbs').style.display = hasImages ? 'flex' : 'none';
+    if(!hasImages){
+      el('motivationCount').textContent = 'Empty';
+      el('motivationCatEmptyText').textContent = isPinterest ? 'No pins here yet' : 'No photos here yet';
+      const emptyBtn = el('motivationCatEmptyBtn');
+      emptyBtn.textContent = isPinterest ? 'Get pins' : motivationUploading ? 'Uploading ' + motivationUploading : 'Upload photos';
+      emptyBtn.disabled = !isPinterest && !!motivationUploading;
+    }
 
     if(hasImages){
-      renderMotivationThumbsAndDots(cat);
+      renderMotivationThumbs(cat);
       // On the Videos pane the thumbs are still painted (so switching back is instant) but nothing
       // is started: startMotivationSlideshow() would refuse anyway, and showMotivationSlide() is
       // what presses play on a video clip — a hidden slideshow playing audio is exactly what
@@ -267,36 +272,135 @@
     }
   }
 
-  function renderMotivationThumbsAndDots(cat){
-    const thumbs = el('motivationThumbs'); thumbs.innerHTML = '';
-    const dots = el('motivationDots'); dots.innerHTML = '';
-    const isPinterest = cat.source === 'pinterest';
-    const savedUrls = isPinterest ? savedPinUrls() : null;
-    cat.images.forEach((img, i)=>{
-      // loading="lazy" matters here: without it, opening a category with many images would
-      // immediately download every full-resolution image just to paint a 74px thumbnail —
-      // this way only the ones scrolled into view actually fetch anything.
-      const thumb = document.createElement('div'); thumb.className = 'motivation-thumb'; thumb.draggable = true; thumb.dataset.imageId = img.id;
-      const alreadySaved = savedUrls ? savedUrls.has(img.url) : false;
-      // The badge only — the thumbnail itself stays the pin's cover <img> even for a video, so
-      // the strip costs the same to paint either way and never pulls a clip.
-      thumb.innerHTML = '<img src="'+img.url+'" loading="lazy" decoding="async">'
-        + (img.videoUrl ? '<span class="motivation-thumb-play" aria-hidden="true">▶</span>' : '')
-        + (isPinterest ? '<button class="motivation-thumb-keep'+(alreadySaved?' saved':'')+'" aria-label="'+(alreadySaved?'Already in Saved Pins':'Keep this pin')+'" title="'+(alreadySaved?'Already in Saved Pins':'Keep in '+PINTEREST_SAVED_CAT_NAME)+'">'+(alreadySaved?'✓':'📌')+'</button>' : '')
-        + '<button class="motivation-thumb-del" aria-label="Delete image">&times;</button>';
-      const thumbImg = thumb.querySelector('img');
-      thumbImg.addEventListener('click', ()=> goToMotivationImage(i));
-      applyMotivationImageFallback(thumbImg, img);
-      thumb.querySelector('.motivation-thumb-del').addEventListener('click', e=>{ e.stopPropagation(); deleteMotivationImage(cat.id, img.id); });
-      const keepBtn = thumb.querySelector('.motivation-thumb-keep');
-      if(keepBtn) keepBtn.addEventListener('click', e=>{ e.stopPropagation(); keepMotivationImage(cat.id, img.id); });
-      thumbs.appendChild(thumb);
+  // Everything that only makes sense with a photo up: the slideshow itself, the mantra and thumbnails
+  // beside it, and the head's per-photo buttons. Pass null when there's nothing to show.
+  function showMotivationPhotoUi(cat){
+    el('motivationSlideshow').style.display = cat ? '' : 'none';
+    el('motSlides').classList.toggle('is-bare', !cat);
+    el('motivationPauseBtn').style.display = (cat && cat.images.length > 1) ? '' : 'none';
+    el('motivationKeepBtn').style.display = (cat && cat.source === 'pinterest') ? '' : 'none';
+    el('motivationMenuPhotoGroup').style.display = cat ? '' : 'none';
+  }
 
-      const dot = document.createElement('div'); dot.className = 'motivation-dot';
-      dot.addEventListener('click', ()=> goToMotivationImage(i));
-      dots.appendChild(dot);
+  // A menu row's current value, drawn at the end of the row by CSS (data-state).
+  function setMotivationMenuState(id, on, text){
+    const btn = el(id);
+    btn.dataset.state = text || (on ? 'On' : 'Off');
+    btn.classList.toggle('active', !!on);
+    if(!text) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  // The photo on screen, or null. The stored index can run past either end; this is what wraps it.
+  function motivationSlideIndex(cat){
+    const n = cat.images.length;
+    return n ? (((motivationSlideIdx[cat.id] || 0) % n) + n) % n : 0;
+  }
+  function currentMotivationImage(){
+    const cat = activeMotivationCategory();
+    return cat ? cat.images[motivationSlideIndex(cat)] || null : null;
+  }
+
+  const MOT_ICON_ADD = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>';
+  const MOT_ICON_CHECK = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.500 10.500l3.500 3.500 7.500-8"/></svg>';
+  const MOT_ICON_LOCK = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2"/><path d="M6.800 9V6.500a3.200 3.200 0 0 1 6.400 0V9"/></svg>';
+  const MOT_ICON_PAUSE = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="5.500" y="4.500" width="3" height="11" rx="1"/><rect x="11.500" y="4.500" width="3" height="11" rx="1"/></svg>';
+  const MOT_ICON_PLAY = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.500 4.700v10.600c0 .7.8 1.100 1.400.7l8-5.300c.5-.3.5-1.100 0-1.400l-8-5.300c-.6-.4-1.400 0-1.400.7z"/></svg>';
+
+  function renderMotivationThumbs(cat){
+    const strip = el('motivationThumbs');
+    const savedUrls = cat.source === 'pinterest' ? savedPinUrls() : null;
+    // This runs after every save and on every menu open. Rebuilding an unchanged strip would throw
+    // away its scroll position and repaint every image, so it is only rebuilt when it differs.
+    const sig = JSON.stringify([cat.id, motivationUploading,
+      cat.images.map(i=>[i.id, !!i.videoUrl, !!(savedUrls && savedUrls.has(i.url))])]);
+    if(strip.dataset.sig === sig) return;
+    const sameCat = strip.dataset.catId === cat.id, left = strip.scrollLeft, top = strip.scrollTop;
+    strip.dataset.sig = sig; strip.dataset.catId = cat.id;
+    strip.innerHTML = '';
+
+    if(cat.source !== 'pinterest'){
+      const add = document.createElement('button');
+      add.type = 'button'; add.className = 'mot-thumb-add'; add.disabled = !!motivationUploading;
+      add.title = 'Upload photos'; add.setAttribute('aria-label', motivationUploading ? 'Uploading ' + motivationUploading : 'Upload photos');
+      if(motivationUploading) add.textContent = motivationUploading; else add.innerHTML = MOT_ICON_ADD;
+      strip.appendChild(add);
+    }
+    cat.images.forEach((img, i)=>{
+      const thumb = document.createElement('div');
+      thumb.className = 'motivation-thumb'; thumb.draggable = true; thumb.dataset.imageId = img.id;
+      thumb.tabIndex = 0; thumb.setAttribute('role', 'button');
+      const saved = !!(savedUrls && savedUrls.has(img.url));
+      thumb.setAttribute('aria-label', (img.videoUrl ? 'Video ' : 'Photo ') + (i + 1) + (saved ? ', saved' : ''));
+      // loading="lazy" matters here: without it, opening a category with many images would
+      // immediately download every full-resolution image just to paint a thumbnail — this way only
+      // the ones scrolled into view actually fetch anything. The thumbnail stays the pin's cover
+      // <img> even for a video, so the strip never pulls a clip.
+      const pic = document.createElement('img');
+      pic.loading = 'lazy'; pic.decoding = 'async'; pic.alt = '';
+      applyMotivationImageFallback(pic, img);
+      pic.src = img.url;
+      thumb.appendChild(pic);
+      if(img.videoUrl) thumb.insertAdjacentHTML('beforeend', '<span class="motivation-thumb-play">' + MOT_ICON_PLAY + '</span>');
+      if(saved) thumb.insertAdjacentHTML('beforeend', '<span class="motivation-thumb-saved">' + MOT_ICON_CHECK + '</span>');
+      strip.appendChild(thumb);
     });
-    dots.style.display = cat.images.length > 1 ? 'flex' : 'none';
+    if(sameCat){ strip.scrollLeft = left; strip.scrollTop = top; }
+  }
+
+  // Keeps the lit thumbnail in view as the slideshow moves on, unless you're browsing the strip
+  // yourself. Scrolls the strip only: scrollIntoView() would drag the page along with it.
+  let motivationThumbsTouchedAt = 0;
+  function followMotivationThumb(thumb, animate){
+    const strip = el('motivationThumbs');
+    if(!thumb || Date.now() - motivationThumbsTouchedAt < 4000) return;
+    const t = thumb.getBoundingClientRect(), s = strip.getBoundingClientRect();
+    if(!s.width || (t.left >= s.left && t.right <= s.right && t.top >= s.top && t.bottom <= s.bottom)) return;
+    const calm = !animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    strip.scrollTo({
+      left: strip.scrollLeft + t.left - s.left - (s.width - t.width) / 2,
+      top: strip.scrollTop + t.top - s.top - (s.height - t.height) / 2,
+      behavior: calm ? 'auto' : 'smooth'
+    });
+  }
+
+  /* ---------- the collections sheet ---------- */
+  function renderMotivationPicker(){
+    const list = el('motivationPickerList');
+    const cats = orderedMotivationCategories();
+    const active = activeMotivationCategory();
+    list.innerHTML = '';
+    cats.forEach(cat=>{
+      // A locked collection gives away its name and nothing else: no cover and no count.
+      const locked = !!cat.pin && !motivationUnlockedCats[cat.id];
+      const n = cat.images.length;
+      const row = document.createElement('button');
+      row.type = 'button'; row.className = 'mot-pick'; row.dataset.catId = cat.id;
+      const cover = document.createElement('span'); cover.className = 'mot-pick-cover';
+      if(locked) cover.innerHTML = MOT_ICON_LOCK;
+      else if(n){
+        const pic = document.createElement('img');
+        pic.alt = ''; pic.loading = 'lazy'; pic.decoding = 'async';
+        pic.src = cat.images[0].fallbackUrl || cat.images[0].url;
+        cover.appendChild(pic);
+      }
+      const text = document.createElement('span'); text.className = 'mot-pick-text';
+      const name = document.createElement('b'); name.textContent = cat.name;
+      const meta = document.createElement('span');
+      meta.textContent = [
+        locked ? 'Locked' : cat.source === 'pinterest' ? n + (n === 1 ? ' pin' : ' pins') + ', new every day'
+          : n ? n + (n === 1 ? ' photo' : ' photos') : 'Empty',
+        state.motivation.pinnedCategoryId === cat.id ? 'opens first' : ''
+      ].filter(Boolean).join(' · ');
+      text.append(name, meta);
+      row.append(cover, text);
+      if(active && active.id === cat.id){
+        row.classList.add('is-on'); row.setAttribute('aria-current', 'true');
+        row.insertAdjacentHTML('beforeend', MOT_ICON_CHECK);
+      }
+      list.appendChild(row);
+    });
+    list.style.display = cats.length ? '' : 'none';
+    el('motivationOrderGroup').style.display = cats.length > 1 ? '' : 'none';
   }
 
   /* drag-to-reorder motivation images — the thumbnail itself is the drag handle (no separate
@@ -338,33 +442,86 @@
     motivationThumbsEl.querySelectorAll('.motivation-thumb.drag-over').forEach(t=>t.classList.remove('drag-over'));
   });
 
+  // A photo is shown whole. Cropping to fill cut the words off screenshots and heads off portraits,
+  // so the leftover space is a blurred copy of the photo instead. One that nearly matches the
+  // stage's shape already fills it, because a thin blurred sliver down each side looks like a bug.
+  function fitMotivationMedia(node, w, h){
+    const box = el('motivationSlideshow');
+    if(!w || !h || !box.clientHeight) return;
+    const a = w / h, b = box.clientWidth / box.clientHeight;
+    node.classList.toggle('is-fill', Math.min(a, b) / Math.max(a, b) > 0.88);
+  }
+  function fitMotivationStage(){
+    ['motivationLayerA', 'motivationLayerB'].forEach(id=>{
+      const pic = el(id).querySelector('.mot-layer-photo');
+      fitMotivationMedia(el(id), pic.naturalWidth, pic.naturalHeight);
+    });
+    const v = el('motivationVideo');
+    fitMotivationMedia(v, v.videoWidth, v.videoHeight);
+  }
+  if(window.ResizeObserver) new ResizeObserver(fitMotivationStage).observe(el('motivationSlideshow'));
+
+  // Loads into the hidden layer and swaps when it's ready. The token drops a load that has been
+  // overtaken: tapping on and straight back would otherwise let the photo you skipped arrive late
+  // and cover the one you returned to.
+  let motivationPaintToken = 0;
+  function paintMotivationPhoto(img, animate){
+    const layerA = el('motivationLayerA'), layerB = el('motivationLayerB');
+    const current = layerA.classList.contains('is-on') ? layerA : layerB;
+    const next = current === layerA ? layerB : layerA;
+    const token = ++motivationPaintToken;
+    if(current.dataset.url === img.url) return;
+    const pic = next.querySelector('.mot-layer-photo');
+    const show = broken=>{
+      if(token !== motivationPaintToken) return;
+      pic.onload = pic.onerror = null;
+      next.dataset.url = broken ? '' : img.url;
+      next.classList.toggle('is-broken', broken);
+      next.classList.toggle('is-cut', !animate);
+      current.classList.toggle('is-cut', !animate);
+      if(!broken){
+        next.querySelector('.mot-layer-bg').src = pic.currentSrc || pic.src;
+        fitMotivationMedia(next, pic.naturalWidth, pic.naturalHeight);
+      }
+      next.classList.add('is-on'); current.classList.remove('is-on');
+    };
+    let triedFallback = !img.fallbackUrl || img.fallbackUrl === img.url;
+    pic.onload = ()=> show(false);
+    pic.onerror = ()=>{
+      if(token !== motivationPaintToken) return;
+      if(triedFallback){ show(true); return; }
+      triedFallback = true; pic.src = img.fallbackUrl;
+    };
+    pic.src = img.url;
+  }
+
   function showMotivationSlide(animate){
     const cat = activeMotivationCategory();
     if(!cat || cat.images.length===0) return;
 
-    let idx = motivationSlideIdx[cat.id] || 0;
-    idx = ((idx % cat.images.length) + cat.images.length) % cat.images.length;
+    const idx = motivationSlideIndex(cat);
     motivationSlideIdx[cat.id] = idx;
     const img = cat.images[idx];
-    const url = img.url;
+    paintMotivationPhoto(img, animate);
 
-    const layerA = el('motivationLayerA'), layerB = el('motivationLayerB');
-    const current = layerA.classList.contains('active') ? layerA : layerB;
-    const next = current === layerA ? layerB : layerA;
-    applyMotivationImageFallback(current, img);
-    applyMotivationImageFallback(next, img);
+    el('motivationCount').textContent = (idx + 1) + ' of ' + cat.images.length;
+    const thumbs = el('motivationThumbs').querySelectorAll('.motivation-thumb');
+    thumbs.forEach((t, i)=>{
+      t.classList.toggle('active', i===idx);
+      if(i===idx) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current');
+    });
+    followMotivationThumb(thumbs[idx], animate);
 
-    if(!animate){
-      current.src = url;
-      current.classList.add('active');
-      next.classList.remove('active');
-    } else if(current.src !== url){
-      next.onload = () => { next.classList.add('active'); current.classList.remove('active'); };
-      next.src = url;
-    }
-
-    el('motivationThumbs').querySelectorAll('.motivation-thumb').forEach((t, i)=> t.classList.toggle('active', i===idx));
-    el('motivationDots').querySelectorAll('.motivation-dot').forEach((d, i)=> d.classList.toggle('active', i===idx));
+    const keepBtn = el('motivationKeepBtn');
+    const kept = cat.source === 'pinterest' && savedPinUrls().has(img.url);
+    keepBtn.classList.toggle('is-kept', kept);
+    keepBtn.disabled = kept;
+    keepBtn.title = kept ? 'Already in ' + PINTEREST_SAVED_CAT_NAME : 'Keep in ' + PINTEREST_SAVED_CAT_NAME;
+    keepBtn.setAttribute('aria-label', keepBtn.title);
+    const openPin = el('motivationOpenPinBtn');
+    const link = /^https:\/\//i.test(img.link || '') ? img.link : '';
+    openPin.style.display = link ? '' : 'none';
+    if(link) openPin.href = link; else openPin.removeAttribute('href');
 
     applyMotivationVideo(img);
 
@@ -433,6 +590,12 @@
     const v = el('motivationVideo');
     if(!v) return false;
     if(!motivationSlideIsVideo(img)){ hideMotivationVideo(); return false; }
+    // Paused: a clip you stopped stays frozen where it was, and stepping onto another one shows its
+    // cover. Pressing play is what starts either.
+    if(motivationPaused){
+      if(v.getAttribute('src') !== img.videoUrl) hideMotivationVideo();
+      return false;
+    }
 
     v.style.display = 'block';
     v.poster = img.url;
@@ -486,25 +649,54 @@
     return !!(img && img.videoUrl && !motivationVideoBlocked && !motivationDeadVideos.has(img.videoUrl));
   }
 
-  function isMotivationVideoSlide(){
-    const cat = activeMotivationCategory();
-    if(!cat || !cat.images.length) return false;
-    const n = cat.images.length;
-    const idx = (((motivationSlideIdx[cat.id] || 0) % n) + n) % n;
-    return motivationSlideIsVideo(cat.images[idx]);
-  }
+  function isMotivationVideoSlide(){ return motivationSlideIsVideo(currentMotivationImage()); }
 
-  function nextMotivationImage(){
+  function stepMotivationImage(delta){
     const cat = activeMotivationCategory(); if(!cat) return;
-    motivationSlideIdx[cat.id] = (motivationSlideIdx[cat.id] || 0) + 1;
+    motivationSlideIdx[cat.id] = (motivationSlideIdx[cat.id] || 0) + delta;
     showMotivationSlide(true);
     startMotivationSlideshow();
   }
+  function nextMotivationImage(){ stepMotivationImage(1); }
   function goToMotivationImage(idx){
     const cat = activeMotivationCategory(); if(!cat) return;
     motivationSlideIdx[cat.id] = idx;
     showMotivationSlide(true);
     startMotivationSlideshow();
+  }
+
+  function renderMotivationPauseBtn(){
+    const btn = el('motivationPauseBtn');
+    btn.innerHTML = motivationPaused ? MOT_ICON_PLAY : MOT_ICON_PAUSE;
+    btn.title = motivationPaused ? 'Play slideshow' : 'Pause on this photo';
+    btn.setAttribute('aria-label', btn.title);
+  }
+  function setMotivationPaused(on){
+    motivationPaused = on;
+    renderMotivationPauseBtn();
+    if(on){ stopMotivationSlideshow(); return; }
+    motivationVideoBlocked = false; // this press is a gesture, so autoplay is worth another try
+    showMotivationSlide(false);
+    startMotivationSlideshow();
+  }
+
+  /* The line along the bottom of the photo: how long this slide has left. */
+  let motivationProgressAnim = null;
+  function runMotivationProgress(totalMs, elapsedMs){
+    clearMotivationProgress();
+    const bar = el('motivationProgress');
+    if(!bar.animate || !(totalMs > 0) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    motivationProgressAnim = bar.animate([{ transform:'scaleX(0)' }, { transform:'scaleX(1)' }], { duration: totalMs, fill:'forwards' });
+    motivationProgressAnim.currentTime = elapsedMs || 0;
+  }
+  function clearMotivationProgress(){
+    if(motivationProgressAnim){ motivationProgressAnim.cancel(); motivationProgressAnim = null; }
+  }
+  // A clip's length isn't known until it plays, so its line starts from there, not from the timer.
+  function runMotivationVideoProgress(){
+    const v = el('motivationVideo'), cat = activeMotivationCategory();
+    if(v.paused || v.readyState < 3 || !isFinite(v.duration) || motivationHeld() || !cat || cat.images.length < 2) return;
+    runMotivationProgress(Math.min(v.duration * 1000, MOTIVATION_VIDEO_MAX_MS), v.currentTime * 1000);
   }
 
   function toggleMotivationCategoryPinnedFirst(){
@@ -541,6 +733,8 @@
   // also pauses the video, and this runs immediately after showMotivationSlide() has started it.
   function startMotivationSlideshow(){
     clearTimeout(motivationTimer); motivationTimer = null;
+    clearMotivationProgress();
+    if(motivationHeld()) return;
     // The Videos pane is showing, so the slideshow isn't. Same clause tftActiveSubtab === 'lobby'
     // carries for the TFT lobby poll: switching pane inside a tab has to stop the timer as surely
     // as leaving the tab does, and this is the one chokepoint every caller goes through.
@@ -549,11 +743,14 @@
     if(!cat || cat.images.length < 2) return;
     // On a video slide this is only the ceiling — the `ended` handler below normally advances
     // first, as soon as the clip actually finishes.
-    const ms = isMotivationVideoSlide() ? MOTIVATION_VIDEO_MAX_MS : MOTIVATION_INTERVAL_MS;
+    const isVideo = isMotivationVideoSlide();
+    const ms = isVideo ? MOTIVATION_VIDEO_MAX_MS : MOTIVATION_INTERVAL_MS;
+    if(isVideo) runMotivationVideoProgress(); else runMotivationProgress(ms);
     motivationTimer = setTimeout(nextMotivationImage, ms);
   }
   function stopMotivationSlideshow(){
     clearTimeout(motivationTimer); motivationTimer = null;
+    clearMotivationProgress();
     // Pause but keep the src: the callers that stop the slideshow temporarily (tab hidden, page
     // backgrounded) resume this same slide, and re-fetching the clip to do that would be waste.
     // The callers that leave the slide entirely call hideMotivationVideo() instead.
@@ -561,13 +758,32 @@
     if(v && v.getAttribute('src')) v.pause();
   }
 
-  function addMotivationImage(catId, file){
-    const cat = state.motivation.categories.find(c=>c.id===catId);
-    if(!cat) return;
-    uploadCompressedImage(file, 960, 0.78, 'motivation').then(url=>{
-      cat.images.push({ id: uid(), url, createdAt: Date.now() });
-      save(); renderMotivation();
-    }).catch(err=> window.alert(err.message));
+  // One at a time, saving after each, so a failure partway keeps the ones that made it.
+  async function addMotivationImages(catId, files){
+    if(motivationUploading || !files.length) return;
+    let firstId = '';
+    try{
+      for(let i = 0; i < files.length; i++){
+        motivationUploading = (i + 1) + ' of ' + files.length;
+        renderMotivation();
+        const url = await uploadCompressedImage(files[i], 960, 0.78, 'motivation');
+        const cat = state.motivation.categories.find(c=>c.id===catId);
+        if(!cat) return; // deleted while this was uploading
+        const img = { id: uid(), url, createdAt: Date.now() };
+        cat.images.push(img);
+        firstId = firstId || img.id;
+        save();
+      }
+    }catch(err){
+      window.alert(err.message);
+    }finally{
+      motivationUploading = '';
+      // Land on what was just added: it goes to the end, which could be thirty photos away.
+      const cat = state.motivation.categories.find(c=>c.id===catId);
+      const at = cat ? cat.images.findIndex(x=>x.id===firstId) : -1;
+      if(at >= 0) motivationSlideIdx[catId] = at;
+      renderMotivation(true);
+    }
   }
 
   function deleteMotivationImage(catId, imageId){
@@ -575,9 +791,11 @@
     if(!cat) return;
     const img = cat.images.find(x=>x.id===imageId);
     if(!img) return;
+    // A pin is only a link and tomorrow brings more; an uploaded photo is gone for good.
+    if(cat.source !== 'pinterest' && !window.confirm('Remove this photo from "'+cat.name+'"? This can’t be undone.')) return;
     deleteStorageImage(img.url);
     cat.images = cat.images.filter(x=>x.id!==imageId);
-    save(); renderMotivation();
+    save(); renderMotivation(true);
   }
 
   function addMotivationCategory(){
@@ -1153,6 +1371,8 @@
   function deleteMotivationCategory(catId){
     const cat = state.motivation.categories.find(c=>c.id===catId);
     if(!cat) return;
+    const n = cat.images.length;
+    if(!window.confirm('Delete "'+cat.name+'"' + (n ? ' and the ' + (n === 1 ? 'photo' : n + ' photos') + ' in it' : '') + '? This can’t be undone.')) return;
     cat.images.forEach(img=> deleteStorageImage(img.url));
     state.motivation.categories = state.motivation.categories.filter(c=>c.id!==catId);
     delete motivationSlideIdx[catId];
@@ -1205,7 +1425,7 @@
   /* ---------- mantra text-to-speech ----------
      Two engines sit behind one speakMantra(): the browser's own Web Speech API (the default — no
      dependency, no network, nothing uploaded) and ElevenLabs (a real voice, at the cost of a paid
-     API call per line). The 🔊 on the mantra overlay reads whatever mantra is currently shown;
+     API call per line). The speaker button beside the mantra reads whatever mantra is currently shown;
      state.motivation.speakMantra makes it additionally read each *new* one, which means on the tap
      that rerolls it. Auto-advancing the slideshow deliberately doesn't reroll the mantra, so this
      never starts talking on its own.
@@ -1386,9 +1606,7 @@
     if(!supported) return;
 
     const on = !!state.motivation.speakMantra;
-    const toggle = el('motivationSpeakMantraBtn');
-    toggle.textContent = on ? '🔊 Read mantra aloud: On' : '🔇 Read mantra aloud: Off';
-    toggle.classList.toggle('active', on);
+    setMotivationMenuState('motivationSpeakMantraBtn', on);
 
     const usingEleven = mantraEngine === 'elevenlabs';
     el('mantraEngineSelect').value = mantraEngine;
@@ -1952,23 +2170,53 @@
     ensureMotVideoMeta();
   }
 
-  /* ---------- options menu ---------- */
-  // Everything that used to be a row of buttons above the slideshow. renderMotivation() runs on
-  // open so labels ("Set" vs "Change PIN") and the Pinterest-only items are current.
-  function openMotivationMenu(){ renderMotivation(); el('motivationMenu').style.display = 'flex'; }
-  function closeMotivationMenu(){ el('motivationMenu').style.display = 'none'; }
+  /* ---------- the two sheets: options and collections ---------- */
+  // Shown before renderMotivation() runs, so that render already sees the slideshow as held. Closing
+  // renders again, which is what lets it move on.
+  function openMotivationSheet(id){
+    el(id).style.display = 'flex';
+    renderMotivation();
+    const card = el(id).querySelector('.motivation-menu-card');
+    card.scrollTop = 0;
+    card.focus({ preventScroll:true });
+  }
+  function closeMotivationSheet(id, animate){
+    if(!motivationSheetOpen(id)) return;
+    el(id).style.display = 'none';
+    renderMotivation(animate);
+    el(id === 'motivationMenu' ? 'motivationMenuBtn' : 'motivationActiveName').focus({ preventScroll:true });
+  }
+  function openMotivationMenu(){ openMotivationSheet('motivationMenu'); }
+  function closeMotivationMenu(){ MOTIVATION_SHEETS.forEach(id=> closeMotivationSheet(id)); }
   el('motivationMenuBtn').addEventListener('click', openMotivationMenu);
   el('motivationMenuCloseBtn').addEventListener('click', closeMotivationMenu);
-  el('motivationMenu').addEventListener('click', e=>{ if(e.target === el('motivationMenu')) closeMotivationMenu(); });
-  document.addEventListener('keydown', e=>{ if(e.key === 'Escape' && el('motivationMenu').style.display === 'flex') closeMotivationMenu(); });
+  el('motivationPickerCloseBtn').addEventListener('click', closeMotivationMenu);
+  MOTIVATION_SHEETS.forEach(id=> el(id).addEventListener('click', e=>{ if(e.target === el(id)) closeMotivationMenu(); }));
+  document.addEventListener('keydown', e=>{ if(e.key === 'Escape') closeMotivationMenu(); });
   // Capture phase on purpose: picking an item closes the menu *before* that item's own handler
   // runs, so the window.prompt several of them open isn't left sitting on top of an open modal.
   // data-keep-menu exempts the in-place toggles (read-aloud, collection order) — those show their
   // result *in* the menu, so closing it would hide the only feedback that the tap did anything.
-  el('motivationMenu').addEventListener('click', e=>{
+  MOTIVATION_SHEETS.forEach(id=> el(id).addEventListener('click', e=>{
     const item = e.target.closest('.motivation-menu-item');
     if(item && !item.hasAttribute('data-keep-menu')) closeMotivationMenu();
-  }, true);
+  }, true));
+
+  el('motivationPickerList').addEventListener('click', e=>{
+    const row = e.target.closest('.mot-pick');
+    if(!row) return;
+    motivationActiveCatId = row.dataset.catId;
+    closeMotivationSheet('motivationPicker', true);
+  });
+  el('motivationDelImgBtn').addEventListener('click', ()=>{
+    const cat = activeMotivationCategory(), img = currentMotivationImage();
+    if(cat && img) deleteMotivationImage(cat.id, img.id);
+  });
+  el('motivationKeepBtn').addEventListener('click', ()=>{
+    const cat = activeMotivationCategory(), img = currentMotivationImage();
+    if(cat && img) keepMotivationImage(cat.id, img.id);
+  });
+  el('motivationPauseBtn').addEventListener('click', ()=> setMotivationPaused(!motivationPaused));
 
   el('motivationOrderChips').addEventListener('click', e=>{
     const chip = e.target.closest('.motivation-order-chip');
@@ -1982,9 +2230,8 @@
   el('motivationDiscoverBtn').addEventListener('click', toggleMotivationDiscover);
   el('motivationKeywordsBtn').addEventListener('click', promptMotivationKeywords);
   el('motivationHomeFeedBtn').addEventListener('click', promptPinterestHomeFeed);
-  // Click the category name to cycle to the next one — the only way to switch categories on
-  // desktop, since the swipe gesture only exists for touch. Renaming now has its own button.
-  el('motivationActiveName').addEventListener('click', nextMotivationCategory);
+  el('motivationActiveName').addEventListener('click', ()=> openMotivationSheet('motivationPicker'));
+  el('motivationEmptyBtn').addEventListener('click', addMotivationCategory);
   el('motivationRenameCatBtn').addEventListener('click', ()=>{ const cat = activeMotivationCategory(); if(cat) promptRenameMotivationCategory(cat.id); });
   el('motivationCatPinFirstBtn').addEventListener('click', toggleMotivationCategoryPinnedFirst);
   el('motivationCatPinBtn').addEventListener('click', promptSetMotivationCategoryPin);
@@ -1996,13 +2243,33 @@
   });
   el('motivationCatUnlockBtn').addEventListener('click', promptMotivationCatUnlock);
   el('motivationDelCatBtn').addEventListener('click', ()=>{ const cat = activeMotivationCategory(); if(cat) deleteMotivationCategory(cat.id); });
-  el('motivationUploadInput').addEventListener('change', e=>{
-    const file = e.target.files[0]; if(!file) return;
-    const cat = activeMotivationCategory();
-    if(cat) addMotivationImage(cat.id, file);
-    e.target.value = '';
+  function pickMotivationUploads(){ if(!motivationUploading) el('motivationUploadInput').click(); }
+  el('motivationUploadBtn').addEventListener('click', pickMotivationUploads);
+  el('motivationCatEmptyBtn').addEventListener('click', ()=>{
+    const cat = activeMotivationCategory(); if(!cat) return;
+    if(cat.source === 'pinterest') syncPinterestCategory(cat.id, true); else pickMotivationUploads();
   });
-  el('motivationGlowWrap').addEventListener('click', ()=>{
+  el('motivationUploadInput').addEventListener('change', e=>{
+    const files = Array.from(e.target.files);
+    const cat = activeMotivationCategory();
+    e.target.value = '';
+    if(cat) addMotivationImages(cat.id, files);
+  });
+
+  // Delegated, since the strip is rebuilt whenever its photos change.
+  motivationThumbsEl.addEventListener('click', e=>{
+    if(e.target.closest('.mot-thumb-add')){ pickMotivationUploads(); return; }
+    const thumb = e.target.closest('.motivation-thumb');
+    if(thumb) goToMotivationImage(Array.from(motivationThumbsEl.querySelectorAll('.motivation-thumb')).indexOf(thumb));
+  });
+  motivationThumbsEl.addEventListener('keydown', e=>{
+    if((e.key !== 'Enter' && e.key !== ' ') || !e.target.classList.contains('motivation-thumb')) return;
+    e.preventDefault(); e.target.click();
+  });
+  ['pointerdown','wheel','touchmove'].forEach(type=>
+    motivationThumbsEl.addEventListener(type, ()=>{ motivationThumbsTouchedAt = Date.now(); }, { passive:true }));
+
+  function tapMotivationSlide(delta){
     if(motivationSuppressClick) return;
     // A tap is the user gesture browsers want before they'll allow autoplay, so retry video from
     // here — a collection that fell back to stills on load starts playing once you interact.
@@ -2012,26 +2279,31 @@
     // When autoplay had been refused, this tap belongs to the pin you're looking at: play its clip
     // rather than skipping past it. Advancing instead means each tap only ever re-lands on another
     // unplayed still, so you can tap through a whole collection without one video starting.
-    if(wasBlocked && isMotivationVideoSlide()){
+    if(wasBlocked && !motivationPaused && isMotivationVideoSlide()){
       showMotivationSlide(false);
       startMotivationSlideshow();
       rerollAndSpeakMantra();
       return;
     }
-    nextMotivationImage();
+    stepMotivationImage(delta);
     rerollAndSpeakMantra();
+  }
+  el('motivationPrevBtn').addEventListener('click', ()=> tapMotivationSlide(-1));
+  el('motivationNextBtn').addEventListener('click', ()=> tapMotivationSlide(1));
+  el('motivationSlideshow').addEventListener('keydown', e=>{
+    if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    tapMotivationSlide(e.key === 'ArrowLeft' ? -1 : 1);
   });
+  el('motivationVideo').addEventListener('playing', runMotivationVideoProgress);
+  el('motivationVideo').addEventListener('loadedmetadata', fitMotivationStage);
   // What normally advances a video slide: the 30s ceiling in startMotivationSlideshow() is just
   // the backstop. Bound once here rather than per slide, since the element is reused.
   el('motivationVideo').addEventListener('ended', ()=>{
     const view = el('view-motivation');
-    if(view && view.classList.contains('active') && !document.hidden) nextMotivationImage();
+    if(view && view.classList.contains('active') && !document.hidden && !motivationHeld()) nextMotivationImage();
   });
-  // Sits on top of the slideshow image (z-index above it) so this click never also reaches
-  // motivationGlowWrap's reroll/advance handler underneath.
-  el('mantraRow').addEventListener('click', ()=>{
-    el('mantraRow').classList.toggle('minimized');
-  });
+  el('mantraNextBtn').addEventListener('click', rerollAndSpeakMantra);
   el('motivationPinBtn').addEventListener('click', promptSetMotivationPin);
   el('motivationLockBtn').addEventListener('click', ()=>{ motivationUnlocked = false; persistMotivationUnlocks(); renderMotivation(); });
   el('motivationUnlockBtn').addEventListener('click', promptMotivationUnlock);
@@ -2077,7 +2349,7 @@
     field.addEventListener('keydown', e=>{ if(e.key === 'Enter') field.blur(); });
   });
 
-  // Swiping switches between categories (not images — tap the image for that). Bound to the
+  // Swiping switches between categories (not images — tap either side of the photo for that). Bound to the
   // always-visible wrapper, not #motivationSlideshow itself, since that's display:none whenever
   // the active category is locked or has no images — swiping still needs to work then too.
   (function(){

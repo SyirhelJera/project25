@@ -457,13 +457,6 @@
   .g-hero-empty{margin:0;background:var(--raised);border-radius:var(--fin-r-card);box-shadow:var(--elev-1);padding:14px 16px;font-size:13px;line-height:1.55;color:var(--muted);}
   .g-hero-empty b{color:var(--text);}
 
-  /* The "Today's focus" panel that used to sit here is gone, and with it .today-card/.today-row/
-     .today-sub/.reroll-btn. .today-icon and .today-text stay: the motivation tab's mantra overlay
-     wears them too. */
-  .today-icon{width:30px;height:30px;flex:none;border-radius:10px;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;font-size:15px;}
-  .today-text{flex:1;min-width:0;font-size:14px;line-height:1.45;color:#D8D8DE;}
-  .today-text b{color:#fff;font-weight:700;}
-
   /* board: overall progress and the list filters in one panel. They were two stacked cards, which
      on a phone pushed the goal list a full screen down and left the filters with no context. */
   .g-board{background:var(--raised);border-radius:var(--fin-r-panel);box-shadow:var(--elev-1);padding:14px 16px 12px;margin-bottom:14px;}
@@ -2099,97 +2092,157 @@
   /* ---------- motivation ---------- */
   .motivation-lock{text-align:center;padding:20px 0;}
   .motivation-lock .btn{margin-top:10px;}
-  .motivation-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;}
-  .motivation-name{font-size:15px;font-weight:800;color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;}
-  .motivation-name:hover{color:var(--violet-dark);}
-  /* the whole action row collapsed into one glyph — see #motivationMenu */
-  .motivation-menu-btn{margin-left:auto;background:none;border:none;color:var(--muted);font-size:18px;line-height:1;
-    padding:2px 8px;border-radius:8px;cursor:pointer;-webkit-tap-highlight-color:transparent;}
-  .motivation-menu-btn:hover{color:var(--text);background:var(--surface-alt);}
+
+  /* Slideshow pane. --mot-h is the photo's height and everything else follows from it: on a wide
+     screen the mantra and thumbnails share it in a column beside the photo, and below 980px the
+     whole pane is sized to fit one screen (the --mv-top reasoning in the Videos pane). */
+  .mot-slides{--mot-h:clamp(420px,calc(100dvh - 236px),740px);
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);gap:12px 18px;}
+  .mot-slides.is-bare{grid-template-columns:minmax(0,1fr);}
+  .mot-slides.is-bare .mot-side{display:none;}
+
+  .mot-head{grid-column:1/-1;display:flex;align-items:center;gap:10px;min-width:0;}
+  .mot-switch{min-width:0;margin-left:-10px;padding:4px 10px;border:0;border-radius:12px;background:none;text-align:left;font-family:var(--font-ui);cursor:pointer;
+    -webkit-tap-highlight-color:transparent;transition:background-color .14s ease-out;}
+  .mot-switch:hover{background:var(--surface-alt);}
+  .mot-switch:focus-visible{outline:2px solid var(--violet);outline-offset:-2px;}
+  .mot-switch-line{display:flex;align-items:center;gap:4px;min-width:0;}
+  .mot-switch-line svg{width:20px;height:20px;flex:none;color:var(--muted);}
+  .mot-switch-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-display);font-size:20px;line-height:1.25;font-weight:700;letter-spacing:-.015em;color:var(--text);}
+  .mot-switch-meta{display:block;font-size:13px;line-height:1.35;color:var(--muted);font-variant-numeric:tabular-nums;}
+  .mot-switch-meta:empty{display:none;}
+  .mot-head-acts{display:flex;flex:none;gap:2px;margin-left:auto;margin-right:-10px;}
+  #motivationKeepBtn.is-kept{color:var(--gold);opacity:1;}
+  #motivationKeepBtn.is-kept svg{fill:currentColor;}
+
+  .mot-stage{position:relative;height:var(--mot-h);border-radius:18px;overflow:hidden;background:var(--surface-alt);touch-action:pan-y;}
+  .mot-stage-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;}
+  .mot-stage-msg svg{width:34px;height:34px;color:var(--subtle);}
+  .mot-stage-msg b{font-size:16px;font-weight:600;color:var(--text);}
+
+  /* isolation keeps the layers' stacking to themselves, so nothing here competes with the page */
+  .mot-show{position:absolute;inset:0;isolation:isolate;background:#0b0c0f;}
+  .mot-layer{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .7s ease;}
+  .mot-layer.is-on{opacity:1;z-index:1;}
+  .mot-layer.is-cut{transition:none;}
+  .mot-layer img,.mot-show-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;-webkit-user-drag:none;}
+  .mot-layer .mot-layer-bg{object-fit:cover;filter:blur(28px) brightness(.55) saturate(1.15);transform:scale(1.15);}
+  .mot-layer.is-fill .mot-layer-photo,.mot-show-video.is-fill{object-fit:cover;}
+  .mot-layer.is-fill .mot-layer-bg,.mot-layer.is-broken img{display:none;}
+  .mot-layer.is-broken::after{content:"This photo won’t load";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:15px;color:#c9ccd3;}
+  /* above both photo layers: the cover stays underneath as the poster and the fallback */
+  .mot-show-video{z-index:2;}
+
+  .mot-step{position:absolute;top:0;bottom:0;z-index:3;display:flex;align-items:center;padding:0 14px;border:0;background:none;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+  .mot-step.is-prev{left:0;width:33%;justify-content:flex-start;}
+  .mot-step.is-next{right:0;width:67%;justify-content:flex-end;}
+  .mot-step span{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(12,13,16,.62);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2);opacity:0;transition:opacity .14s ease-out;}
+  .mot-step svg{width:22px;height:22px;}
+  .mot-step:focus{outline:none;}
+  .mot-step:focus-visible span{opacity:1;outline:3px solid #fff;outline-offset:2px;}
+  @media (hover:hover) and (pointer:fine){ .mot-step:hover span{opacity:1;} }
+
+  .mot-progress{position:absolute;left:0;right:0;bottom:0;height:3px;z-index:4;pointer-events:none;overflow:hidden;}
+  .mot-progress i{display:block;height:100%;background:rgba(255,255,255,.85);box-shadow:0 0 4px rgba(0,0,0,.5);transform:scaleX(0);transform-origin:0 50%;}
+
+  .mot-side{display:flex;flex-direction:column;gap:16px;min-width:0;height:var(--mot-h);}
+  .mot-mantra{flex:none;flex-direction:column;gap:10px;}
+  .mot-mantra-text{margin:0;font-family:var(--font-display);font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-.02em;color:var(--text);text-wrap:balance;overflow-wrap:break-word;}
+  .mot-mantra-text[data-len="mid"]{font-size:23px;line-height:1.25;}
+  .mot-mantra-text[data-len="long"]{font-size:18px;line-height:1.35;letter-spacing:-.01em;}
+  .mot-mantra-acts{display:flex;flex:none;gap:2px;margin-left:-12px;}
+
+  .motivation-thumbs{flex:1 1 0;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;align-content:start;overflow-y:auto;padding:3px;margin:-3px;scrollbar-width:none;-ms-overflow-style:none;}
+  .motivation-thumbs::-webkit-scrollbar{display:none;}
+  .motivation-thumb,.mot-thumb-add{position:relative;aspect-ratio:1;border-radius:12px;-webkit-tap-highlight-color:transparent;}
+  .motivation-thumb{cursor:pointer;background:var(--surface-alt);}
+  .motivation-thumb img{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit;-webkit-user-drag:none;opacity:.72;transition:opacity .14s ease-out;}
+  .motivation-thumb:hover img,.motivation-thumb.active img,.motivation-thumb:focus-visible img{opacity:1;}
+  .motivation-thumb.active{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--violet);}
+  .motivation-thumb:focus-visible,.mot-thumb-add:focus-visible{outline:2px solid var(--violet-dark);outline-offset:1px;}
+  .motivation-thumb.drag-over{outline:2px dashed var(--violet);outline-offset:1px;}
+  /* Badges, not buttons: pointer-events:none so they can't swallow the click that jumps to the
+     slide, or the drag that reorders the thumbnail. */
+  .motivation-thumb-play,.motivation-thumb-saved{position:absolute;bottom:4px;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(12,13,16,.7);color:#fff;pointer-events:none;}
+  .motivation-thumb-play{left:4px;}
+  .motivation-thumb-saved{right:4px;color:#FFD66B;}
+  .motivation-thumb-play svg,.motivation-thumb-saved svg{width:12px;height:12px;}
+  .mot-thumb-add{padding:0;border:1.5px dashed var(--faint);background:none;color:var(--muted);display:flex;align-items:center;justify-content:center;font:600 12px var(--font-ui);cursor:pointer;transition:color .14s ease-out,border-color .14s ease-out;}
+  .mot-thumb-add svg{width:20px;height:20px;}
+  .mot-thumb-add:hover{color:var(--text);border-color:var(--muted);}
+  .mot-thumb-add:disabled{cursor:default;color:var(--muted);}
+
+  /* One column. The pane is what's left of the screen under the nav and the tab strip, so the photo
+     takes whatever the head, the caption and the strip don't need. */
+  @media (max-width:980px){
+    .mot-slides,.mot-slides.is-bare{--mot-h:max(300px,calc(100dvh - var(--nav-h,0px) - var(--mot-rest)));--mot-rest:364px;grid-template-columns:minmax(0,1fr);gap:10px;
+      margin-bottom:-62px;}   /* gives back most of .main's bottom padding, which would only add a scroll */
+    .mot-stage{border-radius:16px;}
+    .mot-side{height:auto;gap:12px;}
+    .mot-mantra{flex-direction:row;align-items:center;justify-content:space-between;min-height:64px;}
+    .mot-mantra-text{font-size:22px;}
+    .mot-mantra-text[data-len="mid"]{font-size:19px;}
+    .mot-mantra-text[data-len="long"]{font-size:16px;}
+    .mot-mantra-acts{margin:0 -10px 0 0;}
+    .motivation-thumbs{flex:none;display:flex;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;padding:5px 16px;margin:0 -16px;}
+    .motivation-thumb,.mot-thumb-add{flex:none;width:56px;}
+  }
+  @media (max-width:760px){ .mot-slides,.mot-slides.is-bare{--mot-rest:320px;margin-bottom:-42px;} }
+  @media (prefers-reduced-motion:reduce){ .mot-layer,.mot-step span,.motivation-thumb img{transition:none;} }
+
+  /* the two sheets: #motivationMenu and #motivationPicker */
   .motivation-menu{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px;}
-  .motivation-menu-card{background:var(--raised);border:1px solid var(--edge);border-radius:18px;padding:18px;width:100%;max-width:330px;max-height:80vh;overflow-y:auto;box-shadow:var(--elev-3);}
-  .motivation-menu-group{margin-bottom:16px;}
-  .motivation-menu-label{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .motivation-menu-item{display:block;width:100%;text-align:left;font-family:inherit;font-size:14px;color:var(--text);
-    background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;padding:9px 12px;margin-bottom:6px;cursor:pointer;}
-  .motivation-menu-item:hover{border-color:var(--violet);color:var(--violet-dark);}
-  .motivation-menu-item.active{border-color:var(--violet);color:var(--violet-dark);}
+  .motivation-menu-card{background:var(--raised);border:1px solid var(--edge);border-radius:18px;padding:18px;width:100%;max-width:380px;max-height:80vh;overflow-y:auto;overscroll-behavior:contain;box-shadow:var(--elev-3);}
+  .motivation-menu-card:focus{outline:none;}
+  .motivation-menu-group{margin-bottom:20px;}
+  .motivation-menu-label{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 7px 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  /* The hairline is each row's top shadow, which the list clips off whichever row is first; rows
+     come and go with the collection type, so :first-child would often be a hidden one. */
+  .motivation-menu-list{border-radius:12px;overflow:hidden;background:var(--surface-alt);}
+  .motivation-menu-item{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:46px;box-sizing:border-box;padding:8px 14px;border:0;background:none;
+    box-shadow:0 -1px 0 var(--border);text-align:left;text-decoration:none;font-family:var(--font-ui);font-size:15px;color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;}
+  .motivation-menu-item[data-state]::after{content:attr(data-state);flex:none;font-size:14px;color:var(--muted);}
+  .motivation-menu-item.active::after{color:var(--violet-dark);font-weight:600;}
   .motivation-menu-item.danger{color:var(--danger);}
-  .motivation-menu-item.danger:hover{border-color:var(--danger);color:var(--danger);}
-  .motivation-menu-hint{font-size:12px;color:var(--muted);margin-top:7px;}
+  .motivation-menu-item:disabled{color:var(--muted);cursor:default;}
+  .motivation-menu-item:focus-visible,.mot-pick:focus-visible{outline:2px solid var(--violet);outline-offset:-2px;border-radius:12px;}
+  @media (hover:hover){ .motivation-menu-item:not(:disabled):hover{background:var(--border);} }
+  .motivation-menu-hint{font-size:13px;color:var(--muted);margin-top:7px;}
   .motivation-order-chips{display:flex;flex-wrap:wrap;gap:6px;}
-  .motivation-order-chip{font-family:inherit;font-size:13px;color:var(--text);background:var(--surface-alt);
-    border:1px solid var(--border);border-radius:999px;padding:6px 12px;cursor:pointer;}
-  .motivation-order-chip:hover{border-color:var(--violet);color:var(--violet-dark);}
-  .motivation-order-chip.active{border-color:var(--violet);background:var(--violet);color:var(--on-accent);font-weight:700;}
-  .motivation-voice-select{width:100%;font-family:inherit;font-size:13px;color:var(--text);background:var(--surface-alt);
+  .motivation-order-chip{font-family:var(--font-ui);font-size:14px;color:var(--text);background:var(--surface-alt);
+    border:0;border-radius:999px;min-height:36px;padding:0 14px;cursor:pointer;}
+  .motivation-order-chip:hover{background:var(--border);}
+  .motivation-order-chip.active{background:var(--violet);color:var(--on-accent);font-weight:600;}
+  .motivation-order-chip:focus-visible{outline:2px solid var(--violet-dark);outline-offset:2px;}
+
+  .mot-pick-list{margin:-6px -8px 18px;}
+  .mot-pick{display:flex;align-items:center;gap:13px;width:100%;padding:7px 8px;border:0;border-radius:14px;background:none;text-align:left;font-family:var(--font-ui);color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;}
+  .mot-pick:hover{background:var(--surface-alt);}
+  .mot-pick-cover{flex:none;width:52px;height:52px;border-radius:11px;overflow:hidden;background:var(--surface-alt);color:var(--muted);display:flex;align-items:center;justify-content:center;}
+  .mot-pick-cover img{width:100%;height:100%;object-fit:cover;display:block;}
+  .mot-pick-cover svg{width:22px;height:22px;}
+  .mot-pick-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;}
+  .mot-pick-text b{font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .mot-pick-text span{font-size:13px;color:var(--muted);}
+  .mot-pick > svg{flex:none;width:20px;height:20px;color:var(--violet-dark);}
+
+  /* on a phone they rise from the bottom edge, where the thumb is */
+  @media (max-width:560px){
+    .motivation-menu{padding:0;align-items:flex-end;}
+    .motivation-menu-card{max-width:none;max-height:86dvh;border-radius:18px 18px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom));animation:motSheetIn .24s cubic-bezier(.2,.8,.25,1);}
+    .motivation-menu-card select,.motivation-menu-card input{font-size:16px;}  /* or iOS zooms the page */
+  }
+  @keyframes motSheetIn{from{transform:translateY(40px);opacity:0;}}
+  @media (prefers-reduced-motion:reduce){ .motivation-menu-card{animation:none;} }
+
+  .motivation-voice-select{width:100%;margin-top:8px;font-family:inherit;font-size:13px;color:var(--text);background:var(--surface-alt);
     border:1px solid var(--border);border-radius:10px;padding:8px 10px;cursor:pointer;}
   .motivation-voice-input{width:100%;font-family:inherit;font-size:13px;color:var(--text);background:var(--surface-alt);
     border:1px solid var(--border);border-radius:10px;padding:8px 10px;}
-  .motivation-eleven{display:grid;gap:6px;}
+  .motivation-eleven{display:grid;gap:8px;margin-top:8px;}
+  .motivation-eleven .motivation-voice-select{margin-top:0;}
   .motivation-eleven .motivation-menu-hint{margin-top:0;}
   .motivation-menu-close{width:100%;}
-  .motivation-slide-area{touch-action:pan-y;}
-  .motivation-slideshow{position:relative;width:100%;aspect-ratio:4/5;max-height:520px;border-radius:18px;overflow:hidden;background:var(--surface-alt);margin-bottom:14px;}
-  .motivation-glow-wrap{position:relative;width:100%;height:100%;border-radius:18px;cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none;animation:motivationGlow 3.2s ease-in-out infinite;}
-  @keyframes motivationGlow{
-    0%,100%{box-shadow:0 0 22px 2px var(--violet-pale);}
-    50%{box-shadow:0 0 42px 10px var(--violet);}
-  }
-  .motivation-slide-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity 1s ease;-webkit-user-drag:none;}
-  .motivation-slide-img.active{opacity:1;z-index:1;}
-  /* z-index:2 puts the clip above both photo layers (the active one is z-index:1) — the cover
-     image stays underneath as the poster/fallback. Still below .motivation-dots and the mantra
-     chip, which are later siblings outside .motivation-glow-wrap. */
-  .motivation-slide-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;z-index:2;background:#000;-webkit-user-drag:none;}
-  .motivation-dots{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:2;}
-
-  /* mantra hovers as a translucent black chip over the top-left of the slideshow image, above
-     both the photo layers (z-index:1) and the dots (z-index:2). Clickable so it can be minimized
-     down to just the icon square (tap again to expand) without also triggering the
-     tap-to-reroll/advance click on the image underneath it. */
-  .motivation-mantra-overlay{
-    position:absolute;top:14px;left:14px;z-index:3;max-width:min(78%,320px);
-    display:flex;align-items:center;gap:10px;
-    background:rgba(10,10,12,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
-    border-radius:14px;padding:9px 13px;
-    cursor:pointer;-webkit-tap-highlight-color:transparent;
-  }
-  .motivation-mantra-overlay.minimized{gap:6px;}
-  .motivation-mantra-overlay.minimized .mantra-live{display:none;}
-  /* deliberately not hidden when minimized — see the comment on the button in index.html */
-  .mantra-speak-btn{flex:none;width:26px;height:26px;border-radius:8px;cursor:pointer;font-size:13px;line-height:1;
-    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#EDEDF2;
-    display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;}
-  .mantra-speak-btn:hover{background:rgba(255,255,255,.18);}
-  .motivation-dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,0.55);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:all .2s ease;}
-  .motivation-dot.active{width:18px;border-radius:4px;background:#fff;}
-  .motivation-thumbs{display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding-bottom:8px;margin-top:4px;scrollbar-width:none;-ms-overflow-style:none;}
-  .motivation-thumbs::-webkit-scrollbar{display:none;}
-  .motivation-thumb{position:relative;flex:0 0 auto;width:74px;height:74px;border-radius:10px;overflow:hidden;border:2px solid transparent;cursor:grab;-webkit-tap-highlight-color:transparent;scroll-snap-align:start;}
-  .motivation-thumb:active{cursor:grabbing;}
-  .motivation-thumb img{width:100%;height:100%;object-fit:cover;display:block;-webkit-user-drag:none;}
-  .motivation-thumb.active{border-color:var(--violet);}
-  /* Marks a thumbnail whose pin is a video. pointer-events:none so it can't swallow the click
-     that jumps to that slide, or the drag that reorders the thumbnail. */
-  .motivation-thumb-play{position:absolute;bottom:3px;left:4px;font-size:11px;line-height:1;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,0.95);pointer-events:none;}
-  .motivation-thumb.drag-over{outline:2px dashed var(--violet);outline-offset:-2px;}
-  .motivation-thumb-del{position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;border:none;background:rgba(0,0,0,0.55);color:#fff;font-size:12px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;}
-  .motivation-thumb-del:hover{background:var(--danger);}
-  /* 📌 keep-this-pin, only rendered on Pinterest-backed categories — mirrors the delete button on
-     the opposite corner. .saved is the already-in-Saved-Pins state (a ✓, nothing left to do). */
-  .motivation-thumb-keep{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;border:none;background:rgba(0,0,0,0.55);color:#fff;font-size:11px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;}
-  .motivation-thumb-keep:hover{background:var(--success);}
-  .motivation-thumb-keep.saved{background:var(--success);cursor:default;}
-  .motivation-bottom-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:18px;flex-wrap:wrap;}
-
-  /* Match the slideshow's own footprint so the empty/locked placeholder states don't collapse
-     to a short message box and shove the head/bottom-row buttons up and down as you switch
-     categories. */
-  #motivationCatEmpty{width:100%;aspect-ratio:4/5;max-height:520px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;margin-bottom:14px;}
-  #motivationCatLock{width:100%;aspect-ratio:4/5;max-height:520px;box-sizing:border-box;border-radius:18px;background:var(--surface-alt);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0;margin-bottom:14px;}
-  #motivationCatLock .empty{border:none;padding:0;background:none;}
-  #motivationCatLock .btn{margin-top:14px;}
 
   /* ---------- Motivation → Videos pane (js/motivation.js) ----------
      A player with its playlist beside it. The left column sets the height; the playlist panel is
@@ -3025,8 +3078,6 @@
     #view-jobs .add-row input{flex:1 1 auto !important;width:auto;min-width:0;}
     #view-jobs .add-row .btn{flex:none !important;width:auto;white-space:nowrap;}
     .cd-card{flex-wrap:wrap;}
-    .motivation-slideshow, #motivationCatEmpty, #motivationCatLock{aspect-ratio:3/4;max-height:60vh;border-radius:14px;}
-    .motivation-thumb{width:60px;height:60px;}
   }
 
   /* exp bar */

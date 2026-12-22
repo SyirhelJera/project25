@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=89">
+<link rel="stylesheet" href="styles.css?v=90">
 </head>
 <body>
 
@@ -65,7 +65,7 @@
     </label>
   </div>
 </div>
-<script src="js/pin.js?v=89"></script>
+<script src="js/pin.js?v=90"></script>
 
 <div id="loadScreen" class="load-screen">
   <div class="load-plane-scene">
@@ -2007,51 +2007,73 @@
       </div>
 
       <div id="motivationPaneSlideshow">
-      <!-- Deliberately just the name and one ⋯ — every action lives in #motivationMenu below, so
-           nothing competes with the image for attention. The head stays visible even with no
-           collections, since the ⋯ is the only way to create the first one. -->
-      <div class="motivation-head" id="motivationHead">
-        <span class="motivation-name" id="motivationActiveName" title="Click to switch collections"></span>
-        <button class="motivation-menu-btn" id="motivationMenuBtn" title="Options" aria-label="Options">⋯</button>
-      </div>
-
-      <!-- Always visible (unlike its children) so swiping still works to switch categories
-           even when the active one is locked or has no images yet. -->
-      <div class="motivation-slide-area" id="motivationSlideArea">
-        <div class="motivation-lock" id="motivationCatLock" style="display:none;">
-          <div class="empty">This category is locked.</div>
-          <button class="btn btn-primary btn-sm" id="motivationCatUnlockBtn">Unlock category</button>
+      <!-- The photo is the point, so nothing sits on top of it: the collection, the position and
+           the actions are in the head, the mantra is its caption, and the thumbnails follow.
+           On a wide screen the mantra and thumbnails move beside the photo (styles.css). -->
+      <div class="mot-slides" id="motSlides">
+        <div class="mot-head">
+          <button class="mot-switch" id="motivationActiveName" type="button" aria-haspopup="dialog">
+            <span class="mot-switch-line"><span class="mot-switch-name" id="motivationNameText"></span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.500 8l4.500 4.500L14.500 8"/></svg></span>
+            <span class="mot-switch-meta" id="motivationCount"></span>
+          </button>
+          <div class="mot-head-acts">
+            <!-- Pinterest collections only: copies this pin into Saved Pins before tomorrow's refresh. -->
+            <button class="mot-vid-act" id="motivationKeepBtn" type="button" style="display:none;"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.500 3.500h9v13L10 13.200 5.500 16.500z"/></svg></button>
+            <button class="mot-vid-act" id="motivationPauseBtn" type="button"></button>
+            <button class="mot-vid-act" id="motivationMenuBtn" type="button" title="Options" aria-label="Slideshow options" aria-haspopup="dialog"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4.500" cy="10" r="1.600"/><circle cx="10" cy="10" r="1.600"/><circle cx="15.500" cy="10" r="1.600"/></svg></button>
+          </div>
         </div>
 
-        <div class="motivation-slideshow" id="motivationSlideshow" style="display:none;">
-          <div class="motivation-mantra-overlay" id="mantraRow" style="display:none;" title="Click to minimize/expand">
-            <div class="today-icon">✦</div>
-            <div class="today-text mantra-live" id="mantraText"></div>
-            <!-- Stays visible when the overlay is minimized (unlike the text): hearing the mantra
-                 shouldn't require expanding it first. Hidden entirely where speechSynthesis
-                 doesn't exist — renderMantraSpeechControls() in motivation.js. -->
-            <button class="mantra-speak-btn" id="mantraSpeakBtn" title="Read this mantra aloud" aria-label="Read this mantra aloud">🔊</button>
+        <!-- Always visible (unlike its children) so swiping still works to switch collections
+             even when the active one is locked or has no images yet. -->
+        <div class="mot-stage" id="motivationSlideArea">
+          <div class="mot-stage-msg" id="motivationCatLock" style="display:none;">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2"/><path d="M6.800 9V6.500a3.200 3.200 0 0 1 6.400 0V9"/></svg>
+            <b>This collection is locked</b>
+            <button class="btn btn-primary" id="motivationCatUnlockBtn" type="button">Unlock</button>
           </div>
-          <div class="motivation-glow-wrap" id="motivationGlowWrap">
-            <img class="motivation-slide-img active" id="motivationLayerA" alt="">
-            <img class="motivation-slide-img" id="motivationLayerB" alt="">
+          <div class="mot-stage-msg" id="motivationCatEmpty" style="display:none;">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.500" y="4" width="15" height="12" rx="2"/><path d="M3 13.500l4-4 3.500 3.500 2-2 4.500 4.500"/><circle cx="13" cy="7.700" r="1.100"/></svg>
+            <b id="motivationCatEmptyText"></b>
+            <button class="btn btn-primary" id="motivationCatEmptyBtn" type="button"></button>
+          </div>
+          <div class="mot-stage-msg" id="motivationEmpty" style="display:none;">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.500" y="4" width="15" height="12" rx="2"/><path d="M3 13.500l4-4 3.500 3.500 2-2 4.500 4.500"/><circle cx="13" cy="7.700" r="1.100"/></svg>
+            <b>No collections yet</b>
+            <button class="btn btn-primary" id="motivationEmptyBtn" type="button">New collection</button>
+          </div>
+
+          <div class="mot-show" id="motivationSlideshow" style="display:none;">
+            <!-- Two layers that crossfade. Each holds the photo whole, over a blurred copy of
+                 itself that fills whatever the photo's shape leaves empty. -->
+            <div class="mot-layer is-on" id="motivationLayerA"><img class="mot-layer-bg" alt=""><img class="mot-layer-photo" alt=""></div>
+            <div class="mot-layer" id="motivationLayerB"><img class="mot-layer-bg" alt=""><img class="mot-layer-photo" alt=""></div>
             <!-- Video pins. One element reused across slides rather than one per image, layered
-                 over the two <img> layers so the pin's cover still crossfades in underneath it —
+                 over the two photo layers so the pin's cover still crossfades in underneath it —
                  which is also the fallback: if autoplay is refused this hides and the cover is
                  already there. No `loop` (the `ended` event is what advances the slideshow) and
                  preload="none" so merely passing through a video slide fetches nothing. -->
-            <video class="motivation-slide-video" id="motivationVideo" muted playsinline webkit-playsinline preload="none" style="display:none;"></video>
+            <video class="mot-show-video" id="motivationVideo" muted playsinline webkit-playsinline preload="none" style="display:none;"></video>
+            <!-- The whole photo is two buttons: the left third goes back, the rest goes on. -->
+            <button class="mot-step is-prev" id="motivationPrevBtn" type="button" aria-label="Previous photo"><span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg></span></button>
+            <button class="mot-step is-next" id="motivationNextBtn" type="button" aria-label="Next photo"><span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></span></button>
+            <!-- Fills over the time the slide has left; empty while paused. -->
+            <div class="mot-progress" aria-hidden="true"><i id="motivationProgress"></i></div>
           </div>
-          <div class="motivation-dots" id="motivationDots"></div>
         </div>
-        <div class="empty" id="motivationCatEmpty" style="display:none;">No images in this category yet.</div>
-      </div>
 
-      <div class="empty" id="motivationEmpty" style="display:none;">No collections yet — open ⋯ to add one.</div>
-      <div class="motivation-thumbs" id="motivationThumbs"></div>
-
-      <div class="motivation-bottom-row">
-        <div class="img-row" id="motivationUploadRow" style="display:none;"><label>+ Upload<input type="file" accept="image/*" id="motivationUploadInput" style="display:none;"></label></div>
+        <div class="mot-side">
+          <div class="mot-mantra" id="mantraRow" style="display:none;">
+            <p class="mot-mantra-text" id="mantraText"></p>
+            <div class="mot-mantra-acts">
+              <!-- Hidden entirely where no voice exists — renderMantraSpeechControls() in motivation.js. -->
+              <button class="mot-vid-act" id="mantraSpeakBtn" type="button" title="Read this mantra aloud" aria-label="Read this mantra aloud"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.500 8v4h2.700l3.800 3.200V4.800L6.200 8zM13 7.500a3.500 3.500 0 0 1 0 5M15.200 5.200a6.800 6.800 0 0 1 0 9.600"/></svg></button>
+              <button class="mot-vid-act" id="mantraNextBtn" type="button" title="Another mantra" aria-label="Show another mantra"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.900-4.400M16.200 3v3.300h-3.300"/></svg></button>
+            </div>
+          </div>
+          <div class="motivation-thumbs" id="motivationThumbs"></div>
+        </div>
+        <input type="file" accept="image/*" multiple id="motivationUploadInput" style="display:none;">
       </div>
       </div><!-- /#motivationPaneSlideshow -->
 
@@ -2099,41 +2121,42 @@
         </div>
       </div>
 
-      <!-- Everything that used to sit in a row above the slideshow. Same button ids as before, so
-           renderMotivation() keeps driving their labels/visibility exactly as it did inline. -->
+      <!-- What the slideshow can do, in two sheets. This one is about what's on screen; the
+           collections themselves (picking, ordering, adding) are #motivationPicker below. The
+           slideshow holds still while either is open, so "this photo" can't change under you.
+           data-state is the setting's current value, drawn at the end of the row by CSS. -->
       <div class="motivation-menu" id="motivationMenu" style="display:none;">
-        <div class="motivation-menu-card">
-          <div class="motivation-menu-group" id="motivationMenuCatGroup">
-            <div class="motivation-menu-label" id="motivationMenuCatLabel">This collection</div>
-            <button class="motivation-menu-item" id="motivationRenameCatBtn">Rename collection</button>
-            <button class="motivation-menu-item" id="motivationCatPinFirstBtn" title="Show this collection first when you open the Motivation tab">📌 Pin as default</button>
-            <button class="motivation-menu-item" id="motivationSyncPinterestBtn" style="display:none;" title="Pull a fresh set of random pins now">🔄 Refresh pins</button>
-            <button class="motivation-menu-item" id="motivationDiscoverBtn" style="display:none;" title="Show pins you have never saved, from the creators behind the pins you did save">✨ Discover new pins</button>
-            <button class="motivation-menu-item" id="motivationHomeFeedBtn" style="display:none;" title="Read your real Pinterest home feed through the local helper on this machine">🏠 Home feed sign-in…</button>
-            <button class="motivation-menu-item" id="motivationKeywordsBtn" style="display:none;" title="Only show pins matching these words — put a minus in front of a word to block it instead">🔎 Keywords…</button>
-            <button class="motivation-menu-item" id="motivationPinterestUserBtn" style="display:none;">Change Pinterest user</button>
-            <button class="motivation-menu-item" id="motivationCatPinBtn">Set collection PIN</button>
-            <button class="motivation-menu-item" id="motivationCatLockNowBtn" style="display:none;">Lock this collection now</button>
-            <button class="motivation-menu-item danger" id="motivationDelCatBtn">Delete collection</button>
+        <div class="motivation-menu-card" role="dialog" aria-modal="true" aria-label="Slideshow options" tabindex="-1">
+          <div class="motivation-menu-group" id="motivationMenuPhotoGroup">
+            <div class="motivation-menu-label">This photo</div>
+            <div class="motivation-menu-list">
+              <a class="motivation-menu-item" id="motivationOpenPinBtn" target="_blank" rel="noopener noreferrer" style="display:none;">Open on Pinterest</a>
+              <button class="motivation-menu-item danger" id="motivationDelImgBtn" type="button">Remove photo</button>
+            </div>
           </div>
 
-          <!-- Order of the collections themselves (the swipe / click-the-name cycle). Chips rather
-               than menu items so picking one leaves the menu open and you can see the ✓ move; the
-               pinned collection is lifted to the front whichever of these is chosen. -->
-          <div class="motivation-menu-group">
-            <div class="motivation-menu-label">Collection order</div>
-            <div class="motivation-order-chips" id="motivationOrderChips">
-              <button class="motivation-order-chip" data-order="added">Added</button>
-              <button class="motivation-order-chip" data-order="name">A–Z</button>
-              <button class="motivation-order-chip" data-order="nameDesc">Z–A</button>
-              <button class="motivation-order-chip" data-order="images">Most photos</button>
+          <div class="motivation-menu-group" id="motivationMenuCatGroup">
+            <div class="motivation-menu-label" id="motivationMenuCatLabel">This collection</div>
+            <div class="motivation-menu-list">
+              <button class="motivation-menu-item" id="motivationUploadBtn" type="button">Upload photos</button>
+              <button class="motivation-menu-item" id="motivationSyncPinterestBtn" type="button" style="display:none;" title="Pull a fresh set of random pins now">Refresh pins</button>
+              <button class="motivation-menu-item" id="motivationDiscoverBtn" type="button" style="display:none;" title="Show pins you have never saved, from the creators behind the pins you did save">Discover new pins</button>
+              <button class="motivation-menu-item" id="motivationHomeFeedBtn" type="button" style="display:none;" title="Read your real Pinterest home feed through the local helper on this machine">Home feed</button>
+              <button class="motivation-menu-item" id="motivationKeywordsBtn" type="button" style="display:none;" title="Only show pins matching these words — put a minus in front of a word to block it instead">Keywords</button>
+              <button class="motivation-menu-item" id="motivationPinterestUserBtn" type="button" style="display:none;">Change Pinterest user</button>
+              <button class="motivation-menu-item" id="motivationRenameCatBtn" type="button">Rename</button>
+              <button class="motivation-menu-item" id="motivationCatPinFirstBtn" type="button" title="Show this collection first when you open the Motivation tab">Open this one first</button>
+              <button class="motivation-menu-item" id="motivationCatPinBtn" type="button">Set collection PIN</button>
+              <button class="motivation-menu-item" id="motivationCatLockNowBtn" type="button" style="display:none;">Lock this collection now</button>
+              <button class="motivation-menu-item danger" id="motivationDelCatBtn" type="button">Delete collection</button>
             </div>
-            <div class="motivation-menu-hint">📌 A pinned collection always shows first.</div>
           </div>
 
           <div class="motivation-menu-group" id="motivationSpeechGroup">
             <div class="motivation-menu-label">Mantra</div>
-            <button class="motivation-menu-item" id="motivationSpeakMantraBtn" data-keep-menu title="Read each new mantra aloud when you tap the photo">🔇 Read mantra aloud: Off</button>
+            <div class="motivation-menu-list">
+              <button class="motivation-menu-item" id="motivationSpeakMantraBtn" type="button" data-keep-menu title="Read each new mantra aloud when you tap the photo">Read each new one aloud</button>
+            </div>
             <select class="motivation-voice-select" id="mantraEngineSelect" aria-label="Mantra voice engine">
               <option value="browser">Browser voice (free)</option>
               <option value="elevenlabs">ElevenLabs voice</option>
@@ -2147,18 +2170,37 @@
           </div>
 
           <div class="motivation-menu-group">
-            <div class="motivation-menu-label">Add</div>
-            <button class="motivation-menu-item" id="addMotivationCategoryBtn">+ New collection</button>
-            <button class="motivation-menu-item" id="addPinterestCategoryBtn" title="A collection that pulls 25 random pins from your Pinterest, fresh every day">📌 New Pinterest collection</button>
-          </div>
-
-          <div class="motivation-menu-group">
             <div class="motivation-menu-label">Privacy</div>
-            <button class="motivation-menu-item" id="motivationPinBtn">Set PIN</button>
-            <button class="motivation-menu-item" id="motivationLockBtn" style="display:none;">Lock tab now</button>
+            <div class="motivation-menu-list">
+              <button class="motivation-menu-item" id="motivationPinBtn" type="button">Set PIN</button>
+              <button class="motivation-menu-item" id="motivationLockBtn" type="button" style="display:none;">Lock tab now</button>
+            </div>
           </div>
 
-          <button class="btn btn-ghost btn-sm motivation-menu-close" id="motivationMenuCloseBtn">Close</button>
+          <button class="btn btn-ghost motivation-menu-close" id="motivationMenuCloseBtn" type="button">Close</button>
+        </div>
+      </div>
+
+      <div class="motivation-menu" id="motivationPicker" style="display:none;">
+        <div class="motivation-menu-card" role="dialog" aria-modal="true" aria-label="Collections" tabindex="-1">
+          <div class="mot-pick-list" id="motivationPickerList"></div>
+          <div class="motivation-menu-group" id="motivationOrderGroup">
+            <div class="motivation-menu-label">Order</div>
+            <div class="motivation-order-chips" id="motivationOrderChips">
+              <button class="motivation-order-chip" type="button" data-order="added">Added</button>
+              <button class="motivation-order-chip" type="button" data-order="name">A–Z</button>
+              <button class="motivation-order-chip" type="button" data-order="nameDesc">Z–A</button>
+              <button class="motivation-order-chip" type="button" data-order="images">Most photos</button>
+            </div>
+          </div>
+          <div class="motivation-menu-group">
+            <div class="motivation-menu-label">Add</div>
+            <div class="motivation-menu-list">
+              <button class="motivation-menu-item" id="addMotivationCategoryBtn" type="button">New collection</button>
+              <button class="motivation-menu-item" id="addPinterestCategoryBtn" type="button" title="A collection that pulls 25 random pins from your Pinterest, fresh every day">New Pinterest collection</button>
+            </div>
+          </div>
+          <button class="btn btn-ghost motivation-menu-close" id="motivationPickerCloseBtn" type="button">Close</button>
         </div>
       </div>
     </div>
@@ -2849,41 +2891,41 @@
   </div>
 </div>
 
-<script src="js/core.js?v=89"></script>
-<script src="js/persistence.js?v=89"></script>
-<script src="js/protecteddays.js?v=89"></script>
-<script src="js/nav.js?v=89"></script>
-<script src="js/goals.js?v=89"></script>
-<script src="js/habits.js?v=89"></script>
-<script src="js/countdowns.js?v=89"></script>
-<script src="js/settings.js?v=89"></script>
-<script src="js/subtaborder.js?v=89"></script>
-<script src="js/backups.js?v=89"></script>
-<script src="js/access.js?v=89"></script>
-<script src="js/mantras.js?v=89"></script>
-<script src="js/motivation.js?v=89"></script>
-<script src="js/music.js?v=89"></script>
-<script src="js/checklists.js?v=89"></script>
-<script src="js/notes.js?v=89"></script>
+<script src="js/core.js?v=90"></script>
+<script src="js/persistence.js?v=90"></script>
+<script src="js/protecteddays.js?v=90"></script>
+<script src="js/nav.js?v=90"></script>
+<script src="js/goals.js?v=90"></script>
+<script src="js/habits.js?v=90"></script>
+<script src="js/countdowns.js?v=90"></script>
+<script src="js/settings.js?v=90"></script>
+<script src="js/subtaborder.js?v=90"></script>
+<script src="js/backups.js?v=90"></script>
+<script src="js/access.js?v=90"></script>
+<script src="js/mantras.js?v=90"></script>
+<script src="js/motivation.js?v=90"></script>
+<script src="js/music.js?v=90"></script>
+<script src="js/checklists.js?v=90"></script>
+<script src="js/notes.js?v=90"></script>
 <!-- the app's other free-text surface, and its fourth storage resource; not a tab, so
      nothing in renderAll() or the nav ever touches it -->
-<script src="js/scratch.js?v=89"></script>
-<script src="js/finance.js?v=89"></script>
-<script src="js/wishlist.js?v=89"></script>
-<script src="js/jobs.js?v=89"></script>
-<script src="js/fitness.js?v=89"></script>
-<script src="js/valorant.js?v=89"></script>
-<script src="js/clock.js?v=89"></script>
+<script src="js/scratch.js?v=90"></script>
+<script src="js/finance.js?v=90"></script>
+<script src="js/wishlist.js?v=90"></script>
+<script src="js/jobs.js?v=90"></script>
+<script src="js/fitness.js?v=90"></script>
+<script src="js/valorant.js?v=90"></script>
+<script src="js/clock.js?v=90"></script>
 <!-- the Time tab's third pane, kept next to clock.js; showTimeSubTab() in countdowns.js reveals it -->
-<script src="js/calendar.js?v=89"></script>
+<script src="js/calendar.js?v=90"></script>
 <!-- after valorant.js: showGameSubTab() calls renderValorant() and syncValLivePolling() -->
-<script src="js/tft.js?v=89"></script>
+<script src="js/tft.js?v=90"></script>
 <!-- after notes.js: the History pane renders saved answers through renderMarkdown() -->
-<script src="js/board.js?v=89"></script>
+<script src="js/board.js?v=90"></script>
 <!-- after every feature file: it reads their helpers (totalExp, calcStreak, moneyGoalSaved,
      tftSortedEntries, …) rather than re-deriving any number of its own -->
-<script src="js/insights.js?v=89"></script>
-<script src="js/main.js?v=89"></script>
+<script src="js/insights.js?v=90"></script>
+<script src="js/main.js?v=90"></script>
 <script>
   if('serviceWorker' in navigator){
     window.addEventListener('load', () => {

@@ -482,10 +482,15 @@
     if(!state.mantras.length){ el('mantraRow').style.display='none'; return; }
     el('mantraRow').style.display='flex';
     if(mantraIdx < 0 || mantraIdx >= state.mantras.length) mantraIdx = Math.floor(Math.random()*state.mantras.length);
-    el('mantraText').textContent = state.mantras[mantraIdx].text;
+    el('mantraNextBtn').style.display = state.mantras.length > 1 ? '' : 'none';
+    const node = el('mantraText'), text = state.mantras[mantraIdx].text;
+    if(node.textContent === text) return;
+    node.textContent = text;
+    node.dataset.len = text.length > 90 ? 'long' : text.length > 44 ? 'mid' : 'short'; // sets the type size
+    if(node.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      node.animate([{ opacity:0, transform:'translateY(5px)' }, { opacity:1, transform:'none' }], { duration:220, easing:'ease-out' });
   }
-  // rerolled by clicking the motivation slideshow image (see motivation.js's motivationGlowWrap
-  // click handler) rather than a dedicated button
+  // rerolled by tapping the photo (tapMotivationSlide() in motivation.js) or the button beside it
   function rerollMantra(){
     const n = state.mantras.length;
     if(!n) return;

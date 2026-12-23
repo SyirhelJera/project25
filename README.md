@@ -1181,7 +1181,7 @@ A leaderboard for one player: this week against every past week (`js/weekboard.j
 - **This week is ranked against past weeks as they stood on the same weekday.** On a Thursday that is everyone's Monday to Thursday, with today counting from the first tick. By Sunday it is the final standing.
 - **A day with no record scores 0** once tracking has begun. Momentum skips such a day as unknown; a race can't, or a week with one good day in it would sit at 100%.
 - **Left out:** days with no dailies, protected days (unless perfect), past weeks with fewer than `WB_MIN_DAYS` (4) counted days, and the week tracking began in if it began part-way.
-- **Known gap:** a tick made from the iPhone "25 Dailies" widget updates the checklist but not `dailyActivity`, which only the app writes on save. Ticks made there after the app's last save of the day are missing from that day's score, here and in Momentum and the heat map.
+- **It has a Home Screen twin**, the "Week Race" widget (a Claude widget, not part of this repo). It reads `dailyActivity`, `protectedDays` and `checklists` from the shared row, never writes, and carries a copy of `weekBoard()`'s rules: change the scoring here and that widget needs the same change.
 
 ### Access log
 

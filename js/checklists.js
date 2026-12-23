@@ -178,6 +178,7 @@
         const outgoingRange = resetPeriodRange(c.resetFreq, c.lastResetKey);
         const periodExcused = !!(outgoingRange && dateRangeOverlapsProtected(outgoingRange[0], outgoingRange[1]));
         c.items.forEach(it=>{
+          easeUndoCount(it);
           if(it.done) it.missStreak = 0;
           else if(!periodExcused) it.missStreak = (it.missStreak||0) + 1;
           it.done = false;
@@ -265,6 +266,12 @@
   const GATE_STRIKES = 3;
   function isItemStruggling(it){
     return ((it.skipCount||0) + (it.undoCount||0)) >= GATE_STRIKES;
+  }
+  // Every reset an item reaches while still done takes one off undoCount, so a gate can be worked
+  // off. Not done in setItemDone(), where skipCount is: an undo can only follow a tick, so a tick
+  // that cancelled one would keep the count from ever reaching GATE_STRIKES.
+  function easeUndoCount(it){
+    if(it.done && it.undoCount) it.undoCount = Math.max(0, it.undoCount - 1);
   }
   // the item (if any) currently blocking the rest of its checklist. Locked (failed-today) items
   // are excluded — they can't be resolved except by a reset, which clears every other item too,
@@ -477,6 +484,12 @@
       el('playProgress').textContent = 'Task '+(doneCt+1)+' of '+c.items.length;
       sourceEl.style.display = 'none';
     }
+    // say why a gate item is up, or being moved onto one looks like the ✓ went missing
+    const gate = getGateItem(c);
+    if(gate && gate.id === it.id && c.items.some(i=>i.id!==it.id && !i.done && !isItemLocked(i))){
+      sourceEl.textContent = (combined ? c.name+' · ' : '')+'🔒 Do this first, it unlocks the rest';
+      sourceEl.style.display = '';
+    }
     el('playTaskText').textContent = it.text;
     const shuffleCt = playShuffleCandidates().length;
     const shuffleBtn = el('playShuffleBtn');
@@ -510,14 +523,33 @@
     const { c, it } = refs;
     const elapsedSec = Math.round((Date.now() - state.playSession.startedAt)/1000);
     if(!setItemDone(c, it, true)){
-      // this task got queued ahead of a gated one (e.g. via the combined-checklists queue) —
-      // bounce back to the gate item instead of silently completing something else first.
+      // another item gates this one (it was skipped, or sits later in the list) — switch to it.
       const gate = getGateItem(c);
-      if(gate){ state.playSession.itemId = gate.id; renderChecklists(); }
+      if(gate) switchPlayToGate(c, it, gate);
       return;
     }
     renderChecklists(); renderHabits(); updateExpUI();
     advancePlaySession(c, it, { text: it.text, elapsedSec, checklistId: c.id });
+  }
+
+  // Moves the session onto the gate item, with its own fresh timer, and redraws the card: without
+  // the redraw the next ✓ would land on the gate while the old task was still on screen. A combined
+  // session puts the refused task back at the front of its queue, since it was already shifted off;
+  // a single checklist finds it again by list order.
+  function switchPlayToGate(c, it, gate){
+    const s = state.playSession;
+    if(s.combined){
+      const queue = s.queue || [];
+      const rest = queue.filter(q=>!(q.checklistId===c.id && q.itemId===gate.id));
+      // a gate that was already skipped this session is an extra task on top of the original count
+      if(rest.length === queue.length) s.totalCt++;
+      s.queue = [{ checklistId: c.id, itemId: it.id }].concat(rest);
+    }
+    s.itemId = gate.id;
+    s.startedAt = Date.now();
+    s.durationSec = (gate.durationMin||5)*60;
+    save();
+    renderPlayOverlay();
   }
 
   // "come back to this later" — leaves the item undone (no XP, no habit-link change) but
@@ -955,7 +987,7 @@
       const resetBtn = top.querySelector('[data-act="reset"]');
       if(resetBtn) resetBtn.addEventListener('click', ()=>{
         if(!window.confirm('Reset all items in "'+c.name+'"? This marks every item as not done.')) return;
-        c.items.forEach(it=>{ it.done = false; it.failed = false; });
+        c.items.forEach(it=>{ easeUndoCount(it); it.done = false; it.failed = false; });
         save(); renderChecklists(); renderHabits(); updateExpUI();
       });
       const delBtn = top.querySelector('.del-goal');

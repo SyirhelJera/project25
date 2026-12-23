@@ -116,9 +116,11 @@ state = {
                                        // a note unreachable from the roots and so invisible.
                                        // Like `jobs`, this key does NOT live in the shared row —
                                        // it has its own resource, see "Persistence" below.
-  checklists: [ { id, name, items:[{id,text,done,durationMin,skipCount,missStreak}], resetFreq,
+  checklists: [ { id, name, items:[{id,text,done,durationMin,skipCount,undoCount,missStreak}], resetFreq,
                   lastResetKey, linkedHabitId, group } ],
-                                       // skipCount = lifetime times skipped in a Play Session;
+                                       // skipCount = times skipped in a Play Session, less one
+                                       // per tick; undoCount = times unticked, less one per reset
+                                       // reached while done. Together >= 3 gates the checklist;
                                        // missStreak = consecutive reset periods left undone at
                                        // reset time — both feed the Checklists tab's "struggling
                                        // tasks" panel (getStrugglingItems() in checklists.js).

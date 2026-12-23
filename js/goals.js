@@ -709,8 +709,11 @@
          outside-click listener is in the CAPTURE phase for the same reason the reminder's is, and
          a listener the calendar adds while this click is still being dispatched does not see it
          (a target's listener list is fixed when dispatch reaches it), so one click can't close both.
-       · It never shows without something to say: no pinned countdown, a countdown already past, or
-         nothing counted yet (momentumHtml() returns '') and the calendar simply goes first. */
+       · The week board (js/weekboard.js) leads the card, above Momentum: where this week stands
+         against your past ones and what today would do about it. The two are independent, so
+         either one alone still opens the popup.
+       · It never shows without something to say: no week board AND no momentum (no pinned countdown,
+         one already past, or nothing counted yet) and the calendar simply goes first. */
   let momPopupDone = false;
   let momPopupOpen = false;
   const momPopupQueue = [];
@@ -725,20 +728,21 @@
     momPopupDone = true;
     const pop = el('momPopup'); if(!pop) return;
     const c = (state.countdowns || []).find(x=> x.pinned);
-    if(!c) return;
-    const diff = daysLeft(c.date);
-    if(diff < 0) return;
-    const inner = momentumHtml(c, 'gMomPop');
-    if(!inner) return;
+    const diff = c ? daysLeft(c.date) : -1;
+    const mom = diff >= 0 ? momentumHtml(c, 'gMomPop') : '';
+    // the typeof guard is the stale-shell case, as in noteLevelChange()'s helpers: a cached
+    // index.html that doesn't load js/weekboard.js must still get its Momentum popup
+    const week = typeof weekBoardPopupHtml === 'function' ? weekBoardPopupHtml() : '';
+    if(!mom && !week) return;
     pop.innerHTML = '<div class="pop-card mom-pop-card" role="dialog" aria-modal="true" aria-labelledby="momPopTitle">'
       + '<div class="pop-head"><div><div class="pop-title" id="momPopTitle"></div>'
-      +   '<div class="mom-pop-days">' + (diff === 0 ? 'Today' : diff === 1 ? '1 day left' : diff + ' days left') + '</div></div>'
+      +   (mom ? '<div class="mom-pop-days">' + (diff === 0 ? 'Today' : diff === 1 ? '1 day left' : diff + ' days left') + '</div>' : '') + '</div>'
       +   '<button type="button" class="pop-close" aria-label="Close">' + POP_CLOSE_ICON + '</button>'
       + '</div>'
-      + inner
+      + week + mom
       + '</div>';
     // set rather than interpolated: the label is user text, and escapeHtml() leaves quotes alone
-    el('momPopTitle').textContent = c.label || 'Countdown';
+    el('momPopTitle').textContent = mom ? (c.label || 'Countdown') : 'This week';
     pop.style.display = '';
     momPopupOpen = true;
     const scrim = el('calBubbleScrim'); if(scrim) scrim.classList.add('is-on');
@@ -768,6 +772,8 @@
   function onMomPopupKey(e){ if(e.key === 'Escape') closeMomentumPopup(); }
   el('momPopup').addEventListener('click', e=>{
     if(e.target.closest('.pop-close')) closeMomentumPopup();
+    // the week board's way through to the whole table, which leads the Insights tab
+    else if(e.target.closest('[data-wb-open]')){ closeMomentumPopup(); insGoTo('insights'); }
   });
 
   /* Perfect / Showed up / Wasted totals (plus Days left) under the map (mosaicDayCounts() in js/countdowns.js

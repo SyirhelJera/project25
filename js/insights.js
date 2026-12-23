@@ -526,7 +526,8 @@
     const body = el('insBody');
     if(!body) return;
 
-    const html = insSection('Today', insTodayTiles(), 'ins-today')
+    const html = insSection('This week', [weekBoardCardHtml()], 'ins-week')   // js/weekboard.js
+      + insSection('Today', insTodayTiles(), 'ins-today')
       + insSection('Trends', [insNetWorthCard(), insWeightCard(), insHabitConsistencyCard(), insDailyActivityCard()], 'ins-grid')
       + insSection('Pipelines', [insGoalsCard(), insMoneyCard(), insJobsCard(), insCountdownsCard()], 'ins-grid')
       + insSection('Games', [insValorantCard(), insTftCard()], 'ins-grid');
@@ -571,6 +572,7 @@
       // deep link — otherwise picking an account would also navigate away from the tab
       const chip = target.closest('[data-ins-val-acct]');
       if(chip){ insPickValAccount(chip.dataset.insValAcct); return true; }
+      if(target.closest('[data-wb-all]')){ toggleWeekBoardAll(); return true; }
       const go = target.closest('[data-ins-go]');
       if(!go) return false;
       insGoTo(go.dataset.insGo, go.dataset.insSub || '');
@@ -581,7 +583,7 @@
       if(e.key !== 'Enter' && e.key !== ' ') return;
       // the chips are real <button>s — the browser already turns Enter/Space into a click on them,
       // so handling the keydown here too would switch the account twice
-      if(e.target.closest && e.target.closest('[data-ins-val-acct]')) return;
+      if(e.target.closest && e.target.closest('button')) return;
       if(fire(e.target)) e.preventDefault();   // Space would otherwise scroll the page
     });
   })();

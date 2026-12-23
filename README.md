@@ -20,7 +20,7 @@ Project 25 is organized into tabs (left sidebar), each a self-contained tracker:
 | **Time** | Three panes behind a toggle. *Clock*: a live analog dial mapped to the current 12-hour half, with an optional fasting eating-window ring and custom time blocks (Sleep, Work, Gym…) drawn as colored wedges; the sidebar carries a chip for the block you're in right now. *Countdowns*: days-remaining widgets for arbitrary dates; one can be pinned to show on the Goals page. *Calendar*: a read-only agenda of your real Google Calendar, grouped by day — see "Google Calendar" below. |
 | **Mantras** | Short phrases; one is shown (rerollable) on the Goals page each day. |
 | **Board** | A personal board of advisers — a roster of AI personas (Truth-Teller, Pragmatist, Visionary, Health Anchor, Outsider, plus eight more to hire and any number you write yourself), a prompt maker that turns a decision into one block of markdown, and a log of past consults with the answer pasted back. Nothing here calls a model: it builds the prompt and hands it to whichever AI tool you already use. See "Board of Advisers" below. |
-| **Insights** | The one cross-tracker view — every other tab answers "how is *this* going", this one answers "how am I doing". Four sections of summary cards: *Today* (level/XP, habits done, dailies done, and a "needs you" count), *Trends* (net worth, weight, habit consistency and daily activity, each a headline figure with a ▲▼ delta and a 90-day sparkline), *Pipelines* (goal completion, money goals/debts/subscriptions, the job funnel, the next countdowns) and *Games* (Valorant RR — with a chip row to pick which tracked account the card reads, defaulting to whichever one the Valorant tab has selected — and TFT LP with progress toward your goal rank). Every card is a doorway: it summarises, then links into the tab that owns the data, where the real chart lives. Nothing here is a new number — each figure is read through the owning tab's own helper, so the two can never disagree. Read-only; it never writes to `state`. |
+| **Insights** | The one cross-tracker view — every other tab answers "how is *this* going", this one answers "how am I doing". It opens with the *week board* (this week ranked against every past week, see "Week board" below), then four sections of summary cards: *Today* (level/XP, habits done, dailies done, and a "needs you" count), *Trends* (net worth, weight, habit consistency and daily activity, each a headline figure with a ▲▼ delta and a 90-day sparkline), *Pipelines* (goal completion, money goals/debts/subscriptions, the job funnel, the next countdowns) and *Games* (Valorant RR — with a chip row to pick which tracked account the card reads, defaulting to whichever one the Valorant tab has selected — and TFT LP with progress toward your goal rank). Every card is a doorway: it summarises, then links into the tab that owns the data, where the real chart lives. Nothing here is a new number — each figure is read through the owning tab's own helper, so the two can never disagree. Read-only; it never writes to `state`. |
 | **Settings** | Theme (light/dark/iOS light/iOS dark), net worth display currency, protected days (vacation/sick/event — exempts Habits streaks and Checklists miss-streaks, and rings those days on the habit calendars and the Goals heat map in a configurable color), backup restore, and the **access log** — every device this dashboard has been opened on and roughly where from. See "Access log" below. |
 
 **Gamification layer:** completing goals and checklist items earns XP (weighted by goal tier) that drives a level shown on the profile card. Net worth = a manually-entered figure + everything tracked in Finance. The Net Worth and Fitness Level rows each carry a ▲/▼ trend marker (`trendMarker()` in `js/core.js`) — net worth against the newest `netWorthHistory` point from an earlier day, fitness against the previous `weightLog` entry. Arrow direction and color are independent: rising net worth is a green ▲, but rising weight is a red ▲ and losing weight a green ▼.
@@ -1173,6 +1173,16 @@ That is a deliberate choice rather than a missing feature. The app already has o
 
 Consults ride in the shared `app_data` row, which is why they are capped at 25 rather than kept forever — every save re-uploads that blob whole, and a consult carries a full prompt plus a pasted answer. The cap is `BOARD_SESSION_CAP` in `js/core.js` and is enforced both when saving and when loading.
 
+### Week board
+
+A leaderboard for one player: this week against every past week (`js/weekboard.js`). It leads the opening popup, above Momentum, and the Insights tab. It is derived entirely from `state.dailyActivity`, so it needs no state key, no migration and no write.
+
+- **A week scores the average of its days' dailies completion**, Monday to Sunday. A share, not a tick count, so changing how many dailies you have doesn't tilt the board.
+- **This week is ranked against past weeks as they stood on the same weekday.** On a Thursday that is everyone's Monday to Thursday, with today counting from the first tick. By Sunday it is the final standing.
+- **A day with no record scores 0** once tracking has begun. Momentum skips such a day as unknown; a race can't, or a week with one good day in it would sit at 100%.
+- **Left out:** days with no dailies, protected days (unless perfect), past weeks with fewer than `WB_MIN_DAYS` (4) counted days, and the week tracking began in if it began part-way.
+- **Known gap:** a tick made from the iPhone "25 Dailies" widget updates the checklist but not `dailyActivity`, which only the app writes on save. Ticks made there after the app's last save of the day are missing from that day's score, here and in Momentum and the heat map.
+
 ### Access log
 
 Settings → Data → **Access log**: every device this dashboard has been opened on, and roughly where from. It exists because this app's data row is **unauthenticated** — anyone with the link can read and write it (see "Persistence — two modes, no auth") — so "has anyone but me opened this?" previously had no answer at all. Everything lives in `js/access.js`; the log itself is `state.access.log` in the shared row.
@@ -1361,6 +1371,7 @@ js/
   goals.js / habits.js / finance.js / fitness.js / valorant.js / motivation.js /
   checklists.js / notes.js / countdowns.js / mantras.js / backups.js / settings.js
   insights.js
+  weekboard.js                      you vs. your past weeks — the opening popup's lead and the top of Insights (read-only)
   access.js                         Settings → Data → Access log: records this visit's device + rough location, renders the list
                                      one file per feature tab
 supabase/functions/

@@ -5,7 +5,7 @@
    this worker deliberately leaves supabase.co requests alone so load()/save()
    see real network failures instead of a stale cached API response.
 ------------------------------------------------- */
-const SHELL_CACHE = 'p25-shell-v95';
+const SHELL_CACHE = 'p25-shell-v96';
 // Bumped to v2 alongside adding pinimg.com to LIVE_DATA_HOSTS below: the activate handler
 // deletes every cache not in CURRENT_CACHES, so renaming this is what reclaims the Pinterest
 // images an earlier build had already written into it.
@@ -152,7 +152,10 @@ async function networkFirst(req, cacheName, fallbackUrl) {
 
 async function cacheFirst(req, cacheName) {
   const cache = await caches.open(cacheName);
-  const cached = await cache.match(req);
+  // caches.match() as well, because install puts supabase-js and the font stylesheet in SHELL_CACHE.
+  // Looking only in the runtime cache left them there unused: a first reopen offline had no
+  // supabase-js, and the app couldn't even show the copy of the data it keeps on the device.
+  const cached = (await cache.match(req)) || (await caches.match(req, { ignoreVary: true }));
   if (cached) return cached;
   const res = await fetch(req);
   if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());

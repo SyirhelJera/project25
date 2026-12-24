@@ -158,6 +158,7 @@
       card.querySelector('.del-goal').addEventListener('click', ()=>{ state.countdowns = state.countdowns.filter(x=>x.id!==c.id); save(); renderCountdowns(); if(typeof renderGoals==='function') renderGoals(); });
       card.querySelector('.rename-btn').addEventListener('click', ()=>{
         const nameEl = card.querySelector('.cd-name');
+        if(!nameEl) return; // already renaming: tapping a button doesn't blur the field on an iPhone
         const input = document.createElement('input');
         input.type = 'text'; input.className = 'rename-input'; input.maxLength = 60; input.value = c.label;
         nameEl.replaceWith(input);

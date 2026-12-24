@@ -55,7 +55,8 @@
       + '<button class="btn btn-sm btn-primary" id="conflictReloadBtn">Reload to see their changes</button>'
       + '<button class="btn btn-sm btn-ghost" id="conflictForceBtn">Keep my changes (overwrite theirs)</button>'
       + '</div>';
-    el('conflictReloadBtn').addEventListener('click', ()=> window.location.reload());
+    // choosing theirs is choosing to drop this edit, so load() must not offer it back
+    el('conflictReloadBtn').addEventListener('click', ()=>{ forgetUnsynced(SHARED_ROW_ID); window.location.reload(); });
     el('conflictForceBtn').addEventListener('click', async ()=>{ await save(true); });
   }
   function hideConflictBanner(){
@@ -67,13 +68,15 @@
   /* ---------- offline data cache ----------
      Mirrors the last known-good state into localStorage so the app has something
      to show when Supabase (or window.storage) can't be reached — e.g. no signal
-     on the iPhone, or the desktop browser is offline. This is a read fallback,
-     not a sync engine: save() still uses the existing optimistic-concurrency
-     check (lastKnownUpdatedAt) once connectivity returns, so a stale offline
-     copy can never silently clobber a newer save made elsewhere.
+     on the iPhone, or the desktop browser is offline. What makes an edit in it
+     outlive the page is the "unsynced edits" block below; save() still uses the
+     optimistic-concurrency check (lastKnownUpdatedAt), so a stale offline copy
+     can never silently clobber a newer save made elsewhere.
   ---------------------------------------- */
   const OFFLINE_CACHE_KEY = 'p25-offline-data';
+  // The copy just read from the server. An edit on its way out goes through mirrorUnsynced().
   function cacheStateLocally(){
+    if(keepUnsyncedMirror(SHARED_ROW_ID)) return;
     // updatedAt travels with the snapshot so a fresh offline load can restore it into
     // lastKnownUpdatedAt below — without it, the first save() after reconnecting would
     // fall through to the unconditional upsert branch and could clobber a newer remote save.
@@ -86,6 +89,164 @@
       return raw ? JSON.parse(raw) : null;
     }catch(e){ return null; }
   }
+  /* ---------- unsynced edits ----------
+     An edit that never reached the server (offline, or the page closed while it was being sent)
+     used to live only in the mirror above, and the next online load replaced that mirror with the
+     server's copy: the edit was gone, after a banner had promised it would sync. So each of the
+     four stores (this row, jobs, notes, scratch) leaves a small mark beside its mirror until the
+     server confirms the write, and load() looks for that mark before it trusts the server's copy.
+
+       p25-unsynced-<row>  { rev, base, sent:[iso…], last, at }
+         rev   ties the mark to the mirror written with it. A mirror that failed to write (quota)
+               leaves an older one behind, and that one must never be mistaken for the edit.
+         base  the row's updated_at the edit was made on top of
+         sent  every updated_at this device tried to write on top of base; `last` is this rev's.
+               The row can carry one of these although no reply ever arrived.
+       p25-unsynced-copy-<row>  { data, at }  an edit whose row has since been changed elsewhere,
+               kept until the user picks a side (offerUnsyncedCopy()). Nothing is merged. */
+  const UNSYNCED_KEY = 'p25-unsynced-';
+  const UNSYNCED_COPY_KEY = 'p25-unsynced-copy-';
+  const sameStamp = (a, b) => !!a && !!b && Date.parse(a) === Date.parse(b); // '…Z' vs '…+00:00'
+  function readLocalJson(key){
+    try{ const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; }catch(e){ return null; }
+  }
+  function forgetUnsynced(row){
+    try{ localStorage.removeItem(UNSYNCED_KEY + row); }catch(e){}
+  }
+  function hasUnsynced(row){ return !!readLocalJson(UNSYNCED_KEY + row); }
+  // localStorage is shared by every tab, so a mark on its own doesn't say whose edit it is. Only
+  // the page that made it (or picked it up from an earlier visit) may act on it.
+  const ownRevs = {};
+  function ownsUnsynced(row){ const m = readLocalJson(UNSYNCED_KEY + row); return !!m && m.rev === ownRevs[row]; }
+  function adoptUnsynced(row, mirror){ const m = readLocalJson(UNSYNCED_KEY + row); if(m && mirror && mirror.rev === m.rev) ownRevs[row] = m.rev; }
+  // A guest session reads the server's copy but may never write, so it can neither deliver the
+  // owner's pending edit nor be allowed to replace the mirror holding it.
+  function keepUnsyncedMirror(row){ return !appCanWrite() && hasUnsynced(row); }
+
+  // Mirrors an edit before it is sent. Returns its rev, or null when this device can't store it.
+  function mirrorUnsynced(row, cacheKey, data, base){
+    const prev = readLocalJson(UNSYNCED_KEY + row);
+    const rev = uid();
+    const carry = !!prev && (prev.base || null) === (base || null);
+    try{
+      localStorage.setItem(cacheKey, JSON.stringify({ data, cachedAt: Date.now(), updatedAt: base, rev }));
+      localStorage.setItem(UNSYNCED_KEY + row, JSON.stringify({ rev, base: base || null, sent: carry ? (prev.sent || []) : [], last: null, at: Date.now() }));
+      ownRevs[row] = rev;
+      return rev;
+    }catch(e){ forgetUnsynced(row); return null; }
+  }
+  // clears the mark only if nothing newer has been mirrored since
+  function confirmSynced(row, rev){
+    const mark = readLocalJson(UNSYNCED_KEY + row);
+    if(mark && mark.rev === rev) forgetUnsynced(row);
+  }
+
+  /* The one conditional write behind all four stores. Throws when the server can't be reached.
+     Zero rows matched normally means someone else saved in between, but a reply lost on the way
+     back looks identical: the row then carries a stamp this page wrote itself. That case is
+     retried on top of it instead of accusing "another device". */
+  const sentStamps = {}; // row -> stamps this page has tried to write
+  async function pushRow(row, payload, base, force, rev){
+    const nowIso = new Date().toISOString();
+    const mine = sentStamps[row] || (sentStamps[row] = []);
+    const mark = readLocalJson(UNSYNCED_KEY + row);
+    const ours = mine.concat((mark && mark.rev === rev && mark.sent) || []); // incl. an earlier visit's
+    mine.push(nowIso); // before it is sent: the reply is the part that may never come
+    if(mine.length > 20) mine.shift();
+    if(mark && rev && mark.rev === rev){
+      mark.sent = (mark.sent || []).concat(nowIso).slice(-20);
+      mark.last = nowIso;
+      try{ localStorage.setItem(UNSYNCED_KEY + row, JSON.stringify(mark)); }catch(e){}
+    }
+    const table = () => supa.from('app_data');
+    let data, error;
+    if(base && !force){
+      const update = from => table().update({ data: payload, updated_at: nowIso })
+        .eq('id', row).eq('updated_at', from).select('updated_at');
+      ({ data, error } = await update(base));
+      if(error) throw error;
+      if(!data || !data.length){
+        const head = await table().select('updated_at').eq('id', row).maybeSingle();
+        if(head.error) throw head.error;
+        const theirs = head.data && head.data.updated_at;
+        if(!ours.some(s => sameStamp(s, theirs))) return { conflict: true };
+        ({ data, error } = await update(theirs));
+        if(error) throw error;
+        if(!data || !data.length) return { conflict: true };
+      }
+    } else {
+      ({ data, error } = await table().upsert({ id: row, data: payload, updated_at: nowIso }).select('updated_at'));
+      if(error) throw error;
+    }
+    return { conflict: false, updatedAt: (data && data[0] && data[0].updated_at) || nowIso };
+  }
+
+  /* Called by each load with the row's current updated_at (null = no such row). Returns this
+     device's undelivered data when it can simply be sent on, because the server still holds what
+     the edit was made on top of. When the row has moved on it is set aside for the user instead,
+     and null comes back, meaning "use the server's copy". */
+  function takeUnsynced(row, cacheKey, remoteUpdatedAt){
+    if(!appCanWrite()) return null;
+    const mark = readLocalJson(UNSYNCED_KEY + row);
+    if(!mark) return null;
+    const mirror = readLocalJson(cacheKey);
+    const landed = sameStamp(mark.last, remoteUpdatedAt);
+    if(landed || !mirror || !mirror.data || mirror.rev !== mark.rev){ forgetUnsynced(row); return null; }
+    const untouched = !remoteUpdatedAt || sameStamp(mark.base, remoteUpdatedAt)
+      || (mark.sent || []).some(s => sameStamp(s, remoteUpdatedAt));
+    if(untouched) return mirror.data;
+    try{
+      localStorage.setItem(UNSYNCED_COPY_KEY + row, JSON.stringify({ data: mirror.data, at: mark.at || mirror.cachedAt }));
+    }catch(e){ console.error('could not set the unsynced copy of ' + row + ' aside', e); }
+    forgetUnsynced(row);
+    return null;
+  }
+  // The banner for a copy takeUnsynced() set aside. It stays across reloads until one is picked.
+  function offerUnsyncedCopy(row, hostId, what, apply){
+    const id = 'unsyncedCopy-' + row;
+    const old = el(id); if(old) old.remove();
+    const copy = appCanWrite() ? readLocalJson(UNSYNCED_COPY_KEY + row) : null;
+    const host = el(hostId);
+    if(!copy || !copy.data || !host) return;
+    const b = document.createElement('div');
+    b.id = id;
+    b.className = host.className + ' unsynced-copy';
+    b.setAttribute('role', 'status');
+    const when = copy.at ? new Date(copy.at).toLocaleString(undefined, { dateStyle:'medium', timeStyle:'short' }) : 'earlier';
+    b.innerHTML = '<span>Changes you made to ' + what + ' on this device (' + escapeHtml(when) + ') never reached the server, and it has been changed elsewhere since. '
+      + 'You’re looking at the server’s version.</span>'
+      + '<div class="conflict-actions">'
+      + '<button type="button" class="btn btn-sm btn-primary" data-keep="server">Keep the server’s version</button>'
+      + '<button type="button" class="btn btn-sm btn-ghost" data-keep="device">Replace it with this device’s</button>'
+      + '</div>';
+    b.addEventListener('click', e=>{
+      const pick = e.target.closest('[data-keep]');
+      if(!pick) return;
+      b.remove();
+      if(pick.dataset.keep === 'device') apply(copy.data);
+      try{ localStorage.removeItem(UNSYNCED_COPY_KEY + row); }catch(err){}
+    });
+    host.parentNode.insertBefore(b, host);
+  }
+
+  /* ---------- reading the four rows ----------
+     supabase-js retries a failed read for about seven seconds, and the rows used to be read one
+     after another: offline, that was half a minute of load screen in front of a copy already on the
+     device. load() now starts all of them together, which also makes an ordinary start one round
+     trip instead of four, and a device that knows it is offline doesn't ask at all. */
+  const rowReads = {};
+  function readRow(row){
+    if(navigator.onLine === false) return Promise.resolve({ data: null, error: { message: 'offline' } });
+    return Promise.resolve(supa.from('app_data').select('data, updated_at').eq('id', row).maybeSingle());
+  }
+  function prefetchRows(rows){ rows.forEach(row=>{ rowReads[row] = readRow(row); }); }
+  // the read load() already started, once; any later call is a fresh one
+  function fetchRow(row){
+    const started = rowReads[row];
+    delete rowReads[row];
+    return started || readRow(row);
+  }
+
   function showOfflineBanner(msg){
     const b = el('offlineBanner');
     if(!b) return;
@@ -133,6 +294,7 @@
      otherwise, so this is wired once at parse time rather than from a render function — the role
      can't change for the life of the page. */
   (window.p25GateReady || Promise.resolve(null)).then(role=>{ if(role === 'guest') showReadOnlyBanner(); });
+  let servedFromMirror = false; // what's on screen came from this device; keep trying for the server's
   // Falls back to the local mirror when a live load fails. Returns true if a cached
   // copy existed and was applied; the generic load-warning banner is shown otherwise.
   function fallbackToLocalCache(){
@@ -141,7 +303,9 @@
       applyLoadedState(cached.data);
       if(cached.updatedAt !== undefined) lastKnownUpdatedAt = cached.updatedAt;
       loadedOk = true;
-      localUnsaved = true; // the cached copy may hold edits made offline
+      servedFromMirror = true;
+      adoptUnsynced(SHARED_ROW_ID, cached);
+      localUnsaved = ownsUnsynced(SHARED_ROW_ID); // edits made on an earlier offline visit
       const when = cached.cachedAt ? new Date(cached.cachedAt).toLocaleString() : 'earlier';
       showOfflineBanner('You’re offline — showing your last synced copy (from ' + escapeHtml(when) + '). '
         + 'Anything you change here is saved on this device and will sync once you’re back online.');
@@ -150,9 +314,13 @@
     showLoadWarning();
     return false;
   }
-  // Retry a pending write once connectivity returns. save() re-checks lastKnownUpdatedAt
-  // itself, so this is safe even if nothing actually changed while offline.
-  window.addEventListener('online', () => { if(loadedOk) save(); });
+  // Send a pending write once connectivity returns. With nothing pending there is nothing to send,
+  // and saving anyway would raise a conflict banner over an edit nobody made, so catch up instead.
+  window.addEventListener('online', () => {
+    if(!loadedOk) return;
+    if(localUnsaved) save();
+    catchUp(true);
+  });
 
   function showSetupBanner(msg){
     const b = el('setupBanner');
@@ -169,7 +337,8 @@
       return true;
     }catch(e){
       console.error('Supabase init failed', e);
-      showSetupBanner('Could not connect to Supabase. Double-check your URL/key, then reload.');
+      // no library at all is a network problem, not a wrong key: load() falls back to the mirror
+      if(window.supabase) showSetupBanner('Could not connect to Supabase. Double-check your URL/key, then reload.');
       return false;
     }
   }
@@ -766,11 +935,20 @@
   // "another device", when really it only raced itself. Chaining every call onto savePromise
   // guarantees each save sees the previous one's result before it starts.
   let savePromise = Promise.resolve();
+  let savesQueued = 0;
   function save(force){
+    rollDayOver(); // before anything below is filed under today's date
     recomputeDailyActivity();
     if(typeof recordHabitDayTasks === 'function') recordHabitDayTasks();
     snapshotNetWorth();
-    savePromise = savePromise.then(()=> doSave(force));
+    // Behind a save that is still being sent, doSave() can't mirror this edit until that one ends,
+    // and the page may be closed first. An idle queue gets there within this tick on its own.
+    if(savesQueued && loadedOk && appCanWrite()){
+      localUnsaved = true;
+      mirrorUnsynced(SHARED_ROW_ID, OFFLINE_CACHE_KEY, state, lastKnownUpdatedAt);
+    }
+    savesQueued++;
+    savePromise = savePromise.then(()=> doSave(force)).finally(()=>{ savesQueued--; });
     return savePromise;
   }
   // force=true skips the conflict check and overwrites unconditionally — only used when the user
@@ -788,7 +966,8 @@
     if(!appCanWrite()){ noteBlockedWrite(); return; }
     if(!loadedOk) return; // never overwrite remote data before we've confirmed what it actually contains
     localUnsaved = true;
-    cacheStateLocally(); // mirror to this device first, so the edit survives even if the sync below fails
+    // mirror to this device first, so the edit survives even if the sync below fails
+    const rev = mirrorUnsynced(SHARED_ROW_ID, OFFLINE_CACHE_KEY, state, lastKnownUpdatedAt);
     // Jobs, Notes and the scratch page each live in their own storage resource now (see saveJobs()
     // in js/jobs.js, saveNotes() in js/notes.js and saveScratch() in js/scratch.js), so none of the
     // three may be part of this payload. Rest-destructuring rather
@@ -799,30 +978,14 @@
     // jobSiteAccounts in particular looks Jobs-adjacent but must stay included.
     const { jobs, notes, scratch, ...mainState } = state;
     try{
-      if(usingClaudeStorage){ await setWithRetry('app-data', JSON.stringify(mainState)); localUnsaved = false; hideOfflineBanner(); return; }
+      if(usingClaudeStorage){ await setWithRetry('app-data', JSON.stringify(mainState)); localUnsaved = false; confirmSynced(SHARED_ROW_ID, rev); hideOfflineBanner(); return; }
       if(!supa) return;
-      const nowIso = new Date().toISOString();
-      let data, error;
-      if(lastKnownUpdatedAt && !force){
-        ({ data, error } = await supa.from('app_data')
-          .update({ data: mainState, updated_at: nowIso })
-          .eq('id', SHARED_ROW_ID)
-          .eq('updated_at', lastKnownUpdatedAt)
-          .select('updated_at'));
-        if(error) throw error;
-        if(!data || data.length === 0){
-          // The row's updated_at no longer matches what we last read — someone else saved in between.
-          showConflictBanner();
-          return;
-        }
-      } else {
-        ({ data, error } = await supa.from('app_data')
-          .upsert({ id: SHARED_ROW_ID, data: mainState, updated_at: nowIso })
-          .select('updated_at'));
-        if(error) throw error;
-      }
-      lastKnownUpdatedAt = (data && data[0] && data[0].updated_at) || nowIso;
-      localUnsaved = false;
+      const res = await pushRow(SHARED_ROW_ID, mainState, lastKnownUpdatedAt, force, rev);
+      // the row's updated_at no longer matches what we last read — someone else saved in between
+      if(res.conflict){ showConflictBanner(); return; }
+      lastKnownUpdatedAt = res.updatedAt;
+      confirmSynced(SHARED_ROW_ID, rev);
+      localUnsaved = ownsUnsynced(SHARED_ROW_ID); // still true if another edit queued up meanwhile
       hideConflictBanner();
       hideOfflineBanner();
     }catch(e){
@@ -859,7 +1022,8 @@
   /* Adopts the shared row if something else has written it since this page last read it. For a slow
      job that is about to save its result into a page that may have been open for hours: without
      this the save is refused as a conflict, and the banner's Reload throws the result away. The
-     iPhone widgets write this row directly, so on a phone that is the ordinary case.
+     iPhone widgets write this row directly, so on a phone that is the ordinary case. Coming back to
+     the app calls it too (catchUp() below).
      Returns true when `state` was replaced, so the caller must look its records up again. It gives
      way to anything of yours that isn't on the server yet, leaving save()'s conflict check to
      handle it as before. Reads updated_at alone first, because the row itself is ~600KB. */
@@ -868,7 +1032,9 @@
     const busy = ()=>{
       const a = document.activeElement;
       return localUnsaved || !!saveDebounceTimer || !!playTimerHandle
-        || !!(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)));
+        || !!(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))
+        // both hold on to a record across the swap, and would go on to edit the discarded one
+        || imageUploadsRunning > 0 || dialogOpen();
     };
     flushPendingSave();
     await savePromise;
@@ -876,7 +1042,10 @@
     const chain = savePromise;
     try{
       const head = await supa.from('app_data').select('updated_at').eq('id', SHARED_ROW_ID).maybeSingle();
-      if(head.error || !head.data || head.data.updated_at === lastKnownUpdatedAt) return false;
+      if(head.error || !head.data) return false;
+      servedFromMirror = false;
+      hideOfflineBanner(); // the server answered, and nothing here is waiting to be sent (busy() above)
+      if(head.data.updated_at === lastKnownUpdatedAt) return false;
       const { data, error } = await supa.from('app_data').select('data, updated_at').eq('id', SHARED_ROW_ID).maybeSingle();
       if(error || !data || !data.data) return false;
       if(busy() || savePromise !== chain) return false; // an edit landed while this was fetching
@@ -890,6 +1059,93 @@
       return false;
     }
   }
+  // Any open dialog except the two boot popups, which only read.
+  function dialogOpen(){
+    return Array.from(document.querySelectorAll('[role="dialog"],[role="alertdialog"],.struggle-overlay,.play-overlay'))
+      .some(d => !d.closest('.pop-card') && d.id !== 'scratchOverlay' && d.getClientRects().length > 0);
+  }
+
+  /* ---------- a page that stays open ----------
+     An installed app is resumed far more often than it is loaded, and it used to come back exactly
+     as it was left: yesterday's ticks still on the checklists (so one tap could record today as a
+     perfect day and credit its habit), and a copy of the data that the laptop or the widgets had
+     moved on from (so the next tap was refused as a conflict). */
+  let appDayKey = localDateStr(new Date());
+  let dayRepaintDue = false;
+  // The date-dependent half of the data. Synchronous and called first by save() and setItemDone(),
+  // so nothing can be filed under a new day while the lists still hold the old one.
+  function rollDayOver(){
+    const today = localDateStr(new Date());
+    if(today === appDayKey) return false;
+    appDayKey = today;
+    if(!loadedOk) return false; // load() renders against the current date by itself
+    dayRepaintDue = true;
+    applyChecklistResets();
+    clearExpiredFailedFlags();
+    return true;
+  }
+  function repaintForNewDay(){
+    if(!dayRepaintDue) return;
+    const a = document.activeElement;
+    if(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return; // next tick
+    dayRepaintDue = false;
+    renderGoals(); renderHabits(); renderCountdowns(); renderChecklists(); renderFinance(); renderFitness(); renderInsights();
+    if(playTimerHandle) renderPlayOverlay();
+  }
+  /* Adopt what changed elsewhere FIRST, then roll the day over: the other way round, this device
+     would save its own rollover on top of a row another one had already rolled. Only ever for a
+     page somebody is looking at, or a tab forgotten on the laptop would write at midnight and hand
+     the phone a conflict. */
+  let catchingUp = false;
+  async function catchUp(wasAway){
+    if(catchingUp || !loadedOk || document.visibilityState !== 'visible') return;
+    catchingUp = true;
+    try{
+      if(wasAway || localDateStr(new Date()) !== appDayKey){
+        await Promise.all([ pullIfRemoteNewer(), refreshSplitRows() ]);
+      }
+      rollDayOver();
+      repaintForNewDay();
+    }finally{ catchingUp = false; }
+  }
+  // Same for the three rows with their own storage. Each is left alone while it is being edited.
+  async function refreshSplitRows(){
+    if(usingClaudeStorage || !supa || !appCanWrite()) return;
+    const stale = [
+      { row: JOBS_ROW_ID,    known: ()=> lastKnownJobsUpdatedAt,    busy: ()=> dialogOpen(), reload: ()=> loadJobsData(null).then(renderJobs) },
+      { row: NOTES_ROW_ID,   known: ()=> lastKnownNotesUpdatedAt,   busy: ()=> !!notesSaveDebounceTimer, reload: ()=> loadNotesData(null).then(renderNotes) },
+      { row: SCRATCH_ROW_ID, known: ()=> lastKnownScratchUpdatedAt, busy: ()=> scratchOpen || !!scratchSaveDebounceTimer, reload: ()=> loadScratchData() }
+    ];
+    try{
+      const { data, error } = await supa.from('app_data').select('id, updated_at').in('id', stale.map(s=> s.row));
+      if(error || !data) return;
+      if(!ownsUnsynced(JOBS_ROW_ID)) hideJobsOfflineBanner();
+      if(!ownsUnsynced(NOTES_ROW_ID)) hideNotesOfflineBanner();
+      if(!ownsUnsynced(SCRATCH_ROW_ID) && !scratchOpen) hideScratchOfflineBanner();
+      const a = document.activeElement;
+      if(a && (a.isContentEditable || /^(INPUT|TEXTAREA)$/.test(a.tagName))) return;
+      for(const s of stale){
+        const remote = data.find(r=> r.id === s.row);
+        if(remote && !sameStamp(remote.updated_at, s.known()) && !hasUnsynced(s.row) && !s.busy()) await s.reload();
+      }
+    }catch(e){ console.error('refresh failed', e); }
+  }
+  let hiddenSince = 0;
+  document.addEventListener('visibilitychange', ()=>{
+    if(document.visibilityState === 'hidden'){ hiddenSince = Date.now(); return; }
+    catchUp(hiddenSince > 0 && Date.now() - hiddenSince > 10000);
+  });
+  setInterval(()=>{
+    catchUp(servedFromMirror && navigator.onLine !== false);
+    // 'online' only fires when the device itself drops off. A save that failed for any other reason
+    // had nothing to send it again until the next edit.
+    if(!loadedOk || !supa || navigator.onLine === false) return;
+    if(localUnsaved && !savesQueued && !conflictShown && !saveDebounceTimer) save();
+    if(ownsUnsynced(JOBS_ROW_ID) && !jobsSavesQueued && !jobsConflictShown) saveJobs();
+    if(ownsUnsynced(NOTES_ROW_ID) && !notesSavesQueued && !notesConflictShown) saveNotes();
+    if(ownsUnsynced(SCRATCH_ROW_ID) && !scratchSavesQueued && !scratchConflictShown) saveScratch();
+  }, 30000);
+
   async function load(){
     try{
       if(usingClaudeStorage){
@@ -921,11 +1177,19 @@
         }
       } else {
         const ready = await initSupabaseIfNeeded();
+        if(!ready && supabaseConfigured){
+          // supabase-js itself didn't load, which is what a first visit offline looks like
+          fallbackToLocalCache();
+          await loadJobsData(null);
+          await loadNotesData(null);
+          await loadScratchData();
+        }
         if(ready){
           // maybeSingle() already returns { data: null, error: null } when the row simply doesn't
           // exist yet — it does NOT throw for that case. So any error here is a genuine failure
           // (network, permissions, missing table, ...) and must never be treated as "nothing saved yet".
-          const { data, error } = await supa.from('app_data').select('data, updated_at').eq('id', SHARED_ROW_ID).maybeSingle();
+          prefetchRows([SHARED_ROW_ID, JOBS_ROW_ID, NOTES_ROW_ID].concat(scratchAllowed() ? SCRATCH_ROW_ID : [])); // a guest never fetches that one
+          const { data, error } = await fetchRow(SHARED_ROW_ID);
           if(error){
             console.error('load failed', error);
             fallbackToLocalCache();
@@ -934,15 +1198,19 @@
             await loadScratchData();
           } else {
             let parsedMain = null;
-            if(data && data.data){ parsedMain = data.data; applyLoadedState(parsedMain); }
+            if(data && data.data) parsedMain = data.data;
+            const mine = takeUnsynced(SHARED_ROW_ID, OFFLINE_CACHE_KEY, data ? data.updated_at : null);
+            if(mine || parsedMain) applyLoadedState(mine || parsedMain);
             lastKnownUpdatedAt = data ? data.updated_at : null;
-            localUnsaved = false;
+            localUnsaved = !!mine;
+            // parsedMain, never `mine`: these two look for a pre-split copy in the SERVER's row
             await loadJobsData(parsedMain);
             await loadNotesData(parsedMain);
             await loadScratchData();
             loadedOk = true;
-            cacheStateLocally();
+            if(mine) save(); else cacheStateLocally();
             hideOfflineBanner();
+            offerUnsyncedCopy(SHARED_ROW_ID, 'conflictBanner', 'your dashboard', data=>{ applyLoadedState(data); applyTheme(); renderAll(); save(true); });
           }
         }
       }

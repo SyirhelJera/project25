@@ -467,6 +467,7 @@
       const renameBtn = top.querySelector('[data-act="rename"]');
       if(renameBtn) renameBtn.addEventListener('click', ()=>{
         const nameEl = top.querySelector('.habit-name');
+        if(!nameEl) return; // already renaming: tapping a button doesn't blur the field on an iPhone
         const input = document.createElement('input');
         input.type = 'text'; input.className = 'rename-input'; input.maxLength = 80; input.value = h.name;
         input.style.flex = '1'; input.style.minWidth = '120px';

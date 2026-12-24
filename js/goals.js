@@ -1842,6 +1842,7 @@
     checkEl.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); checkEl.click(); } });
     body.querySelector('[data-act="rename"]').addEventListener('click', ()=>{
       const titleEl = body.querySelector('.goal-modal-title');
+      if(titleEl.tagName === 'INPUT') return; // already renaming; a second field would drop what was typed
       const input = document.createElement('input');
       input.type = 'text'; input.className = 'rename-input goal-modal-title'; input.maxLength = 80; input.value = g.title;
       input.id = 'goalModalTitle'; // keeps the dialog's aria-labelledby target alive while renaming
@@ -1982,6 +1983,7 @@
         if(act && act.dataset.act === 'rename'){
           e.stopPropagation();
           const titleEl = head.querySelector('.goal-title');
+          if(!titleEl) return; // already renaming: tapping a button doesn't blur the field on an iPhone
           const input = document.createElement('input');
           input.type = 'text'; input.className = 'rename-input'; input.maxLength = 80; input.value = g.title;
           input.style.width = '100%';

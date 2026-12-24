@@ -91,6 +91,7 @@
   }
 
   function cacheNotesStateLocally(){
+    if(keepUnsyncedMirror(NOTES_ROW_ID)) return; // js/persistence.js, "unsynced edits"
     try{ localStorage.setItem(OFFLINE_NOTES_CACHE_KEY, JSON.stringify({ data: { notes: serializeNotes() }, cachedAt: Date.now(), updatedAt: lastKnownNotesUpdatedAt })); }
     catch(e){ /* private browsing / storage quota — best effort only */ }
   }
@@ -108,6 +109,7 @@
       applyLoadedNotesState(cached.data);
       if(cached.updatedAt !== undefined) lastKnownNotesUpdatedAt = cached.updatedAt;
       notesLoadedOk = true;
+      adoptUnsynced(NOTES_ROW_ID, cached);
       const when = cached.cachedAt ? new Date(cached.cachedAt).toLocaleString() : 'earlier';
       showNotesOfflineBanner('You’re offline — showing your last synced copy of your notes (from ' + escapeHtml(when) + '). '
         + 'Anything you change here is saved on this device and will sync once you’re back online.');
@@ -117,7 +119,9 @@
       + 'Your existing notes likely haven’t been lost — try reloading.');
     return false;
   }
-  window.addEventListener('online', () => { if(notesLoadedOk) saveNotes(); });
+  window.addEventListener('online', () => {
+    if(notesLoadedOk && ownsUnsynced(NOTES_ROW_ID)) saveNotes();
+  });
 
   /* Notes-scoped banners, for the same reason Jobs has its own: the global #conflictBanner /
      #offlineBanner are wired to whole-page-reload semantics for the shared blob, which is the
@@ -134,6 +138,7 @@
     // An in-place re-fetch is enough (unlike the global banner's full page reload) precisely
     // because Notes is self-contained — nothing else on the page reads state.notes.
     el('notesConflictReloadBtn').addEventListener('click', async ()=>{
+      forgetUnsynced(NOTES_ROW_ID); // choosing theirs drops this edit
       await loadNotesData(null);
       hideNotesConflictBanner();
       renderNotes();
@@ -160,36 +165,27 @@
   // Serialized like the shared save() for the same reason: two overlapping saves would both read
   // the same stale lastKnownNotesUpdatedAt and the second would falsely report a conflict.
   let notesSavePromise = Promise.resolve();
+  let notesSavesQueued = 0;
   function saveNotes(force){
-    notesSavePromise = notesSavePromise.then(()=> doSaveNotes(force));
+    // behind a save still being sent, mirror now: the page may close first (see save())
+    if(notesSavesQueued && notesLoadedOk && appCanWrite()) mirrorUnsynced(NOTES_ROW_ID, OFFLINE_NOTES_CACHE_KEY, { notes: serializeNotes() }, lastKnownNotesUpdatedAt);
+    notesSavesQueued++;
+    notesSavePromise = notesSavePromise.then(()=> doSaveNotes(force)).finally(()=>{ notesSavesQueued--; });
     return notesSavePromise;
   }
   async function doSaveNotes(force){
     // read-only session (js/pin.js) — see doSave() in js/persistence.js
     if(!appCanWrite()){ noteBlockedWrite(); return; }
     if(!notesLoadedOk) return; // never overwrite remote data before we've confirmed what it contains
-    cacheNotesStateLocally();
+    const payload = { notes: serializeNotes() };
+    const rev = mirrorUnsynced(NOTES_ROW_ID, OFFLINE_NOTES_CACHE_KEY, payload, lastKnownNotesUpdatedAt);
     try{
-      const payload = { notes: serializeNotes() };
-      if(usingClaudeStorage){ await setWithRetry(NOTES_STORAGE_KEY, JSON.stringify(payload)); hideNotesOfflineBanner(); return; }
+      if(usingClaudeStorage){ await setWithRetry(NOTES_STORAGE_KEY, JSON.stringify(payload)); confirmSynced(NOTES_ROW_ID, rev); hideNotesOfflineBanner(); return; }
       if(!supa) return;
-      const nowIso = new Date().toISOString();
-      let data, error;
-      if(lastKnownNotesUpdatedAt && !force){
-        ({ data, error } = await supa.from('app_data')
-          .update({ data: payload, updated_at: nowIso })
-          .eq('id', NOTES_ROW_ID)
-          .eq('updated_at', lastKnownNotesUpdatedAt)
-          .select('updated_at'));
-        if(error) throw error;
-        if(!data || data.length === 0){ showNotesConflictBanner(); return; }
-      } else {
-        ({ data, error } = await supa.from('app_data')
-          .upsert({ id: NOTES_ROW_ID, data: payload, updated_at: nowIso })
-          .select('updated_at'));
-        if(error) throw error;
-      }
-      lastKnownNotesUpdatedAt = (data && data[0] && data[0].updated_at) || nowIso;
+      const res = await pushRow(NOTES_ROW_ID, payload, lastKnownNotesUpdatedAt, force, rev);
+      if(res.conflict){ showNotesConflictBanner(); return; }
+      lastKnownNotesUpdatedAt = res.updatedAt;
+      confirmSynced(NOTES_ROW_ID, rev);
       hideNotesConflictBanner();
       hideNotesOfflineBanner();
     }catch(e){
@@ -206,7 +202,7 @@
   let notesSaveDebounceTimer = null;
   function debouncedSaveNotes(delay){
     clearTimeout(notesSaveDebounceTimer);
-    notesSaveDebounceTimer = setTimeout(saveNotes, delay || 1500);
+    notesSaveDebounceTimer = setTimeout(()=>{ notesSaveDebounceTimer = null; saveNotes(); }, delay || 1500);
   }
   function flushPendingNotesSave(){
     if(notesSaveDebounceTimer){ clearTimeout(notesSaveDebounceTimer); notesSaveDebounceTimer = null; saveNotes(); }
@@ -250,8 +246,9 @@
           }
         }
       } else {
-        if(!supa) return; // Supabase unconfigured — persistence.js already surfaced the setup banner
-        const { data, error } = await supa.from('app_data').select('data, updated_at').eq('id', NOTES_ROW_ID).maybeSingle();
+        // no client: either Supabase isn't configured (persistence.js says so) or its library didn't load
+        if(!supa){ if(supabaseConfigured) fallbackToLocalNotesCache(); return; }
+        const { data, error } = await fetchRow(NOTES_ROW_ID);
         if(error){
           console.error('notes load failed', error);
           fallbackToLocalNotesCache();
@@ -259,11 +256,14 @@
           // The resource EXISTS (even if it holds an empty list) — it is the sole source of truth
           // from here on. Never re-seed over it from a legacy copy: that would resurrect notes the
           // user has since deleted.
-          applyLoadedNotesState(data.data);
+          // an edit made here that never got out goes on top, if the row is still what it was made on
+          const mine = takeUnsynced(NOTES_ROW_ID, OFFLINE_NOTES_CACHE_KEY, data.updated_at);
+          applyLoadedNotesState(mine || data.data);
           lastKnownNotesUpdatedAt = data.updated_at;
           notesLoadedOk = true;
-          cacheNotesStateLocally();
+          if(mine) saveNotes(); else cacheNotesStateLocally();
           hideNotesOfflineBanner();
+          offerUnsyncedCopy(NOTES_ROW_ID, 'notesConflictBanner', 'your notes', data=>{ applyLoadedNotesState(data); renderNotes(); saveNotes(true); });
         } else {
           await seedOrInitNotesState(legacyNotes);
           cacheNotesStateLocally();

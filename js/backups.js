@@ -88,7 +88,10 @@
       // fatal would wrongly report "Restore failed. Nothing was changed." when the data was in
       // fact applied and cached.
       await Promise.allSettled([ save(true), saveJobs(true), saveNotes(true), saveScratch(true) ]);
-      el('restoreSlot').innerHTML = '<div class="confirm-banner"><span>Restored '+escapeHtml(file.replace(/\.json$/,''))+'.</span></div>';
+      // the saves above can't say so themselves, but an edit still marked unsynced hasn't landed
+      const allSent = ![SHARED_ROW_ID, JOBS_ROW_ID, NOTES_ROW_ID, SCRATCH_ROW_ID].some(ownsUnsynced);
+      el('restoreSlot').innerHTML = '<div class="confirm-banner"><span>Restored '+escapeHtml(file.replace(/\.json$/,''))
+        + (allSent ? '.' : ' on this device. It hasn’t reached the server yet, so keep this page open while it retries.') + '</span></div>';
       renderAll();
     }catch(e){
       console.error('restore failed', e);

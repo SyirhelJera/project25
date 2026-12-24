@@ -220,8 +220,9 @@
   /* groups the fasting/time-block chip with the Play button so they move together as a unit —
      on mobile the whole group gets absolutely-positioned at the sidebar's right edge (see the
      (max-width:760px) block below), which keeps the chip "to the left of" Play without either of
-     them fighting the centered brand icon/name for space. */
-  .nav-right-group{display:flex;align-items:center;gap:6px;flex:none;}
+     them fighting the centered brand icon/name for space. Stacked on a desktop: side by side, the
+     two chips left the name about 30px and it read "Proj…". */
+  .nav-right-group{display:flex;flex-direction:column;align-items:flex-end;gap:0;flex:none;}
   /* fasting phase (#navClockStatus) and current time block (#navBlockStatus) — two independent
      chips (js/clock.js updateNavClockStatus), each hidden until it actually has something to say.
      Plain dot+label with no pill background/border, so they stay quiet and compact rather than
@@ -2402,8 +2403,8 @@
   }
   @media (prefers-reduced-motion:reduce){ .mot-vid-play,.mot-vid-act,.mot-vid-row,.mot-vid-side,.mot-vid.is-list-open .mot-vid-main{transition:none;} .mot-vid-poster:hover .mot-vid-play{transform:none;} }
 
-  .confirm-banner{background:#EEF0FF;border:1px solid #C7CCF5;border-radius:10px;padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
-  .confirm-banner span{flex:1;font-size:13px;color:#3730A3;min-width:200px;}
+  .confirm-banner{background:var(--violet-pale);border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  .confirm-banner span{flex:1;font-size:13px;color:var(--violet-dark);min-width:200px;}
 
   /* ---------- scratch (js/scratch.js) — the napkin ----------
      A MODE, not a modal. It replaces the whole screen including the sidebar, so it sits at 950 in
@@ -2998,7 +2999,7 @@
     .brand{padding:0;margin-right:12px;width:100%;justify-content:center;position:relative;}
     /* the chip+button move together, pinned to the right edge, so the chip reads as "just left
        of Play" without either fighting the centered brand icon/name (see .nav-right-group above) */
-    .nav-right-group{position:absolute;top:50%;right:max(2px,env(safe-area-inset-right));transform:translateY(-50%);}
+    .nav-right-group{flex-direction:row;align-items:center;gap:6px;position:absolute;top:50%;right:max(2px,env(safe-area-inset-right));transform:translateY(-50%);}
     #playDailiesBtn{display:inline-flex;padding:6px 12px;font-size:13px;}
     .nav-clock-status{max-width:56px;}
     .profile-card{display:none;}
@@ -3036,7 +3037,10 @@
     .view-title + .finance-subnav{margin-top:0;}
     .habit-card{padding:12px;}
     .habit-top{gap:6px;}
-    .habit-name{flex:1 1 100%;font-size:14px;white-space:normal;overflow-wrap:break-word;word-break:break-word;}
+    /* two lines: arrow, name, rename and delete, then the badges. The name used to claim a whole
+       line of its own, which left the arrow alone above it and Delete alone below. */
+    .habit-name{flex:1 1 45%;font-size:14px;white-space:normal;overflow-wrap:break-word;word-break:break-word;}
+    .habit-card:not(.habit-collapsed) .habit-top :is(.habit-badge,.habit-link-btn,.habit-restore-btn){order:1;}
     .habit-badge,.habit-restore-btn,.habit-link-btn,.del-goal{font-size:11px;}
     .habit-stats{gap:14px 10px;}
     .habit-stat-val{font-size:17px;}
@@ -3455,15 +3459,15 @@
     /* the range control drops below the figure rather than squeezing it */
     .fin-hero-top{flex-direction:column;gap:12px;}
     /* two rows instead of one: period + length on top, the three figures beneath. Ordering rather
-       than reordered markup, so the tab order still runs period → figures → length. The pills
-       tighten just enough that In/Out/Net share one line at 360px of content. */
+       than reordered markup, so the tab order still runs period → figures → length. Three equal
+       columns with the label over its figure: on one baseline they only fitted small amounts, and
+       Net dropped to a line of its own. */
     .fin-period-nav{order:1;flex:0 1 auto;}
     .fin-period-label{min-width:90px;}
     .fin-flow .fin-seg{order:2;}
     .fin-flow .fin-seg button{padding:7px 10px;}
-    .fin-flow-figs{order:3;flex-basis:100%;justify-content:space-between;gap:2px;}
-    .fin-tile{padding:4px 5px;gap:4px;}
-    .fin-net{padding-left:1px;gap:4px;}
+    .fin-flow-figs{order:3;flex-basis:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+    .fin-tile,.fin-net{flex-direction:column;align-items:flex-start;gap:0;padding:6px 8px;border-radius:12px;min-width:0;}
     .fin-tile-num,.fin-net-val{font-size:14px;}
     .fin-tile-lbl,.fin-net{letter-spacing:.02em;font-size:11px;}
     .fin-summary{grid-template-columns:minmax(0,1fr);}

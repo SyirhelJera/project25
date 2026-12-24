@@ -325,12 +325,14 @@
   function appCanWrite(){ return !!(window.p25CanWrite && window.p25CanWrite()); }
 
   const ICONS_BUCKET = 'icons';
+  let imageUploadsRunning = 0; // the caller is holding a record to put the URL on: see pullIfRemoteNewer()
   function uploadCompressedImage(file, maxDim, quality, folder){
     /* Read-only guests never put bytes in Storage. Guarded here rather than at the ~6 callers
        (goal icons, finance icons, fitness photos, motivation images, scratch pastes) because this
        is the single door to the bucket, and a rejected promise is a shape every one of them
        already handles — they all show an upload error. */
     if(!appCanWrite()) return Promise.reject(new Error('This session is read-only — images can’t be uploaded.'));
+    imageUploadsRunning++;
     return compressImageFile(file, maxDim, quality).then(blob=>{
       if(!supabaseConfigured || usingClaudeStorage || !supa) return blobToDataUrl(blob);
       /* The extension and the content type have to FOLLOW THE ENCODING, not the caller's
@@ -358,7 +360,7 @@
           console.error('Image upload to Storage failed', err);
           throw new Error('Could not upload the image — check your connection and try again.');
         });
-    });
+    }).finally(()=>{ imageUploadsRunning--; });
   }
 
   // Best-effort delete of a previously-uploaded icon when it's replaced or removed, so the free

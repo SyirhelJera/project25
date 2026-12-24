@@ -284,6 +284,7 @@
      apply the same XP + habit-link side effects instead of duplicating them.
      Returns false (and does nothing) if a gated item is blocking this checklist and `it` isn't it. */
   function setItemDone(c, it, done){
+    rollDayOver(); // a tick after midnight belongs to the new day's list, not on top of yesterday's
     if(it.done === done) return true;
     if(done){
       const gate = getGateItem(c);
@@ -952,6 +953,7 @@
       const renameBtn = top.querySelector('[data-act="rename"]');
       if(renameBtn) renameBtn.addEventListener('click', ()=>{
         const nameEl = top.querySelector('.checklist-name');
+        if(!nameEl) return; // already renaming: tapping a button doesn't blur the field on an iPhone
         const input = document.createElement('input');
         input.type = 'text'; input.className = 'rename-input'; input.maxLength = 80; input.value = c.name;
         input.style.flex = '1'; input.style.minWidth = '120px';

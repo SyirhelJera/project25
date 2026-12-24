@@ -77,6 +77,7 @@
   }
 
   function cacheJobsStateLocally(){
+    if(keepUnsyncedMirror(JOBS_ROW_ID)) return; // js/persistence.js, "unsynced edits"
     try{ localStorage.setItem(OFFLINE_JOBS_CACHE_KEY, JSON.stringify({ data: { jobs: state.jobs }, cachedAt: Date.now(), updatedAt: lastKnownJobsUpdatedAt })); }
     catch(e){ /* private browsing / storage quota — best effort only */ }
   }
@@ -106,6 +107,7 @@
       applyLoadedJobsState(cached.data);
       if(cached.updatedAt !== undefined) lastKnownJobsUpdatedAt = cached.updatedAt;
       jobsLoadedOk = true;
+      adoptUnsynced(JOBS_ROW_ID, cached);
       const when = cached.cachedAt ? new Date(cached.cachedAt).toLocaleString() : 'earlier';
       showJobsOfflineBanner('You’re offline — showing your last synced copy of your applications (from ' + escapeHtml(when) + '). '
         + 'Anything you change here is saved on this device and will sync once you’re back online.');
@@ -116,7 +118,9 @@
     return false;
   }
   // Retry a pending write once connectivity returns, same as the shared blob's own handler.
-  window.addEventListener('online', () => { if(jobsLoadedOk) saveJobs(); });
+  window.addEventListener('online', () => {
+    if(jobsLoadedOk && ownsUnsynced(JOBS_ROW_ID)) saveJobs();
+  });
 
   /* Jobs-scoped conflict/offline banners. Deliberately NOT the global #conflictBanner/#offlineBanner:
      those are wired to whole-page-reload semantics for the shared blob, which would be the wrong
@@ -134,6 +138,7 @@
     // because Jobs is self-contained now — nothing else on the page depends on this data, so there's
     // no reason to throw away whatever the user has in progress on another tab.
     el('jobConflictReloadBtn').addEventListener('click', async ()=>{
+      forgetUnsynced(JOBS_ROW_ID); // choosing theirs drops this edit
       await loadJobsData(null);
       hideJobsConflictBanner();
       renderJobs();
@@ -160,8 +165,12 @@
   // Serialized like the shared save() for the same reason: two overlapping saves would both read the
   // same stale lastKnownJobsUpdatedAt and the second would falsely report a conflict against itself.
   let jobsSavePromise = Promise.resolve();
+  let jobsSavesQueued = 0;
   function saveJobs(force){
-    jobsSavePromise = jobsSavePromise.then(()=> doSaveJobs(force));
+    // behind a save still being sent, mirror now: the page may close first (see save())
+    if(jobsSavesQueued && jobsLoadedOk && appCanWrite()) mirrorUnsynced(JOBS_ROW_ID, OFFLINE_JOBS_CACHE_KEY, { jobs: state.jobs }, lastKnownJobsUpdatedAt);
+    jobsSavesQueued++;
+    jobsSavePromise = jobsSavePromise.then(()=> doSaveJobs(force)).finally(()=>{ jobsSavesQueued--; });
     return jobsSavePromise;
   }
   async function doSaveJobs(force){
@@ -170,27 +179,14 @@
     // own device on the next load
     if(!appCanWrite()){ noteBlockedWrite(); return; }
     if(!jobsLoadedOk) return; // never overwrite remote data before we've confirmed what it contains
-    cacheJobsStateLocally();
+    const rev = mirrorUnsynced(JOBS_ROW_ID, OFFLINE_JOBS_CACHE_KEY, { jobs: state.jobs }, lastKnownJobsUpdatedAt);
     try{
-      if(usingClaudeStorage){ await setWithRetry(JOBS_STORAGE_KEY, JSON.stringify({ jobs: state.jobs })); hideJobsOfflineBanner(); return; }
+      if(usingClaudeStorage){ await setWithRetry(JOBS_STORAGE_KEY, JSON.stringify({ jobs: state.jobs })); confirmSynced(JOBS_ROW_ID, rev); hideJobsOfflineBanner(); return; }
       if(!supa) return;
-      const nowIso = new Date().toISOString();
-      let data, error;
-      if(lastKnownJobsUpdatedAt && !force){
-        ({ data, error } = await supa.from('app_data')
-          .update({ data: { jobs: state.jobs }, updated_at: nowIso })
-          .eq('id', JOBS_ROW_ID)
-          .eq('updated_at', lastKnownJobsUpdatedAt)
-          .select('updated_at'));
-        if(error) throw error;
-        if(!data || data.length === 0){ showJobsConflictBanner(); return; }
-      } else {
-        ({ data, error } = await supa.from('app_data')
-          .upsert({ id: JOBS_ROW_ID, data: { jobs: state.jobs }, updated_at: nowIso })
-          .select('updated_at'));
-        if(error) throw error;
-      }
-      lastKnownJobsUpdatedAt = (data && data[0] && data[0].updated_at) || nowIso;
+      const res = await pushRow(JOBS_ROW_ID, { jobs: state.jobs }, lastKnownJobsUpdatedAt, force, rev);
+      if(res.conflict){ showJobsConflictBanner(); return; }
+      lastKnownJobsUpdatedAt = res.updatedAt;
+      confirmSynced(JOBS_ROW_ID, rev);
       hideJobsConflictBanner();
       hideJobsOfflineBanner();
     }catch(e){
@@ -238,8 +234,9 @@
           }
         }
       } else {
-        if(!supa) return; // Supabase unconfigured — persistence.js already surfaced the setup banner
-        const { data, error } = await supa.from('app_data').select('data, updated_at').eq('id', JOBS_ROW_ID).maybeSingle();
+        // no client: either Supabase isn't configured (persistence.js says so) or its library didn't load
+        if(!supa){ if(supabaseConfigured) fallbackToLocalJobsCache(); return; }
+        const { data, error } = await fetchRow(JOBS_ROW_ID);
         if(error){
           console.error('jobs load failed', error);
           fallbackToLocalJobsCache();
@@ -247,11 +244,14 @@
           // The resource EXISTS (even if it holds an empty list) — it is the sole source of truth
           // from here on. Never re-seed over it from the legacy copy: doing so would resurrect
           // applications the user has since deleted.
-          applyLoadedJobsState(data.data);
+          // an edit made here that never got out goes on top, if the row is still what it was made on
+          const mine = takeUnsynced(JOBS_ROW_ID, OFFLINE_JOBS_CACHE_KEY, data.updated_at);
+          applyLoadedJobsState(mine || data.data);
           lastKnownJobsUpdatedAt = data.updated_at;
           jobsLoadedOk = true;
-          cacheJobsStateLocally();
+          if(mine) saveJobs(); else cacheJobsStateLocally();
           hideJobsOfflineBanner();
+          offerUnsyncedCopy(JOBS_ROW_ID, 'jobConflictBanner', 'your applications', data=>{ applyLoadedJobsState(data); renderJobs(); saveJobs(true); });
         } else {
           await seedOrInitJobsState(legacyJobs);
           cacheJobsStateLocally();

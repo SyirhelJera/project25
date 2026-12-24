@@ -1488,6 +1488,7 @@
   }
 
   function cacheScratchStateLocally(){
+    if(keepUnsyncedMirror(SCRATCH_ROW_ID)) return; // js/persistence.js, "unsynced edits"
     try{ localStorage.setItem(OFFLINE_SCRATCH_CACHE_KEY, JSON.stringify({ data: { scratch: serializeScratch() }, cachedAt: Date.now(), updatedAt: lastKnownScratchUpdatedAt })); }
     catch(e){ /* private browsing / storage quota — best effort only */ }
   }
@@ -1505,6 +1506,7 @@
       applyLoadedScratchState(cached.data);
       if(cached.updatedAt !== undefined) lastKnownScratchUpdatedAt = cached.updatedAt;
       scratchLoadedOk = true;
+      adoptUnsynced(SCRATCH_ROW_ID, cached);
       const when = cached.cachedAt ? new Date(cached.cachedAt).toLocaleString() : 'earlier';
       showScratchOfflineBanner('You’re offline — showing your last synced copy of this page (from ' + escapeHtml(when) + '). '
         + 'Anything you type here is saved on this device and will sync once you’re back online.');
@@ -1514,7 +1516,9 @@
       + 'Whatever you wrote likely hasn’t been lost — try reloading.');
     return false;
   }
-  window.addEventListener('online', () => { if(scratchLoadedOk) saveScratch(); });
+  window.addEventListener('online', () => {
+    if(scratchLoadedOk && ownsUnsynced(SCRATCH_ROW_ID)) saveScratch();
+  });
 
   /* Scratch-scoped banners, for the same reason Jobs and Notes have their own: the global
      #conflictBanner / #offlineBanner are wired to whole-page-reload semantics for the shared blob,
@@ -1536,6 +1540,7 @@
       + '<button class="btn btn-sm btn-primary" id="scratchConflictForceBtn">Keep mine (overwrite theirs)</button>';
     el('scratchConflictReloadBtn').addEventListener('click', async ()=>{
       const mine = scratchPreConflictSnap;
+      forgetUnsynced(SCRATCH_ROW_ID); // choosing theirs drops this edit
       await loadScratchData();
       hideScratchConflictBanner();
       // nothing is lost — offer the discarded draft back, quietly
@@ -1572,8 +1577,12 @@
   // Serialized like the shared save() for the same reason: two overlapping saves would both read
   // the same stale lastKnownScratchUpdatedAt and the second would falsely report a conflict.
   let scratchSavePromise = Promise.resolve();
+  let scratchSavesQueued = 0;
   function saveScratch(force){
-    scratchSavePromise = scratchSavePromise.then(()=> doSaveScratch(force));
+    // behind a save still being sent, mirror now: the page may close first (see save())
+    if(scratchSavesQueued && scratchLoadedOk && appCanWrite()) mirrorUnsynced(SCRATCH_ROW_ID, OFFLINE_SCRATCH_CACHE_KEY, { scratch: serializeScratch() }, lastKnownScratchUpdatedAt);
+    scratchSavesQueued++;
+    scratchSavePromise = scratchSavePromise.then(()=> doSaveScratch(force)).finally(()=>{ scratchSavesQueued--; });
     return scratchSavePromise;
   }
   /* The footer's saved-indicator is written from in here, at the decision points themselves,
@@ -1588,34 +1597,22 @@
        read-only rule explicitly rather than inheriting it from a flag two hundred lines away. */
     if(!appCanWrite()) return;
     if(!scratchLoadedOk){ setScratchStatus('blocked'); return; } // never overwrite remote data before we've confirmed what it contains
-    cacheScratchStateLocally();
+    const payload = { scratch: serializeScratch() };
+    const rev = mirrorUnsynced(SCRATCH_ROW_ID, OFFLINE_SCRATCH_CACHE_KEY, payload, lastKnownScratchUpdatedAt);
     try{
-      const payload = { scratch: serializeScratch() };
       if(usingClaudeStorage){
         await setWithRetry(SCRATCH_STORAGE_KEY, JSON.stringify(payload));
+        confirmSynced(SCRATCH_ROW_ID, rev);
         lastScratchSavedAt = Date.now();
         setScratchStatus('saved');
         hideScratchOfflineBanner();
         return;
       }
       if(!supa) return;
-      const nowIso = new Date().toISOString();
-      let data, error;
-      if(lastKnownScratchUpdatedAt && !force){
-        ({ data, error } = await supa.from('app_data')
-          .update({ data: payload, updated_at: nowIso })
-          .eq('id', SCRATCH_ROW_ID)
-          .eq('updated_at', lastKnownScratchUpdatedAt)
-          .select('updated_at'));
-        if(error) throw error;
-        if(!data || data.length === 0){ setScratchStatus('conflict'); showScratchConflictBanner(); return; }
-      } else {
-        ({ data, error } = await supa.from('app_data')
-          .upsert({ id: SCRATCH_ROW_ID, data: payload, updated_at: nowIso })
-          .select('updated_at'));
-        if(error) throw error;
-      }
-      lastKnownScratchUpdatedAt = (data && data[0] && data[0].updated_at) || nowIso;
+      const res = await pushRow(SCRATCH_ROW_ID, payload, lastKnownScratchUpdatedAt, force, rev);
+      if(res.conflict){ setScratchStatus('conflict'); showScratchConflictBanner(); return; }
+      lastKnownScratchUpdatedAt = res.updatedAt;
+      confirmSynced(SCRATCH_ROW_ID, rev);
       lastScratchSavedAt = Date.now();
       setScratchStatus('saved');
       hideScratchConflictBanner();
@@ -1633,7 +1630,7 @@
   let scratchSaveDebounceTimer = null;
   function debouncedSaveScratch(delay){
     clearTimeout(scratchSaveDebounceTimer);
-    scratchSaveDebounceTimer = setTimeout(saveScratch, delay || 1500);
+    scratchSaveDebounceTimer = setTimeout(()=>{ scratchSaveDebounceTimer = null; saveScratch(); }, delay || 1500);
   }
   function flushPendingScratchSave(){
     if(scratchSaveDebounceTimer){ clearTimeout(scratchSaveDebounceTimer); scratchSaveDebounceTimer = null; saveScratch(); }
@@ -1678,17 +1675,21 @@
           }
         }
       } else {
-        if(!supa) return; // Supabase unconfigured — persistence.js already surfaced the setup banner
-        const { data, error } = await supa.from('app_data').select('data, updated_at').eq('id', SCRATCH_ROW_ID).maybeSingle();
+        // no client: either Supabase isn't configured (persistence.js says so) or its library didn't load
+        if(!supa){ if(supabaseConfigured) fallbackToLocalScratchCache(); return; }
+        const { data, error } = await fetchRow(SCRATCH_ROW_ID);
         if(error){
           console.error('scratch load failed', error);
           fallbackToLocalScratchCache();
         } else if(data){
-          applyLoadedScratchState(data.data);
+          // an edit made here that never got out goes on top, if the row is still what it was made on
+          const mine = takeUnsynced(SCRATCH_ROW_ID, OFFLINE_SCRATCH_CACHE_KEY, data.updated_at);
+          applyLoadedScratchState(mine || data.data);
           lastKnownScratchUpdatedAt = data.updated_at;
           scratchLoadedOk = true;
-          cacheScratchStateLocally();
+          if(mine) saveScratch(); else cacheScratchStateLocally();
           hideScratchOfflineBanner();
+          offerUnsyncedCopy(SCRATCH_ROW_ID, 'scratchConflictBanner', 'this page', data=>{ applyLoadedScratchState(data);  saveScratch(true); });
         } else {
           seedOrInitScratchState();
           cacheScratchStateLocally();

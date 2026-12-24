@@ -85,6 +85,13 @@ Deno.serve(async (req) => {
       return json({ error: "AI request failed" }, 502);
     }
 
+    // Counted as soon as the call has been billed, before the reply is parsed: a reply that isn't
+    // valid JSON throws below, and used to cost money without ever reaching the daily cap.
+    await supabase.from("ai_usage").upsert(
+      { day: today, count: (usageRow?.count || 0) + 1 },
+      { onConflict: "day" },
+    );
+
     const data = await anthropicResp.json();
     const text = (data.content || [])
       .filter((c: { type: string }) => c.type === "text")
@@ -92,12 +99,6 @@ Deno.serve(async (req) => {
       .join("");
     const clean = text.replace(/```json|```/g, "").trim();
     const suggestions = JSON.parse(clean);
-
-    // Only bump the counter after a successful, billable call.
-    await supabase.from("ai_usage").upsert(
-      { day: today, count: (usageRow?.count || 0) + 1 },
-      { onConflict: "day" },
-    );
 
     return json({ suggestions });
   } catch (err) {

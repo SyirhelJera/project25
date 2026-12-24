@@ -57,8 +57,10 @@ if ! jq -e '
   and ([.[] | select(.id=="scratch")] | length <= 1)
   and (([.[] | select(.id=="scratch")] | length == 0) or ([.[] | select(.id=="scratch")][0].data != null))
 ' "$TMP" > /dev/null 2>&1; then
-  echo "Response doesn't look like a real, non-empty row — refusing to upload:" >&2
-  cat "$TMP" >&2
+  # Only the shape, never the rows: this repo is public, and so are its Actions logs.
+  echo "Response doesn't look like a real, non-empty row — refusing to upload. Rows received:" >&2
+  jq -c 'if type == "array" then map({id, data: (.data | type)}) else type end' "$TMP" >&2 2>/dev/null \
+    || echo "(not JSON, $(wc -c < "$TMP") bytes)" >&2
   exit 1
 fi
 

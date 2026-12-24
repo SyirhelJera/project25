@@ -45,9 +45,11 @@ const server = createServer(async (req, res) => {
     res.writeHead(403).end('Forbidden');
     return;
   }
-  // the app's own local secrets live in scripts/.valorant-*.json — never hand those out over
-  // http, even on loopback, since any page in the browser could then fetch them
-  if (path.basename(filePath).startsWith('.')) {
+  // the local secrets are dotfiles under scripts/ (.valorant-*.json, .pinterest-session.json), the
+  // two browser profiles there hold live sign-ins, and helper.json holds the helper's token — so
+  // refuse a dot at any level of the path, not only on the file itself, and that one by name
+  const parts = path.relative(ROOT, filePath).split(path.sep);
+  if (parts.some((p) => p.startsWith('.')) || parts.at(-1).toLowerCase() === 'helper.json') {
     res.writeHead(404).end('Not found');
     return;
   }

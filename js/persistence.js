@@ -102,8 +102,10 @@
          base  the row's updated_at the edit was made on top of
          sent  every updated_at this device tried to write on top of base; `last` is this rev's.
                The row can carry one of these although no reply ever arrived.
-       p25-unsynced-copy-<row>  { data, at }  an edit whose row has since been changed elsewhere,
-               kept until the user picks a side (offerUnsyncedCopy()). Nothing is merged. */
+       p25-base-<row>  { at, data }  the server's row the edit was made on (liveKeepBase() in
+               js/live.js). With it, an edit whose row has since been changed elsewhere is merged.
+       p25-unsynced-copy-<row>  { data, at }  the same edit when there is no such copy: kept whole
+               until the user picks a side (offerUnsyncedCopy()). */
   const UNSYNCED_KEY = 'p25-unsynced-';
   const UNSYNCED_COPY_KEY = 'p25-unsynced-copy-';
   const sameStamp = (a, b) => !!a && !!b && Date.parse(a) === Date.parse(b); // '…Z' vs '…+00:00'
@@ -111,7 +113,7 @@
     try{ const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; }catch(e){ return null; }
   }
   function forgetUnsynced(row){
-    try{ localStorage.removeItem(UNSYNCED_KEY + row); }catch(e){}
+    try{ localStorage.removeItem(UNSYNCED_KEY + row); localStorage.removeItem(LIVE_BASE_KEY + row); }catch(e){}
   }
   function hasUnsynced(row){ return !!readLocalJson(UNSYNCED_KEY + row); }
   // localStorage is shared by every tab, so a mark on its own doesn't say whose edit it is. Only
@@ -183,9 +185,10 @@
 
   /* Called by each load with the row's current updated_at (null = no such row). Returns this
      device's undelivered data when it can simply be sent on, because the server still holds what
-     the edit was made on top of. When the row has moved on it is set aside for the user instead,
-     and null comes back, meaning "use the server's copy". */
-  function takeUnsynced(row, cacheKey, remoteUpdatedAt){
+     the edit was made on top of. When the row has moved on, the two are merged if this device kept
+     what the edit was made on; otherwise it is set aside for the user, and null comes back,
+     meaning "use the server's copy". `remoteText` is the server's row as JSON. */
+  function takeUnsynced(row, cacheKey, remoteUpdatedAt, remoteText){
     if(!appCanWrite()) return null;
     const mark = readLocalJson(UNSYNCED_KEY + row);
     if(!mark) return null;
@@ -195,6 +198,13 @@
     const untouched = !remoteUpdatedAt || sameStamp(mark.base, remoteUpdatedAt)
       || (mark.sent || []).some(s => sameStamp(s, remoteUpdatedAt));
     if(untouched) return mirror.data;
+    const base = readLocalJson(LIVE_BASE_KEY + row);
+    if(base && remoteText && sameStamp(base.at, mark.base)){
+      const merged = liveMerge(row, base.data, mirror.data, JSON.parse(remoteText));
+      forgetUnsynced(row); // the caller saves the merge, which leaves a mark of its own
+      liveClash(row, merged.clashes);
+      return merged.doc;
+    }
     try{
       localStorage.setItem(UNSYNCED_COPY_KEY + row, JSON.stringify({ data: mirror.data, at: mark.at || mirror.cachedAt }));
     }catch(e){ console.error('could not set the unsynced copy of ' + row + ' aside', e); }
@@ -305,6 +315,7 @@
       loadedOk = true;
       servedFromMirror = true;
       adoptUnsynced(SHARED_ROW_ID, cached);
+      liveFromMirror(SHARED_ROW_ID, cached);
       localUnsaved = ownsUnsynced(SHARED_ROW_ID); // edits made on an earlier offline visit
       const when = cached.cachedAt ? new Date(cached.cachedAt).toLocaleString() : 'earlier';
       showOfflineBanner('You’re offline — showing your last synced copy (from ' + escapeHtml(when) + '). '
@@ -945,11 +956,23 @@
     // and the page may be closed first. An idle queue gets there within this tick on its own.
     if(savesQueued && loadedOk && appCanWrite()){
       localUnsaved = true;
-      mirrorUnsynced(SHARED_ROW_ID, OFFLINE_CACHE_KEY, state, lastKnownUpdatedAt);
+      mirrorUnsynced(SHARED_ROW_ID, OFFLINE_CACHE_KEY, JSON.parse(liveOutgoing(SHARED_ROW_ID).text), lastKnownUpdatedAt);
     }
     savesQueued++;
     savePromise = savePromise.then(()=> doSave(force)).finally(()=>{ savesQueued--; });
     return savePromise;
+  }
+  /* Everything the shared row holds. Jobs, Notes and the scratch page each live in their own storage
+     resource (see saveJobs() in js/jobs.js, saveNotes() in js/notes.js and saveScratch() in
+     js/scratch.js), so none of the three may be part of it. Rest-destructuring rather than a
+     hand-maintained key list is deliberate: every OTHER top-level key of state carries forward
+     automatically, including any added later, with nothing to remember to update here. A write
+     REPLACES the whole jsonb column (it isn't a merge), so anything accidentally omitted from this
+     object is destroyed on the next save of any tab — jobSiteAccounts in particular looks
+     Jobs-adjacent but must stay included. */
+  function sharedDoc(){
+    const { jobs, notes, scratch, ...mainState } = state;
+    return mainState;
   }
   // force=true skips the conflict check and overwrites unconditionally — only used when the user
   // explicitly chooses to (the conflict banner's "keep my changes" button, or restoring a backup).
@@ -966,25 +989,17 @@
     if(!appCanWrite()){ noteBlockedWrite(); return; }
     if(!loadedOk) return; // never overwrite remote data before we've confirmed what it actually contains
     localUnsaved = true;
-    // mirror to this device first, so the edit survives even if the sync below fails
-    const rev = mirrorUnsynced(SHARED_ROW_ID, OFFLINE_CACHE_KEY, state, lastKnownUpdatedAt);
-    // Jobs, Notes and the scratch page each live in their own storage resource now (see saveJobs()
-    // in js/jobs.js, saveNotes() in js/notes.js and saveScratch() in js/scratch.js), so none of the
-    // three may be part of this payload. Rest-destructuring rather
-    // than a hand-maintained key list is deliberate: every OTHER top-level key of state carries
-    // forward automatically, including any added later, with nothing to remember to update here.
-    // Note the write below REPLACES the whole jsonb column (it isn't a merge), so anything
-    // accidentally omitted from this object is destroyed on the next save of any tab —
-    // jobSiteAccounts in particular looks Jobs-adjacent but must stay included.
-    const { jobs, notes, scratch, ...mainState } = state;
     try{
-      if(usingClaudeStorage){ await setWithRetry('app-data', JSON.stringify(mainState)); localUnsaved = false; confirmSynced(SHARED_ROW_ID, rev); hideOfflineBanner(); return; }
+      if(usingClaudeStorage){
+        const rev = mirrorUnsynced(SHARED_ROW_ID, OFFLINE_CACHE_KEY, state, null);
+        await setWithRetry('app-data', JSON.stringify(sharedDoc()));
+        localUnsaved = false; confirmSynced(SHARED_ROW_ID, rev); hideOfflineBanner(); return;
+      }
+      // mirrors to this device first, so the edit survives even if the send fails; merges with
+      // whatever someone else saved in between (js/live.js)
+      const res = await liveSave(SHARED_ROW_ID, force);
       if(!supa) return;
-      const res = await pushRow(SHARED_ROW_ID, mainState, lastKnownUpdatedAt, force, rev);
-      // the row's updated_at no longer matches what we last read — someone else saved in between
-      if(res.conflict){ showConflictBanner(); return; }
-      lastKnownUpdatedAt = res.updatedAt;
-      confirmSynced(SHARED_ROW_ID, rev);
+      if(res.conflict){ showConflictBanner(); return; } // nothing to merge from
       localUnsaved = ownsUnsynced(SHARED_ROW_ID); // still true if another edit queued up meanwhile
       hideConflictBanner();
       hideOfflineBanner();
@@ -1019,41 +1034,24 @@
     }
     throw lastErr;
   }
-  /* Adopts the shared row if something else has written it since this page last read it. For a slow
-     job that is about to save its result into a page that may have been open for hours: without
-     this the save is refused as a conflict, and the banner's Reload throws the result away. The
-     iPhone widgets write this row directly, so on a phone that is the ordinary case. Coming back to
-     the app calls it too (catchUp() below).
-     Returns true when `state` was replaced, so the caller must look its records up again. It gives
-     way to anything of yours that isn't on the server yet, leaving save()'s conflict check to
-     handle it as before. Reads updated_at alone first, because the row itself is ~600KB. */
+  /* Adopts the shared row if something else has written it since this page last read it, under any
+     edit made here (js/live.js). For a slow job that is about to put its result into a page that may
+     have been open for hours; coming back to the app calls it too (catchUp() below). Returns true
+     when `state` was replaced, so the caller must look its records up again. While something is
+     being typed or a dialog is open it returns false and the screen follows a moment later: a save
+     made meanwhile is merged all the same. Reads updated_at alone first, because the row itself is
+     ~650KB. */
   async function pullIfRemoteNewer(){
     if(usingClaudeStorage || !supa || !loadedOk || !appCanWrite()) return false;
-    const busy = ()=>{
-      const a = document.activeElement;
-      return localUnsaved || !!saveDebounceTimer || !!playTimerHandle
-        || !!(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))
-        // both hold on to a record across the swap, and would go on to edit the discarded one
-        || imageUploadsRunning > 0 || dialogOpen();
-    };
     flushPendingSave();
     await savePromise;
-    if(busy()) return false;
-    const chain = savePromise;
     try{
       const head = await supa.from('app_data').select('updated_at').eq('id', SHARED_ROW_ID).maybeSingle();
       if(head.error || !head.data) return false;
       servedFromMirror = false;
-      hideOfflineBanner(); // the server answered, and nothing here is waiting to be sent (busy() above)
-      if(head.data.updated_at === lastKnownUpdatedAt) return false;
-      const { data, error } = await supa.from('app_data').select('data, updated_at').eq('id', SHARED_ROW_ID).maybeSingle();
-      if(error || !data || !data.data) return false;
-      if(busy() || savePromise !== chain) return false; // an edit landed while this was fetching
-      applyLoadedState(data.data);
-      lastKnownUpdatedAt = data.updated_at;
-      cacheStateLocally();
-      renderAll();
-      return true;
+      if(!localUnsaved) hideOfflineBanner(); // the server answered, and nothing here is waiting to be sent
+      if(sameStamp(head.data.updated_at, lastKnownUpdatedAt)) return false;
+      return await liveCatchUp(SHARED_ROW_ID);
     }catch(e){
       console.error('refresh from the shared row failed', e);
       return false;
@@ -1108,13 +1106,13 @@
       repaintForNewDay();
     }finally{ catchingUp = false; }
   }
-  // Same for the three rows with their own storage. Each is left alone while it is being edited.
+  // Same for the three rows with their own storage.
   async function refreshSplitRows(){
     if(usingClaudeStorage || !supa || !appCanWrite()) return;
     const stale = [
-      { row: JOBS_ROW_ID,    known: ()=> lastKnownJobsUpdatedAt,    busy: ()=> dialogOpen(), reload: ()=> loadJobsData(null).then(renderJobs) },
-      { row: NOTES_ROW_ID,   known: ()=> lastKnownNotesUpdatedAt,   busy: ()=> !!notesSaveDebounceTimer, reload: ()=> loadNotesData(null).then(renderNotes) },
-      { row: SCRATCH_ROW_ID, known: ()=> lastKnownScratchUpdatedAt, busy: ()=> scratchOpen || !!scratchSaveDebounceTimer, reload: ()=> loadScratchData() }
+      { row: JOBS_ROW_ID,    known: ()=> lastKnownJobsUpdatedAt },
+      { row: NOTES_ROW_ID,   known: ()=> lastKnownNotesUpdatedAt },
+      { row: SCRATCH_ROW_ID, known: ()=> lastKnownScratchUpdatedAt }
     ];
     try{
       const { data, error } = await supa.from('app_data').select('id, updated_at').in('id', stale.map(s=> s.row));
@@ -1122,11 +1120,9 @@
       if(!ownsUnsynced(JOBS_ROW_ID)) hideJobsOfflineBanner();
       if(!ownsUnsynced(NOTES_ROW_ID)) hideNotesOfflineBanner();
       if(!ownsUnsynced(SCRATCH_ROW_ID) && !scratchOpen) hideScratchOfflineBanner();
-      const a = document.activeElement;
-      if(a && (a.isContentEditable || /^(INPUT|TEXTAREA)$/.test(a.tagName))) return;
       for(const s of stale){
         const remote = data.find(r=> r.id === s.row);
-        if(remote && !sameStamp(remote.updated_at, s.known()) && !hasUnsynced(s.row) && !s.busy()) await s.reload();
+        if(remote && !sameStamp(remote.updated_at, s.known())) await liveCatchUp(s.row);
       }
     }catch(e){ console.error('refresh failed', e); }
   }
@@ -1199,10 +1195,12 @@
           } else {
             let parsedMain = null;
             if(data && data.data) parsedMain = data.data;
-            const mine = takeUnsynced(SHARED_ROW_ID, OFFLINE_CACHE_KEY, data ? data.updated_at : null);
+            const serverText = parsedMain ? JSON.stringify(parsedMain) : null; // before anything hydrates it
+            const mine = takeUnsynced(SHARED_ROW_ID, OFFLINE_CACHE_KEY, data ? data.updated_at : null, serverText);
             if(mine || parsedMain) applyLoadedState(mine || parsedMain);
             lastKnownUpdatedAt = data ? data.updated_at : null;
             localUnsaved = !!mine;
+            liveLoaded(SHARED_ROW_ID, serverText, !!mine);
             // parsedMain, never `mine`: these two look for a pre-split copy in the SERVER's row
             await loadJobsData(parsedMain);
             await loadNotesData(parsedMain);
@@ -1221,15 +1219,22 @@
       await loadNotesData(null);
       await loadScratchData();
     }
+    fillSettingsFields();
+    applyTheme();
+    renderAll();
+    Object.keys(liveRows).forEach(drawClash); // one left unanswered on an earlier visit
+    startLive();
+    resumePlaySessionIfAny();
+    hideLoadScreen();
+  }
+
+  // the fields that sit in the page itself rather than being drawn by a tab
+  function fillSettingsFields(){
     el('pfName').value = state.profile.name || '';
     el('pfAge').value = state.profile.age || '';
     el('valApiKey').value = state.valorant.apiKey || '';
     el('valLocalToken').value = state.valorant.localServerToken || '';
     renderValVpSettings(); // VP package prices — typed in once, same as the two fields above
-    applyTheme();
-    renderAll();
-    resumePlaySessionIfAny();
-    hideLoadScreen();
   }
 
   function hideLoadScreen(){

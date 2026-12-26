@@ -1226,13 +1226,12 @@
   // once-a-day refresh.
   // Called with the new pins in hand, just before they are committed. Fetching them takes seconds
   // and the page may have been open for hours, so another writer (the Dailies or Valorant widget,
-  // the PC) may have moved the row on and the save would be refused. Pulling replaces every object
-  // in `state`, which is why this returns the collection again rather than letting the caller keep
-  // its old one. null = there is nothing to commit into any more.
+  // the PC, another device) may have moved the row on, or refreshed or deleted this very
+  // collection. null = there is nothing to commit into any more.
   async function pinterestCategoryForCommit(catId, manual){
     const showing = motivationActiveCatId;
     const pulled = await pullIfRemoteNewer();
-    if(pulled) motivationActiveCatId = showing; // renderAll() went back to the pinned collection
+    if(pulled) motivationActiveCatId = showing;
     const cat = state.motivation.categories.find(c=>c.id===catId && c.source==='pinterest') || null;
     // Another device already did today's automatic refresh: show its pins, don't replace them.
     const already = pulled && !manual && cat && cat.lastSync === localDateStr(new Date());

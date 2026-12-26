@@ -108,6 +108,7 @@
       if(cached.updatedAt !== undefined) lastKnownJobsUpdatedAt = cached.updatedAt;
       jobsLoadedOk = true;
       adoptUnsynced(JOBS_ROW_ID, cached);
+      liveFromMirror(JOBS_ROW_ID, cached);
       const when = cached.cachedAt ? new Date(cached.cachedAt).toLocaleString() : 'earlier';
       showJobsOfflineBanner('You’re offline — showing your last synced copy of your applications (from ' + escapeHtml(when) + '). '
         + 'Anything you change here is saved on this device and will sync once you’re back online.');
@@ -168,7 +169,7 @@
   let jobsSavesQueued = 0;
   function saveJobs(force){
     // behind a save still being sent, mirror now: the page may close first (see save())
-    if(jobsSavesQueued && jobsLoadedOk && appCanWrite()) mirrorUnsynced(JOBS_ROW_ID, OFFLINE_JOBS_CACHE_KEY, { jobs: state.jobs }, lastKnownJobsUpdatedAt);
+    if(jobsSavesQueued && jobsLoadedOk && appCanWrite()) mirrorUnsynced(JOBS_ROW_ID, OFFLINE_JOBS_CACHE_KEY, JSON.parse(liveOutgoing(JOBS_ROW_ID).text), lastKnownJobsUpdatedAt);
     jobsSavesQueued++;
     jobsSavePromise = jobsSavePromise.then(()=> doSaveJobs(force)).finally(()=>{ jobsSavesQueued--; });
     return jobsSavePromise;
@@ -179,14 +180,15 @@
     // own device on the next load
     if(!appCanWrite()){ noteBlockedWrite(); return; }
     if(!jobsLoadedOk) return; // never overwrite remote data before we've confirmed what it contains
-    const rev = mirrorUnsynced(JOBS_ROW_ID, OFFLINE_JOBS_CACHE_KEY, { jobs: state.jobs }, lastKnownJobsUpdatedAt);
     try{
-      if(usingClaudeStorage){ await setWithRetry(JOBS_STORAGE_KEY, JSON.stringify({ jobs: state.jobs })); confirmSynced(JOBS_ROW_ID, rev); hideJobsOfflineBanner(); return; }
+      if(usingClaudeStorage){
+        const rev = mirrorUnsynced(JOBS_ROW_ID, OFFLINE_JOBS_CACHE_KEY, { jobs: state.jobs }, null);
+        await setWithRetry(JOBS_STORAGE_KEY, JSON.stringify({ jobs: state.jobs }));
+        confirmSynced(JOBS_ROW_ID, rev); hideJobsOfflineBanner(); return;
+      }
       if(!supa) return;
-      const res = await pushRow(JOBS_ROW_ID, { jobs: state.jobs }, lastKnownJobsUpdatedAt, force, rev);
+      const res = await liveSave(JOBS_ROW_ID, force); // merges with what someone else saved meanwhile (js/live.js)
       if(res.conflict){ showJobsConflictBanner(); return; }
-      lastKnownJobsUpdatedAt = res.updatedAt;
-      confirmSynced(JOBS_ROW_ID, rev);
       hideJobsConflictBanner();
       hideJobsOfflineBanner();
     }catch(e){
@@ -245,10 +247,12 @@
           // from here on. Never re-seed over it from the legacy copy: doing so would resurrect
           // applications the user has since deleted.
           // an edit made here that never got out goes on top, if the row is still what it was made on
-          const mine = takeUnsynced(JOBS_ROW_ID, OFFLINE_JOBS_CACHE_KEY, data.updated_at);
+          const serverText = JSON.stringify(data.data);
+          const mine = takeUnsynced(JOBS_ROW_ID, OFFLINE_JOBS_CACHE_KEY, data.updated_at, serverText);
           applyLoadedJobsState(mine || data.data);
           lastKnownJobsUpdatedAt = data.updated_at;
           jobsLoadedOk = true;
+          liveLoaded(JOBS_ROW_ID, serverText, !!mine);
           if(mine) saveJobs(); else cacheJobsStateLocally();
           hideJobsOfflineBanner();
           offerUnsyncedCopy(JOBS_ROW_ID, 'jobConflictBanner', 'your applications', data=>{ applyLoadedJobsState(data); renderJobs(); saveJobs(true); });

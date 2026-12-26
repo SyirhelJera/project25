@@ -110,6 +110,7 @@
       if(cached.updatedAt !== undefined) lastKnownNotesUpdatedAt = cached.updatedAt;
       notesLoadedOk = true;
       adoptUnsynced(NOTES_ROW_ID, cached);
+      liveFromMirror(NOTES_ROW_ID, cached);
       const when = cached.cachedAt ? new Date(cached.cachedAt).toLocaleString() : 'earlier';
       showNotesOfflineBanner('You’re offline — showing your last synced copy of your notes (from ' + escapeHtml(when) + '). '
         + 'Anything you change here is saved on this device and will sync once you’re back online.');
@@ -168,7 +169,7 @@
   let notesSavesQueued = 0;
   function saveNotes(force){
     // behind a save still being sent, mirror now: the page may close first (see save())
-    if(notesSavesQueued && notesLoadedOk && appCanWrite()) mirrorUnsynced(NOTES_ROW_ID, OFFLINE_NOTES_CACHE_KEY, { notes: serializeNotes() }, lastKnownNotesUpdatedAt);
+    if(notesSavesQueued && notesLoadedOk && appCanWrite()) mirrorUnsynced(NOTES_ROW_ID, OFFLINE_NOTES_CACHE_KEY, JSON.parse(liveOutgoing(NOTES_ROW_ID).text), lastKnownNotesUpdatedAt);
     notesSavesQueued++;
     notesSavePromise = notesSavePromise.then(()=> doSaveNotes(force)).finally(()=>{ notesSavesQueued--; });
     return notesSavePromise;
@@ -177,15 +178,16 @@
     // read-only session (js/pin.js) — see doSave() in js/persistence.js
     if(!appCanWrite()){ noteBlockedWrite(); return; }
     if(!notesLoadedOk) return; // never overwrite remote data before we've confirmed what it contains
-    const payload = { notes: serializeNotes() };
-    const rev = mirrorUnsynced(NOTES_ROW_ID, OFFLINE_NOTES_CACHE_KEY, payload, lastKnownNotesUpdatedAt);
     try{
-      if(usingClaudeStorage){ await setWithRetry(NOTES_STORAGE_KEY, JSON.stringify(payload)); confirmSynced(NOTES_ROW_ID, rev); hideNotesOfflineBanner(); return; }
+      if(usingClaudeStorage){
+        const payload = { notes: serializeNotes() };
+        const rev = mirrorUnsynced(NOTES_ROW_ID, OFFLINE_NOTES_CACHE_KEY, payload, null);
+        await setWithRetry(NOTES_STORAGE_KEY, JSON.stringify(payload));
+        confirmSynced(NOTES_ROW_ID, rev); hideNotesOfflineBanner(); return;
+      }
       if(!supa) return;
-      const res = await pushRow(NOTES_ROW_ID, payload, lastKnownNotesUpdatedAt, force, rev);
+      const res = await liveSave(NOTES_ROW_ID, force); // merges with what someone else saved meanwhile (js/live.js)
       if(res.conflict){ showNotesConflictBanner(); return; }
-      lastKnownNotesUpdatedAt = res.updatedAt;
-      confirmSynced(NOTES_ROW_ID, rev);
       hideNotesConflictBanner();
       hideNotesOfflineBanner();
     }catch(e){
@@ -257,10 +259,12 @@
           // from here on. Never re-seed over it from a legacy copy: that would resurrect notes the
           // user has since deleted.
           // an edit made here that never got out goes on top, if the row is still what it was made on
-          const mine = takeUnsynced(NOTES_ROW_ID, OFFLINE_NOTES_CACHE_KEY, data.updated_at);
+          const serverText = JSON.stringify(data.data);
+          const mine = takeUnsynced(NOTES_ROW_ID, OFFLINE_NOTES_CACHE_KEY, data.updated_at, serverText);
           applyLoadedNotesState(mine || data.data);
           lastKnownNotesUpdatedAt = data.updated_at;
           notesLoadedOk = true;
+          liveLoaded(NOTES_ROW_ID, serverText, !!mine);
           if(mine) saveNotes(); else cacheNotesStateLocally();
           hideNotesOfflineBanner();
           offerUnsyncedCopy(NOTES_ROW_ID, 'notesConflictBanner', 'your notes', data=>{ applyLoadedNotesState(data); renderNotes(); saveNotes(true); });

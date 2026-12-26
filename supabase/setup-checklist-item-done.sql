@@ -17,8 +17,8 @@
 -- (missStreak, history) is the app's job, so the call refuses with 'stale' rather than ticking an
 -- item that the next app open would wipe.
 --
--- It bumps updated_at, so an app tab holding an older copy gets the normal conflict banner on its
--- next save instead of silently overwriting the tick.
+-- It bumps updated_at, so an app tab holding an older copy merges the tick into its next save
+-- instead of silently overwriting it, and an open app shows it at once (setup-live-sync.sql).
 
 create or replace function checklist_set_item_done(
   p_checklist_id text,

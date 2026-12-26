@@ -5,7 +5,7 @@
    this worker deliberately leaves supabase.co requests alone so load()/save()
    see real network failures instead of a stale cached API response.
 ------------------------------------------------- */
-const SHELL_CACHE = 'p25-shell-v96';
+const SHELL_CACHE = 'p25-shell-v97';
 // Bumped to v2 alongside adding pinimg.com to LIVE_DATA_HOSTS below: the activate handler
 // deletes every cache not in CURRENT_CACHES, so renaming this is what reclaims the Pinterest
 // images an earlier build had already written into it.
@@ -24,7 +24,9 @@ const SHELL_ASSETS = [
   // first, exactly as in index.html: it decides the role before anything else runs
   './js/pin.js',
   './js/core.js',
+  './js/merge.js',
   './js/persistence.js',
+  './js/live.js',
   './js/protecteddays.js',
   './js/nav.js',
   './js/goals.js',

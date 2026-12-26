@@ -1507,6 +1507,7 @@
       if(cached.updatedAt !== undefined) lastKnownScratchUpdatedAt = cached.updatedAt;
       scratchLoadedOk = true;
       adoptUnsynced(SCRATCH_ROW_ID, cached);
+      liveFromMirror(SCRATCH_ROW_ID, cached);
       const when = cached.cachedAt ? new Date(cached.cachedAt).toLocaleString() : 'earlier';
       showScratchOfflineBanner('You’re offline — showing your last synced copy of this page (from ' + escapeHtml(when) + '). '
         + 'Anything you type here is saved on this device and will sync once you’re back online.');
@@ -1580,7 +1581,7 @@
   let scratchSavesQueued = 0;
   function saveScratch(force){
     // behind a save still being sent, mirror now: the page may close first (see save())
-    if(scratchSavesQueued && scratchLoadedOk && appCanWrite()) mirrorUnsynced(SCRATCH_ROW_ID, OFFLINE_SCRATCH_CACHE_KEY, { scratch: serializeScratch() }, lastKnownScratchUpdatedAt);
+    if(scratchSavesQueued && scratchLoadedOk && appCanWrite()) mirrorUnsynced(SCRATCH_ROW_ID, OFFLINE_SCRATCH_CACHE_KEY, JSON.parse(liveOutgoing(SCRATCH_ROW_ID).text), lastKnownScratchUpdatedAt);
     scratchSavesQueued++;
     scratchSavePromise = scratchSavePromise.then(()=> doSaveScratch(force)).finally(()=>{ scratchSavesQueued--; });
     return scratchSavePromise;
@@ -1597,10 +1598,10 @@
        read-only rule explicitly rather than inheriting it from a flag two hundred lines away. */
     if(!appCanWrite()) return;
     if(!scratchLoadedOk){ setScratchStatus('blocked'); return; } // never overwrite remote data before we've confirmed what it contains
-    const payload = { scratch: serializeScratch() };
-    const rev = mirrorUnsynced(SCRATCH_ROW_ID, OFFLINE_SCRATCH_CACHE_KEY, payload, lastKnownScratchUpdatedAt);
     try{
       if(usingClaudeStorage){
+        const payload = { scratch: serializeScratch() };
+        const rev = mirrorUnsynced(SCRATCH_ROW_ID, OFFLINE_SCRATCH_CACHE_KEY, payload, null);
         await setWithRetry(SCRATCH_STORAGE_KEY, JSON.stringify(payload));
         confirmSynced(SCRATCH_ROW_ID, rev);
         lastScratchSavedAt = Date.now();
@@ -1609,10 +1610,8 @@
         return;
       }
       if(!supa) return;
-      const res = await pushRow(SCRATCH_ROW_ID, payload, lastKnownScratchUpdatedAt, force, rev);
+      const res = await liveSave(SCRATCH_ROW_ID, force); // merges with what someone else saved meanwhile (js/live.js)
       if(res.conflict){ setScratchStatus('conflict'); showScratchConflictBanner(); return; }
-      lastKnownScratchUpdatedAt = res.updatedAt;
-      confirmSynced(SCRATCH_ROW_ID, rev);
       lastScratchSavedAt = Date.now();
       setScratchStatus('saved');
       hideScratchConflictBanner();
@@ -1683,10 +1682,12 @@
           fallbackToLocalScratchCache();
         } else if(data){
           // an edit made here that never got out goes on top, if the row is still what it was made on
-          const mine = takeUnsynced(SCRATCH_ROW_ID, OFFLINE_SCRATCH_CACHE_KEY, data.updated_at);
+          const serverText = JSON.stringify(data.data);
+          const mine = takeUnsynced(SCRATCH_ROW_ID, OFFLINE_SCRATCH_CACHE_KEY, data.updated_at, serverText);
           applyLoadedScratchState(mine || data.data);
           lastKnownScratchUpdatedAt = data.updated_at;
           scratchLoadedOk = true;
+          liveLoaded(SCRATCH_ROW_ID, serverText, !!mine);
           if(mine) saveScratch(); else cacheScratchStateLocally();
           hideScratchOfflineBanner();
           offerUnsyncedCopy(SCRATCH_ROW_ID, 'scratchConflictBanner', 'this page', data=>{ applyLoadedScratchState(data);  saveScratch(true); });

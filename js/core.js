@@ -225,12 +225,19 @@
     });
   }
 
+  /* A phone on its side is wider than the 760px that otherwise means "phone", so it is asked for by
+     its height and its touch screen. There the logo and the tabs are a rail down the left edge and
+     nothing is across the top or bottom. The same query is written out in styles.css. */
+  const phoneSideways = window.matchMedia('(orientation:landscape) and (max-height:500px) and (min-width:560px) and (pointer:coarse)');
+  const phoneWidth = window.matchMedia('(max-width:760px)');
+  function phoneHasTopBar(){ return phoneWidth.matches && !phoneSideways.matches; }
+
   function scrollCardIntoCenter(node){
     if(!node) return;
-    const sidebar = document.querySelector('.sidebar');
-    const barH = (sidebar && window.matchMedia('(max-width:760px)').matches) ? sidebar.getBoundingClientRect().height : 0;
-    const phoneBar = el('phoneBar');
-    const avail = window.innerHeight - barH - (phoneBar ? phoneBar.offsetHeight : 0);
+    const sidebar = document.querySelector('.sidebar'), phoneBar = el('phoneBar');
+    const bars = phoneHasTopBar();
+    const barH = (bars && sidebar) ? sidebar.getBoundingClientRect().height : 0;
+    const avail = window.innerHeight - barH - (bars && phoneBar ? phoneBar.offsetHeight : 0);
     const rect = node.getBoundingClientRect();
     const gap = rect.height < avail ? (avail - rect.height)/2 : 12;
     window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - barH - gap), behavior:'smooth' });

@@ -100,17 +100,16 @@
 
   /* ---------- mobile: sticky header shrink-on-scroll ---------- */
   (function(){
-    const mq = window.matchMedia('(max-width:760px)');
     const sidebar = document.querySelector('.sidebar');
     if(!sidebar) return;
     function onScroll(){
-      if(!mq.matches){ sidebar.classList.remove('scrolled'); return; }
+      if(!phoneHasTopBar()){ sidebar.classList.remove('scrolled'); return; }
       const y = window.scrollY;
       if(y > 32) sidebar.classList.add('scrolled');
       else if(y < 12) sidebar.classList.remove('scrolled');
     }
     window.addEventListener('scroll', onScroll, {passive:true});
-    mq.addEventListener('change', onScroll);
+    [phoneWidth, phoneSideways].forEach(m=> m.addEventListener('change', ()=>{ onScroll(); measureNav(); }));
 
     /* The goal sheets are position:fixed;inset:0 — they start above this bar, at the physical top
        of the screen. Publishing the bar's real height lets styles.css reserve exactly that much and
@@ -119,13 +118,12 @@
        env(safe-area-inset-top) once installed as a PWA, which is the whole reason a hardcoded 6vh
        gap worked in a browser tab and failed in the installed app. */
     function measureNav(){
-      document.documentElement.style.setProperty('--nav-h', (mq.matches ? sidebar.offsetHeight : 0) + 'px');
+      document.documentElement.style.setProperty('--nav-h', (phoneHasTopBar() ? sidebar.offsetHeight : 0) + 'px');
     }
     // ResizeObserver rather than a resize/transitionend pair: it also catches the shrink-on-scroll
     // padding transition frame by frame, so the reserved gap never lags the bar it's reserving for.
     if(window.ResizeObserver) new ResizeObserver(measureNav).observe(sidebar);
     else window.addEventListener('resize', measureNav);
-    mq.addEventListener('change', measureNav);
     measureNav();
   })();
 
@@ -238,10 +236,67 @@
      live here, and its markup and CSS went with it. Its corner then held js/quickactions.js's
      sleep toggle, which has also been removed. Tabs are changed from the navbar only. */
 
-  /* Swiping the view left/right to walk to the next tab used to live here. It's gone: tabs are
-     changed from the navbar or the hold-and-drag switcher (above) only. Several places in the app
-     had to opt out of it one by one — the carousels, the slideshow, the horizontally scrolling
-     sub-navs, the net-worth chart's scrub — because a horizontal drag aimed at any of those also
-     read as "leave this tab". Anything horizontal added from here on no longer has to think about
-     it. The .view.swipe-in-* entry animations went with it. */
+  /* ---------- phone: swipe left or right to the next tab ----------
+     The order is the bar's: its tabs, left to right, then everything under More in the order More
+     lists it. It stops at both ends rather than wrapping.
+
+     An earlier version of this was removed because every carousel, chart and scrolling strip had to
+     opt out of it one at a time. This one asks the page instead, so nothing has to know about it:
+     a swipe is left alone if it starts on something that scrolls sideways, on something that has
+     already claimed sideways drags for itself (touch-action, which the slideshow and the charts
+     set), on a field, or on anything fixed over the page. The bar itself always works. */
+  function swipeOrder(){
+    const bar = phoneBarKeys(), shown = shownNavItems().map(it=>it.dataset.tab).filter(k=> !bar.includes(k));
+    const claimed = MORE_GROUPS.reduce((a,g)=>a.concat(g[1]), []);
+    return bar.concat(...MORE_GROUPS.map(g=> shown.filter(k=> g[1].length ? g[1].includes(k) : !claimed.includes(k))));
+  }
+  function swipeIsTaken(target){
+    // the two bars, and the bare page below a short tab, are always fair game
+    if(target.closest('#phoneBar, .sidebar') || target === document.body || target === document.documentElement) return false;
+    const main = document.querySelector('.main');
+    if(!main.contains(target)) return true;      // a sheet, a dialog, a popup
+    if(target.closest('input, textarea, select, [contenteditable="true"]')) return true;
+    for(let n = target; n && n !== main; n = n.parentElement){
+      const cs = getComputedStyle(n);
+      if(/pan-y|none/.test(cs.touchAction) || cs.position === 'fixed') return true;
+      if(/auto|scroll/.test(cs.overflowX) && n.scrollWidth > n.clientWidth + 1) return true;
+    }
+    return false;
+  }
+  function swipeTab(dir){
+    const order = swipeOrder(), open = document.querySelector('#navList .nav-item.active');
+    const at = open ? order.indexOf(open.dataset.tab) : -1, next = order[at + dir];
+    if(at < 0 || !next) return;
+    document.querySelector('#navList .nav-item[data-tab="'+next+'"]').click();
+    window.scrollTo(0, 0);
+    // a short slide the way you went, so it reads as movement and not as the page being replaced
+    const view = el('view-'+next), cls = dir > 0 ? 'swipe-in-next' : 'swipe-in-prev';
+    view.classList.add(cls);
+    setTimeout(()=> view.classList.remove(cls), 220);
+  }
+  (function(){
+    let s = null; // { x, y, t }
+    document.addEventListener('touchstart', e=>{
+      s = null;
+      if(e.touches.length !== 1 || moreOpen || !el('phoneBar').offsetHeight) return;
+      const t = e.touches[0];
+      if(t.clientX < 20 || t.clientX > window.innerWidth - 20) return; // the browser's own back and forward
+      const field = document.activeElement;
+      if(field && field.matches('input, textarea, select, [contenteditable="true"]')) return; // mid-typing
+      if(!(e.target instanceof Element) || swipeIsTaken(e.target)) return;
+      s = { x: t.clientX, y: t.clientY, t: Date.now() };
+    }, { passive:true });
+    document.addEventListener('touchmove', e=>{ if(e.touches.length !== 1) s = null; }, { passive:true });
+    document.addEventListener('touchcancel', ()=>{ s = null; }, { passive:true });
+    document.addEventListener('touchend', e=>{
+      const from = s; s = null;
+      if(!from || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - from.x, dy = e.changedTouches[0].clientY - from.y;
+      // quick, long enough, and clearly sideways: a slow drag is a sub-tab being moved or text being selected
+      if(Date.now() - from.t > 600 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 2) return;
+      const sel = window.getSelection();
+      if((sel && !sel.isCollapsed) || document.querySelector('.subtab-sorting')) return;
+      swipeTab(dx < 0 ? 1 : -1);
+    }, { passive:true });
+  })();
 

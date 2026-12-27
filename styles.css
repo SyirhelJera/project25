@@ -296,30 +296,31 @@
   :root{--bar-h:0px;}
   .phone-bar,.more-sheet{display:none;}
   @media (max-width:760px){
-    :root{--bar-h:calc(56px + env(safe-area-inset-bottom));scroll-padding-bottom:var(--bar-h);}
+    /* the inset keeps things clear of the home indicator with room to spare; 14px less still does */
+    :root{--bar-pad:max(0px,calc(env(safe-area-inset-bottom) - 14px));--bar-h:calc(52px + var(--bar-pad));scroll-padding-bottom:var(--bar-h);}
     /* 42 over the sheet's 41 keeps the bar in reach while More is open; both sit over the top bar
        (40) and under every popup and dialog (919 and up) */
     .phone-bar{position:fixed;left:0;right:0;bottom:0;z-index:42;display:flex;height:var(--bar-h);box-sizing:border-box;
-      padding:0 max(4px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px,env(safe-area-inset-left));
+      padding:0 max(4px,env(safe-area-inset-right)) var(--bar-pad) max(4px,env(safe-area-inset-left));
       background:var(--surface);border-top:1px solid var(--border);}
     .pb-item,.more-item{border:0;background:none;color:var(--muted);font-family:var(--font-ui);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}
-    .pb-item{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0 2px;font-size:11px;font-weight:600;}
+    .pb-item{position:relative;flex:1 1 auto;min-width:52px;max-width:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0 2px;font-size:11px;font-weight:600;}
     .pb-ico{display:flex;flex:none;}
     .pb-ico svg{width:22px;height:22px;}
+    /* one ink on the bar, so the open tab is the only thing in colour. A colour picked in Settings is
+       an inline style on the icon, hence the !important; it still shows under More and on a computer. */
+    .pb-item .pb-ico svg{color:inherit !important;}
     .pb-label{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     .pb-item.active,.more-item.active{color:var(--violet-dark);}
     .pb-item[aria-expanded="true"]{color:var(--text);}
-    .pb-item.active::before{content:'';position:absolute;top:-1px;left:22%;right:22%;height:2px;border-radius:0 0 2px 2px;background:var(--violet);}
     body.hide-tab-icons .pb-item{font-size:13px;}
     .pb-item:focus-visible,.more-item:focus-visible{outline:2px solid var(--violet);outline-offset:-3px;border-radius:12px;}
 
     .pb-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;box-sizing:border-box;padding:0 5px;border-radius:999px;background:var(--danger);color:var(--on-solid);font-size:11px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;}
     body:is([data-theme="dark"],[data-theme="ios-dark"]) .pb-badge{color:#2A0A0A;}
     .pb-badge.is-warn,body:is([data-theme="dark"],[data-theme="ios-dark"]) .pb-badge.is-warn{background:var(--gold);color:#5A3B00;}
-    .pb-item .pb-badge,.pb-dot{position:absolute;top:4px;left:calc(50% + 5px);box-shadow:0 0 0 2px var(--surface);}
-    /* Games can have both up at once; the caution tick takes the icon's other shoulder */
-    .pb-item .pb-badge.is-warn{left:auto;right:calc(50% + 5px);}
-    .pb-dot{width:9px;height:9px;top:7px;left:calc(50% + 8px);border-radius:50%;background:var(--danger);}
+    .pb-dot{position:absolute;top:6px;left:calc(50% + 9px);width:7px;height:7px;border-radius:50%;background:var(--danger);box-shadow:0 0 0 2px var(--surface);}
+    .pb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
     .pb-dot.is-warn{background:var(--gold);}
 
     .more-sheet{position:fixed;inset:0;z-index:41;display:flex;align-items:flex-end;padding-bottom:var(--bar-h);background:rgba(0,0,0,.5);}
@@ -2224,7 +2225,7 @@
   .mot-thumb-add:disabled{cursor:default;color:var(--muted);}
 
   /* One column, exactly one screen, never a scroll. The tab is a flex column from .main down, with
-     the Slideshow/Videos strip last (first on a phone, where the tab bar has the bottom edge), and whichever pane is open takes the height left over; inside
+     the Slideshow/Videos strip last (a pill in the heading row on a phone, where the tab bar has the bottom edge), and whichever pane is open takes the height left over; inside
      it the photo (or the player) does the same. Being flex rather than a sum of heights is what
      keeps it exact when a banner is showing. The min-heights are for a phone on its side, where
      there isn't room and the page scrolls after all. */
@@ -2254,9 +2255,24 @@
     #motivationContent > .finance-subnav .finance-subnav-btn{border-radius:0 0 6px 6px;}
     #motivationContent > .finance-subnav .finance-subnav-btn.active{box-shadow:inset 0 2px 0 var(--violet);}
   }
+  .mot-vid-bar{display:none;}
   @media (max-width:760px){
-    .main:has(> #view-motivation.active){--mot-pad:16px;flex:none;padding-top:2px;padding-bottom:4px;height:calc(100dvh - var(--nav-h,0px) - var(--bar-h));}
-    #motivationContent > .finance-subnav{margin-bottom:6px;}
+    .main:has(> #view-motivation.active){--mot-pad:16px;flex:none;padding-top:4px;padding-bottom:4px;height:calc(100dvh - var(--nav-h,0px) - var(--bar-h));}
+    /* The Slideshow/Videos strip is one pill at the end of the heading row, naming the pane you are
+       not on, so the photo gets the strip's height. It is lifted over the row rather than moved into
+       it: the row belongs to one pane, and the switch has to be in the same place on both. */
+    #motivationContent{position:relative;}
+    #motivationContent > .finance-subnav{--tab-h:34px;position:absolute;top:7px;right:0;z-index:2;margin:0;border-radius:999px;background:var(--surface-alt);}
+    #motivationContent > .finance-subnav .finance-subnav-btn{flex:none;padding:0 11px;border-radius:999px;font-size:13px;}
+    #motivationContent > .finance-subnav .finance-subnav-btn.active{display:none;}
+    .mot-head,.mot-vid-bar{display:flex;align-items:center;min-height:48px;}
+    .mot-head{gap:2px;padding-right:72px;}
+    .mot-head-acts{gap:0;margin-right:0;}
+    .mot-head-acts .mot-vid-act{width:36px;}
+    .mot-switch-name{font-size:18px;}
+    .mot-vid-bar{flex:none;margin-bottom:4px;font-family:var(--font-display);font-size:20px;font-weight:700;letter-spacing:-.015em;color:var(--text);}
+    /* the photo is this tab's point, so the bar above it keeps only what you can press */
+    body:has(#view-motivation.active) .nav-clock-status{display:none !important;}
   }
   @media (prefers-reduced-motion:reduce){ .mot-layer,.mot-step span,.motivation-thumb img{transition:none;} }
 

@@ -158,12 +158,18 @@
   function liveBadges(item){
     return Array.from(item.querySelectorAll('.nav-badge')).filter(b=> b.style.display !== 'none' && b.textContent.trim());
   }
-  function standInHtml(item, cls){
+  // on the bar a badge is only a dot: "something here", with the number left to a screen reader.
+  // Yellow only when a failed check is all there is to report.
+  function badgeDot(badges){
+    if(!badges.length) return '';
+    return '<span class="pb-dot'+(badges.every(b=>b.classList.contains('nav-badge-warn'))?' is-warn':'')+'"><span class="pb-sr"> ('+escapeHtml(badges.map(b=>b.textContent.trim()).join(', '))+')</span></span>';
+  }
+  function standInHtml(item, cls, asDot){
     const icon = item.querySelector('svg'), on = item.classList.contains('active');
     return '<button class="'+cls+(on?' active':'')+(item.classList.contains('wish-glow')?' wish-glow':'')+'" type="button" data-go="'+item.dataset.tab+'"'+(on?' aria-current="page"':'')+'>'
       + '<span class="pb-ico">'+(icon ? icon.outerHTML : '')+'</span>'
       + '<span class="pb-label">'+escapeHtml(item.querySelector('.nav-label').textContent)+'</span>'
-      + liveBadges(item).map(b=>'<span class="pb-badge'+(b.classList.contains('nav-badge-warn')?' is-warn':'')+'">'+escapeHtml(b.textContent.trim())+'</span>').join('')
+      + (asDot ? badgeDot(liveBadges(item)) : liveBadges(item).map(b=>'<span class="pb-badge'+(b.classList.contains('nav-badge-warn')?' is-warn':'')+'">'+escapeHtml(b.textContent.trim())+'</span>').join(''))
       + '</button>';
   }
   // redraws only what changed, and hands focus back to the same button when it does
@@ -182,9 +188,8 @@
     const openInRest = rest.some(it=>it.classList.contains('active'));
     if(!rest.length) moreOpen = false;
 
-    const waiting = rest.reduce((a,it)=> a.concat(liveBadges(it)), []);
-    const dot = !waiting.length ? '' : '<span class="pb-dot'+(waiting.every(b=>b.classList.contains('nav-badge-warn'))?' is-warn':'')+'"></span>';
-    fillStandIns(bar, keys.map(k=>standInHtml(byKey[k], 'pb-item')).join('')
+    const dot = badgeDot(rest.reduce((a,it)=> a.concat(liveBadges(it)), []));
+    fillStandIns(bar, keys.map(k=>standInHtml(byKey[k], 'pb-item', true)).join('')
       + (rest.length ? '<button class="pb-item'+(openInRest?' active':'')+'" type="button" data-go="more" aria-haspopup="dialog" aria-expanded="'+moreOpen+'"'
           + (dot ? ' aria-label="More, something in it needs a look"' : '')+'><span class="pb-ico">'+MORE_ICON+'</span><span class="pb-label">More</span>'+dot+'</button>' : ''));
 

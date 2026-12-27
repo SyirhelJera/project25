@@ -1266,7 +1266,7 @@ Motivation → **Slideshow** shows one photo at a time from the open collection,
 - **Photos load into the hidden layer, then swap.** `motivationPaintToken` drops a load that has been overtaken, or a skipped photo could arrive late over the one you went back to.
 - **The thumbnail strip is rebuilt only when it changes** (`data-sig`), since rendering runs after every save and would reset its scroll. Thumbnails carry badges, not buttons: keep is above the photo, and remove is in ⋯ and asks first for an uploaded photo, which can't be recovered.
 - **A locked collection shows only its name in the picker**, with no cover and no count.
-- **The photo gets all the space nothing else needs.** On a wide screen it runs from the tab strip to the bottom of the window, with everything else in a 300px column beside it, and the Motivation tab is let out past `.main`'s usual width (the Videos pane is not). Below 980px the tab is exactly one screen with no scroll: a flex column from `.main` down, with the Slideshow/Videos strip as a bottom bar and the photo, edge to edge, taking whatever height is left. Nothing there is a sum of heights, so anything added to the pane simply comes out of the photo.
+- **The photo gets all the space nothing else needs.** On a wide screen it runs from the tab strip to the bottom of the window, with everything else in a 300px column beside it, and the Motivation tab is let out past `.main`'s usual width (the Videos pane is not). Below 980px the tab is exactly one screen with no scroll: a flex column from `.main` down, with the Slideshow/Videos strip as a bottom bar (at 760px and below, where the phone bar has that edge, a pill at the end of the heading row naming the other pane) and the photo, edge to edge, taking whatever height is left. Nothing there is a sum of heights, so anything added to the pane simply comes out of the photo.
 
 ### Motivation videos
 
@@ -1290,9 +1290,9 @@ Every row of sub-tabs can be rearranged where it stands (`js/subtaborder.js`): F
 
 ### Phone bar
 
-At 760px and narrower the sidebar's tab list is hidden and `#phoneBar` sits along the bottom edge: four tabs and **More**, which opens `#moreSheet` with every other tab, named and grouped. The four are chosen in Settings → Navigation → *Phone bar* (`state.barTabs`); one that is hidden from the navbar is replaced by the next tab in line. More carries a dot when a tab inside it has a badge, and a tab opened from More shows its page heading, since nothing else on screen names it.
+At 760px and narrower the sidebar's tab list is hidden and `#phoneBar` sits along the bottom edge: four tabs and **More**, which opens `#moreSheet` with every other tab, named and grouped. The four are chosen in Settings → Navigation → *Phone bar* (`state.barTabs`); one that is hidden from the navbar is replaced by the next tab in line. Badges are dots on the bar and numbers under More, where More's own dot says to look, and a tab opened from More shows its page heading, since nothing else on screen names it.
 
-`renderPhoneBar()` in `js/nav.js` draws both from the real `.nav-item` buttons in `#navList`, watched with a `MutationObserver`, and a tap clicks the real one. So a badge, rename, icon or reorder written to the sidebar reaches the phone by itself. A new tab goes in `MORE_GROUPS`; one that isn't listed lands under *Other*. `--bar-h` is the height the bar covers (0 where there is none), and anything pinned to the bottom of a phone screen has to leave that much.
+`renderPhoneBar()` in `js/nav.js` draws both from the real `.nav-item` buttons in `#navList`, watched with a `MutationObserver`, and a tap clicks the real one. So a badge, rename, icon or reorder written to the sidebar reaches the phone by itself. An icon colour is the exception: it shows under More, but the bar is one ink, so the open tab is the only thing in colour there. A new tab goes in `MORE_GROUPS`; one that isn't listed lands under *Other*. `--bar-h` is the height the bar covers (0 where there is none), and anything pinned to the bottom of a phone screen has to leave that much.
 
 ### PWA / offline
 

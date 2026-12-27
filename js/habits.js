@@ -85,8 +85,7 @@
     const badge = el('habitRiskBadge');
     if(undone.length){ badge.style.display = 'inline-flex'; badge.textContent = undone.length; }
     else { badge.style.display = 'none'; }
-    // habits at risk are now shown via a red tint directly on their card (see renderHabits)
-    // instead of a separate text banner listing them out.
+    // today's open square on each row says what is left (see habitRowHtml); no banner lists it out
     const banner = el('habitReminderBanner');
     if(banner){ banner.style.display = 'none'; banner.innerHTML = ''; }
   }
@@ -414,9 +413,35 @@
     document.addEventListener('keydown', habitDayKeydown);
   }
 
+  /* A closed habit is one row of a week grid: name, Monday to Sunday, streak. It answers "how am I
+     doing", which is what this tab is for; Checklists answers "what do I do now", and the two used
+     to be the same list of names twice. The squares are a read-out, not buttons (they're too small
+     to be safe ones): the whole row opens the habit, where the days can be tapped. */
+  function habitWeekHeadHtml(weekDates, todayStr){
+    return '<div class="hab-row hab-head" aria-hidden="true"><span>This week</span><div class="hab-days">'
+      + weekDates.map((d,i)=>'<span'+(localDateStr(d)===todayStr?' class="is-today"':'')+'>'+DAY_LABELS[i]+'</span>').join('')
+      + '</div><span class="hab-streak" title="Current streak, in days"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.500 14.500A2.500 2.500 0 0011 12c0-1.380-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.500 2 4.900 4 6.500 2 1.600 3 3.500 3 5.500a7 7 0 11-14 0c0-1.153.433-2.294 1-3a2.500 2.500 0 002.500 2.500z"/></svg></span></div>';
+  }
+  function habitRowHtml(h, weekDates, todayStr, streak, critical){
+    let done = 0;
+    const days = weekDates.map(d=>{
+      const ds = localDateStr(d), checked = !!h.completions[ds];
+      if(checked) done++;
+      const cls = checked ? 'done' : protectedDayFor(ds) ? 'protected' : ds === todayStr ? 'today' : ds > todayStr ? 'ahead' : 'missed';
+      return '<i class="'+cls+'"></i>';
+    }).join('');
+    const sorted = habitSortActive();
+    return '<div class="hab-row"><span class="hab-name">'
+      + '<span class="drag-handle'+(sorted?' drag-disabled':'')+'" draggable="'+(sorted?'false':'true')+'" title="'+(sorted?'Switch to Manual order to drag habits':'Drag to reorder')+'">⠿</span>'
+      + '<button type="button" data-act="open" aria-expanded="false">'+escapeHtml(h.name)+(critical?'<small>Streak ends today</small>':'')+'</button></span>'
+      + '<div class="hab-days" role="img" aria-label="Done '+done+(done===1?' day':' days')+' this week">'+days+'</div>'
+      + '<span class="hab-streak'+(streak?'':' is-none')+'" aria-label="'+streak+' day streak">'+streak+'</span></div>';
+  }
+
   function renderHabits(){
     const list = el('habitList'); list.innerHTML = '';
     el('habitEmpty').style.display = state.habits.length===0 ? 'block':'none';
+    el('habitAddRow').classList.toggle('is-needed', !state.habits.length);
     updateHabitReminder();
     renderHabitSortBar();
 
@@ -427,11 +452,18 @@
     const today = new Date(); today.setHours(0,0,0,0);
     const weekStart = new Date(today); const wd=(weekStart.getDay()+6)%7; weekStart.setDate(weekStart.getDate()-wd);
 
+    const todayStr = localDateStr(today);
+    const weekDates = [];
+    for(let i=0;i<7;i++){ const d = new Date(weekStart); d.setDate(d.getDate()+i); weekDates.push(d); }
+    const doneTodayCt = state.habits.filter(h=> h.completions && h.completions[todayStr]).length;
+    el('habitTodayTxt').textContent = state.habits.length ? doneTodayCt+' of '+state.habits.length+' done today' : '';
+    const box = document.createElement('div'); box.className = 'list-box';
+    if(state.habits.length) list.appendChild(box);
+    if(state.habits.some(h=>h.collapsed)) box.innerHTML = habitWeekHeadHtml(weekDates, todayStr);
+
     sortedHabits().forEach(h => {
       if(!h.completions) h.completions = {};
       if(!h.streakRestores) h.streakRestores = {};
-      const weekDates = [];
-      for(let i=0;i<7;i++){ const d = new Date(weekStart); d.setDate(d.getDate()+i); weekDates.push(d); }
       const streak = calcStreak(h);
       const gapDate = habitBrokenGapDate(h);
       const restoresLeft = 3 - restoresUsedThisMonth(h);
@@ -439,20 +471,27 @@
       const doneToday = !!h.completions[localDateStr(today)];
       const unresolved = habitIsUnresolved(h);
 
-      // Unresolved *and* out of restores for the month is the one state where missing today costs
-      // the streak outright, so the card gets a caution sign next to the streak — deliberately the
-      // only difference, the card wears the same red tint as any other pending habit. Shown
-      // collapsed too, since that's where the restores badge isn't rendered.
-      const critical = unresolved && restoresLeft<=0;
+      // Unresolved, out of restores for the month, and with a streak to lose: the one state where
+      // missing today costs something for good. It is the only one that gets red. Every unfinished
+      // habit used to wear it, so by mid-morning the whole list was red and none of it stood out.
+      const critical = unresolved && restoresLeft<=0 && streak>0;
 
-      const card = document.createElement('div'); card.className='habit-card'+(unresolved?' habit-pending':'')+(h.collapsed?' habit-collapsed':'');
+      const card = document.createElement('div'); card.className='habit-card'+(unresolved?' habit-pending':'')+(critical?' habit-critical':'')+(h.collapsed?' habit-collapsed':'');
       card.dataset.habitId = h.id;
-      // A collapsed card stays status-only — done mark, name, streak. The restores badge, checklist
-      // links, streak restore, rename and delete are rendered solely when the card is expanded.
+      card.addEventListener('click', e=>{
+        if(e.target.closest('button:not([data-act="open"]), input, select, a, .drag-handle, .day-box, .month-cell')) return;
+        setHabitCollapsed(h, !h.collapsed);
+      });
+      if(h.collapsed){
+        card.innerHTML = habitRowHtml(h, weekDates, todayStr, streak, critical);
+        box.appendChild(card);
+        return;
+      }
+      // Open: the badge, restores, checklist links, rename and delete, then the numbers and calendars
       const top = document.createElement('div'); top.className='habit-top';
       const sorted = habitSortActive();
       top.innerHTML = '<span class="drag-handle'+(sorted?' drag-disabled':'')+'" draggable="'+(sorted?'false':'true')+'" title="'+(sorted?'Switch to Manual order to drag habits':'Drag to reorder')+'">⠿</span>'
-        + '<button class="habit-collapse-btn" data-act="collapse" title="'+(h.collapsed?'Expand':'Minimize')+'">'+(h.collapsed?'▶':'▼')+'</button>'
+        + '<button class="habit-collapse-btn" data-act="collapse" title="Close" aria-label="Close" aria-expanded="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l5-5 5 5"/></svg></button>'
         + (doneToday ? '<span class="habit-status-mark done" title="Completed today">✓</span>' : '')
         + '<div class="habit-name">'+escapeHtml(h.name)+'</div>'
         + (critical ? '<span class="habit-critical-mark" title="Not done today and no streak restores left this month — missing today breaks the streak.">⚠️</span>' : '')
@@ -520,17 +559,12 @@
           });
         });
       });
-      card.addEventListener('click', e=>{
-        if(e.target.closest('button, input, select, a, .drag-handle, .day-box, .month-cell')) return;
-        setHabitCollapsed(h, !h.collapsed);
-      });
       card.appendChild(top);
 
       if(!h.collapsed){
         // Stats strip — total days done and the rest of the counts, shown only on an expanded card
         // (the collapsed row stays status-only). These are deliberately independent of the streak
         // badge above: breaking a streak resets that, never these.
-        const todayStr = localDateStr(today);
         const doneDates = habitDoneDates(h);
         const monthDone = habitDoneBetween(h, localDateStr(new Date(today.getFullYear(), today.getMonth(), 1)), todayStr);
         const weekDone = habitDoneBetween(h, localDateStr(weekStart), todayStr);
@@ -618,7 +652,7 @@
         }
         colCal.appendChild(mgrid);
       }
-      list.appendChild(card);
+      box.appendChild(card);
     });
   }
   function addHabit(){
@@ -626,7 +660,9 @@
     if(!v) return;
     state.habits.unshift({ id:uid(), name:v, completions:{}, streakRestores:{} });
     input.value=''; save(); renderHabits();
+    setAddRowOpen('habitAddToggle', 'habitAddRow', false);
   }
+  wireAddRow('habitAddToggle', 'habitAddRow');
   el('addHabitBtn').addEventListener('click', addHabit);
   el('newHabitInput').addEventListener('keydown', e=>{ if(e.key==='Enter') addHabit(); });
   el('playDailiesBtn').addEventListener('click', ()=> startDailiesPlaySession());

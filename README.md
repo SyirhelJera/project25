@@ -1288,6 +1288,15 @@ Every row of sub-tabs can be rearranged where it stands (`js/subtaborder.js`): F
 - **Touch needs a hold; the mouse doesn't.** These strips scroll sideways on a phone, so a swipe must stay a scroll. Only a press held still for 380 ms picks the tab up. From then on, a non-passive `touchmove` listener stops the browser panning under the drag. That listener is attached permanently, because Chrome decides at `touchstart` whether a touch sequence can be cancelled. With a mouse, a press on a tab now drags it, so `js/finance.js`'s mouse drag-to-scroll steps aside for presses on a sortable strip's tabs. A press in the strip's empty space still scrolls, and dragging a tab to either end of an overflowing strip auto-scrolls it.
 - **A drag never switches tab.** The click after a drop is eaten by a window capture listener. Any new press disarms that listener, so a drop with no trailing click can't swallow your next real tap.
 
+### Habits and Checklists, side by side
+
+The two tabs used to be one list of names twice, which is what a habit linked to a checklist makes them. They now answer different questions, and a change to one shouldn't pull it back towards the other.
+
+- **Checklists is "what do I do now".** `renderChecklistToday()` puts today's dailies first: the count, the next task, and one Start/Continue button (`startDailiesPlaySession()`, the same thing the top bar's Play does, so that one is hidden on this tab). A closed list is a ring, a name, a count and a small play. Finished lists fold into "2 finished" at the bottom of their subgroup, except one that is open: ticking its last item mustn't take it out from under your finger.
+- **Habits is "how am I doing".** A closed habit is a row of a week grid (`habitRowHtml()`): name, Monday to Sunday, streak. The squares are a read-out, too small to be safe buttons, so the whole row opens the habit and its days are tapped there. **Red means one thing**: not done today, no restores left this month, and a streak to lose. It used to mark every unfinished habit, so by mid-morning everything was red.
+
+Both share `.list-box` (rows in one card), `.list-tools`, and an add row folded behind **+** (`wireAddRow()` in `js/core.js`), which stays open while the list is empty.
+
 ### Phone bar
 
 At 760px and narrower the sidebar's tab list is hidden and `#phoneBar` sits along the bottom edge: four tabs and **More**, which opens `#moreSheet` with every other tab, named and grouped. The four are chosen in Settings → Navigation → *Phone bar* (`state.barTabs`); one that is hidden from the navbar is replaced by the next tab in line. Badges are dots on the bar and numbers under More, where More's own dot says to look, and a tab opened from More shows its page heading, since nothing else on screen names it.

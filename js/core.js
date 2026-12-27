@@ -205,11 +205,32 @@
   // block:'center' gets wrong here: on mobile the sidebar is a sticky top bar, so it has to come
   // off the usable viewport height; and a card taller than what's left can't be centered without
   // pushing its own header off the top, so those align to the top instead.
+  /* The add row on Habits and Checklists is folded behind a + (.list-add-btn): adding is rare, and
+     the row sat above the list every single day. It stays open while the list is empty (is-needed,
+     set by each tab's render), when adding is the only thing there is to do. */
+  function setAddRowOpen(btnId, rowId, open){
+    el(rowId).classList.toggle('is-open', open);
+    el(btnId).setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function wireAddRow(btnId, rowId){
+    const btn = el(btnId), row = el(rowId), input = row.querySelector('input');
+    btn.addEventListener('click', ()=>{
+      const open = !row.classList.contains('is-open');
+      setAddRowOpen(btnId, rowId, open);
+      if(open) input.focus();
+    });
+    input.addEventListener('keydown', e=>{
+      if(e.key !== 'Escape') return;
+      setAddRowOpen(btnId, rowId, false); btn.focus();
+    });
+  }
+
   function scrollCardIntoCenter(node){
     if(!node) return;
     const sidebar = document.querySelector('.sidebar');
     const barH = (sidebar && window.matchMedia('(max-width:760px)').matches) ? sidebar.getBoundingClientRect().height : 0;
-    const avail = window.innerHeight - barH;
+    const phoneBar = el('phoneBar');
+    const avail = window.innerHeight - barH - (phoneBar ? phoneBar.offsetHeight : 0);
     const rect = node.getBoundingClientRect();
     const gap = rect.height < avail ? (avail - rect.height)/2 : 12;
     window.scrollTo({ top: Math.max(0, window.scrollY + rect.top - barH - gap), behavior:'smooth' });

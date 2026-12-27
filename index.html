@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=100">
+<link rel="stylesheet" href="styles.css?v=101">
 </head>
 <body>
 
@@ -65,7 +65,7 @@
     </label>
   </div>
 </div>
-<script src="js/pin.js?v=100"></script>
+<script src="js/pin.js?v=101"></script>
 
 <div id="loadScreen" class="load-screen">
   <div class="load-plane-scene">
@@ -222,30 +222,34 @@
   <!-- HABITS -->
   <div class="view" id="view-habits">
     <h1 class="view-title">Habits</h1>
-    <div class="view-sub">Track daily consistency, weekly and monthly.</div>
     <div id="habitReminderBanner" class="confirm-banner" style="display:none;"></div>
-    <div class="add-row">
-      <input id="newHabitInput" type="text" placeholder="Add a new habit... (e.g. Drink water, Read 10 pages)" maxlength="80">
-      <button class="btn btn-primary" id="addHabitBtn">+ Add Habit</button>
-    </div>
-    <div class="habit-tier-legend">
-      <div class="habit-legend-row">
-        <button class="habit-tier-legend-toggle" id="habitTierLegendToggle">🔥 Streak tiers <span id="habitTierLegendArrow">▾</span></button>
-        <div class="habit-sort-group" id="habitToolbar" style="display:none;">
-          <select class="sort-select" id="habitSortSelect" aria-label="Sort habits">
-            <option value="none">Manual order</option>
-            <option value="pending">Sort: Not done today</option>
-            <option value="streak">Sort: Current streak</option>
-            <option value="best">Sort: Best streak</option>
-            <option value="consistency">Sort: Consistency</option>
-            <option value="total">Sort: Days done</option>
-            <option value="month">Sort: Done this month</option>
-            <option value="last">Sort: Last done</option>
-            <option value="name">Sort: Name</option>
-          </select>
-          <button class="sort-dir-btn" id="habitSortDirBtn" type="button" title="Toggle ascending/descending" aria-label="Toggle ascending or descending">↓</button>
-        </div>
+    <div class="list-tools">
+      <span class="habit-today" id="habitTodayTxt"></span>
+      <div class="habit-sort-group" id="habitToolbar" style="display:none;">
+        <select class="sort-select" id="habitSortSelect" aria-label="Sort habits">
+          <option value="none">Manual order</option>
+          <option value="pending">Sort: Not done today</option>
+          <option value="streak">Sort: Current streak</option>
+          <option value="best">Sort: Best streak</option>
+          <option value="consistency">Sort: Consistency</option>
+          <option value="total">Sort: Days done</option>
+          <option value="month">Sort: Done this month</option>
+          <option value="last">Sort: Last done</option>
+          <option value="name">Sort: Name</option>
+        </select>
+        <button class="sort-dir-btn" id="habitSortDirBtn" type="button" title="Toggle ascending/descending" aria-label="Toggle ascending or descending">↓</button>
       </div>
+      <button class="list-add-btn" id="habitAddToggle" type="button" aria-label="Add a habit" title="Add a habit" aria-expanded="false" aria-controls="habitAddRow"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>
+    </div>
+    <div class="add-row is-foldable" id="habitAddRow">
+      <input id="newHabitInput" type="text" placeholder="New habit, e.g. Read 10 pages" aria-label="New habit" maxlength="80">
+      <button class="btn btn-primary" id="addHabitBtn">Add</button>
+    </div>
+    <div id="habitList"></div>
+    <div class="empty" id="habitEmpty" style="display:none;">No habits yet. <b>Add one above</b> and start checking off days.</div>
+    <!-- a key to the badge an open habit wears, so it sits after the list rather than over it -->
+    <div class="habit-tier-legend">
+      <button class="habit-tier-legend-toggle" id="habitTierLegendToggle" type="button">Streak tiers <span id="habitTierLegendArrow">▾</span></button>
       <div class="habit-tier-legend-body" id="habitTierLegendBody" style="display:none;">
         <div class="habit-badge habit-streak streak-t1">3+ days</div>
         <div class="habit-badge habit-streak streak-t2">7+ days</div>
@@ -257,8 +261,6 @@
         <div class="habit-badge habit-streak streak-t8">300+ days — Glorious Divinity</div>
       </div>
     </div>
-    <div id="habitList"></div>
-    <div class="empty" id="habitEmpty" style="display:none;">No habits yet. <b>Add one above</b> and start checking off days.</div>
   </div>
 
   <!-- FINANCE -->
@@ -1583,21 +1585,26 @@
   <!-- CHECKLISTS -->
   <div class="view" id="view-checklists">
     <h1 class="view-title">Checklists</h1>
-    <div class="view-sub">Reusable checklists you can store and re-check — they reset automatically on whatever schedule you pick.</div>
-    <!-- one-line teaser: the full list lives in #strugglingTasksOverlay, opened by clicking this -->
-    <div class="struggle-panel" id="strugglingTasksPanel" style="display:none;" title="Click to see all">
-      <span class="struggle-panel-title">⚠️ Tasks you're struggling with</span>
-      <span class="struggle-panel-count" id="strugglingTasksCount"></span>
-      <span class="struggle-panel-msg">You have tasks to address.</span>
-      <span class="struggle-panel-hint">Click to see all</span>
+    <!-- today's dailies and the one button that works through them; renderChecklistToday() -->
+    <section class="chk-today" id="checklistToday" style="display:none;" aria-label="Today's dailies">
+      <div class="chk-today-row">
+        <div class="chk-today-text"><b id="checklistTodayCount"></b><span id="checklistTodayNext"></span></div>
+        <button class="btn btn-primary" id="checklistStartBtn" type="button">Start</button>
+      </div>
+      <div class="chk-today-track"><span id="checklistTodayFill"></span></div>
+    </section>
+    <!-- one line: the full list lives in #strugglingTasksOverlay, opened by this -->
+    <button class="struggle-line" id="strugglingTasksPanel" type="button" style="display:none;"><span id="strugglingTasksCount"></span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
+    <div class="list-tools">
+      <!-- subgroup sub-nav — one button per subgroup, built by renderChecklists(); hidden while
+           every checklist is ungrouped -->
+      <div id="checklistGroupNav" class="checklist-group-nav" style="display:none;"></div>
+      <button class="list-add-btn" id="checklistAddToggle" type="button" aria-label="Add a checklist" title="Add a checklist" aria-expanded="false" aria-controls="checklistAddRow"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>
     </div>
-    <div class="add-row">
-      <input id="newChecklistInput" type="text" placeholder="Add Checklist" maxlength="80" title='e.g. "Grooming Checklist", "Workout Checklist"'>
-      <button class="btn btn-primary" id="addChecklistBtn">+ Add</button>
+    <div class="add-row is-foldable" id="checklistAddRow">
+      <input id="newChecklistInput" type="text" placeholder="New checklist, e.g. Grooming" aria-label="New checklist" maxlength="80">
+      <button class="btn btn-primary" id="addChecklistBtn">Add</button>
     </div>
-    <!-- subgroup sub-nav — one button per subgroup, built by renderChecklists(); hidden while
-         every checklist is ungrouped -->
-    <div id="checklistGroupNav" class="checklist-group-nav" style="display:none;"></div>
     <div id="checklistList"></div>
     <div class="empty" id="checklistEmpty" style="display:none;">No checklists yet. <b>Add one above</b> — try "Grooming Checklist" or "Workout Checklist".</div>
   </div>
@@ -2914,44 +2921,44 @@
   </div>
 </div>
 
-<script src="js/core.js?v=100"></script>
-<script src="js/merge.js?v=100"></script>
-<script src="js/persistence.js?v=100"></script>
-<script src="js/live.js?v=100"></script>
-<script src="js/protecteddays.js?v=100"></script>
-<script src="js/nav.js?v=100"></script>
-<script src="js/goals.js?v=100"></script>
-<script src="js/habits.js?v=100"></script>
-<script src="js/countdowns.js?v=100"></script>
-<script src="js/settings.js?v=100"></script>
-<script src="js/subtaborder.js?v=100"></script>
-<script src="js/backups.js?v=100"></script>
-<script src="js/access.js?v=100"></script>
-<script src="js/mantras.js?v=100"></script>
-<script src="js/motivation.js?v=100"></script>
-<script src="js/music.js?v=100"></script>
-<script src="js/checklists.js?v=100"></script>
-<script src="js/notes.js?v=100"></script>
+<script src="js/core.js?v=101"></script>
+<script src="js/merge.js?v=101"></script>
+<script src="js/persistence.js?v=101"></script>
+<script src="js/live.js?v=101"></script>
+<script src="js/protecteddays.js?v=101"></script>
+<script src="js/nav.js?v=101"></script>
+<script src="js/goals.js?v=101"></script>
+<script src="js/habits.js?v=101"></script>
+<script src="js/countdowns.js?v=101"></script>
+<script src="js/settings.js?v=101"></script>
+<script src="js/subtaborder.js?v=101"></script>
+<script src="js/backups.js?v=101"></script>
+<script src="js/access.js?v=101"></script>
+<script src="js/mantras.js?v=101"></script>
+<script src="js/motivation.js?v=101"></script>
+<script src="js/music.js?v=101"></script>
+<script src="js/checklists.js?v=101"></script>
+<script src="js/notes.js?v=101"></script>
 <!-- the app's other free-text surface, and its fourth storage resource; not a tab, so
      nothing in renderAll() or the nav ever touches it -->
-<script src="js/scratch.js?v=100"></script>
-<script src="js/finance.js?v=100"></script>
-<script src="js/wishlist.js?v=100"></script>
-<script src="js/jobs.js?v=100"></script>
-<script src="js/fitness.js?v=100"></script>
-<script src="js/valorant.js?v=100"></script>
-<script src="js/clock.js?v=100"></script>
+<script src="js/scratch.js?v=101"></script>
+<script src="js/finance.js?v=101"></script>
+<script src="js/wishlist.js?v=101"></script>
+<script src="js/jobs.js?v=101"></script>
+<script src="js/fitness.js?v=101"></script>
+<script src="js/valorant.js?v=101"></script>
+<script src="js/clock.js?v=101"></script>
 <!-- the Time tab's third pane, kept next to clock.js; showTimeSubTab() in countdowns.js reveals it -->
-<script src="js/calendar.js?v=100"></script>
+<script src="js/calendar.js?v=101"></script>
 <!-- after valorant.js: showGameSubTab() calls renderValorant() and syncValLivePolling() -->
-<script src="js/tft.js?v=100"></script>
+<script src="js/tft.js?v=101"></script>
 <!-- after notes.js: the History pane renders saved answers through renderMarkdown() -->
-<script src="js/board.js?v=100"></script>
+<script src="js/board.js?v=101"></script>
 <!-- after every feature file: it reads their helpers (totalExp, calcStreak, moneyGoalSaved,
      tftSortedEntries, …) rather than re-deriving any number of its own -->
-<script src="js/weekboard.js?v=100"></script>
-<script src="js/insights.js?v=100"></script>
-<script src="js/main.js?v=100"></script>
+<script src="js/weekboard.js?v=101"></script>
+<script src="js/insights.js?v=101"></script>
+<script src="js/main.js?v=101"></script>
 <script>
   if('serviceWorker' in navigator){
     window.addEventListener('load', () => {

@@ -837,7 +837,7 @@
     const rows = getStrugglingItems();
     if(!rows.length){ panel.style.display = 'none'; closeStruggleOverlay(); return; }
     panel.style.display = 'flex';
-    el('strugglingTasksCount').textContent = rows.length;
+    el('strugglingTasksCount').textContent = rows.length === 1 ? '1 task you’re struggling with' : rows.length+' tasks you’re struggling with';
     el('strugglingTasksOverlayList').innerHTML = struggleRowsHtml(rows);
   }
   function openStruggleOverlay(){
@@ -869,10 +869,45 @@
     requestAnimationFrame(()=> scrollCardIntoCenter(checklistListEl.querySelector('.checklist-card[data-checklist-id="'+c.id+'"]')));
   }
 
+  /* The top of the tab: how today's dailies stand, and the one button that works through them. It
+     is the top bar's Play (startDailiesPlaySession) under a name that says what it will do, and
+     that button is hidden while this one is on screen (styles.css). */
+  function renderChecklistToday(){
+    const { done, total } = dailiesOverallProgress();
+    const box = el('checklistToday');
+    box.style.display = total ? '' : 'none';
+    if(!total) return;
+    const queue = buildDailiesQueue(), next = queue[0];
+    let nextTxt = done < total ? 'Nothing left to do today' : 'See you tomorrow'; // the rest were marked failed
+    if(next){
+      const c = state.checklists.find(x=>x.id===next.checklistId);
+      nextTxt = 'Next: '+c.items.find(i=>i.id===next.itemId).text+' · '+c.name;
+    }
+    el('checklistTodayCount').textContent = done===total ? 'All '+total+' dailies done' : done+' of '+total+' dailies done';
+    el('checklistTodayNext').textContent = nextTxt;
+    el('checklistTodayFill').style.width = Math.round(done/total*100)+'%';
+    box.classList.toggle('is-done', done===total);
+    const btn = el('checklistStartBtn');
+    btn.style.display = next ? '' : 'none';
+    btn.textContent = done ? 'Continue' : 'Start';
+  }
+  el('checklistStartBtn').addEventListener('click', ()=> startDailiesPlaySession());
+
+  // how much of a list is done, drawn: it took the place of an arrow that read as a second Play
+  function checklistRingHtml(done, total){
+    if(total && done===total) return '<svg class="chk-ring is-done" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="10"/><path d="M6.700 11.300l3 3 5.600-6.200"/></svg>';
+    const len = 2*Math.PI*9;
+    return '<svg class="chk-ring" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9"/>'
+      + (done ? '<circle class="chk-ring-fill" cx="11" cy="11" r="9" stroke-dasharray="'+(len*done/total).toFixed(1)+' '+len.toFixed(1)+'" transform="rotate(-90 11 11)"/>' : '')+'</svg>';
+  }
+  const checklistDoneOpen = {}; // subgroups whose finished lists are unfolded; this visit only
+
   function renderChecklists(){
     applyChecklistResets();
     clearExpiredFailedFlags();
     renderStrugglingTasks();
+    renderChecklistToday();
+    el('checklistAddRow').classList.toggle('is-needed', !state.checklists.length);
     const list = el('checklistList'); list.innerHTML = '';
     el('checklistEmpty').style.display = state.checklists.length===0 ? 'block' : 'none';
 
@@ -917,6 +952,10 @@
         lbl.innerHTML = escapeHtml(gkey)+' <span class="checklist-group-count">('+groupsMap[gkey].length+')</span>';
         list.appendChild(lbl);
       }
+      // one box per subgroup, a row per list. Finished lists fold away at the bottom of it, except
+      // one you have open: ticking its last item mustn't take it out from under your finger.
+      const box = document.createElement('div'); box.className = 'list-box'; list.appendChild(box);
+      const finished = [];
       groupsMap[gkey].forEach(c=>{
       const card = document.createElement('div'); card.className='checklist-card'+(c.collapsed?' checklist-collapsed':'');
       card.dataset.checklistId = c.id;
@@ -925,14 +964,17 @@
       const doneCt = c.items.filter(i=>i.done).length;
       const allItemsDone = c.items.length>0 && doneCt === c.items.length;
       if(allItemsDone) card.classList.add('done');
-      // A collapsed card stays status-only — name, progress, Play. Subgroup, habit link, reset
-      // frequency, rename, reset and delete are rendered solely when the card is expanded.
+      // A closed list stays status-only: ring, name, count, play. Subgroup, habit link, reset
+      // frequency, rename, reset and delete are rendered solely when it is open.
+      const playable = c.items.some(i=>!i.done && !isItemLocked(i));
+      const playIco = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.500 4.200v11.600a.7.7 0 001.070.6l9-5.800a.7.7 0 000-1.200l-9-5.800a.7.7 0 00-1.070.6z"/></svg>';
       top.innerHTML = '<span class="drag-handle" draggable="true" title="Drag to reorder">⠿</span>'
-        + '<button class="habit-collapse-btn" data-act="collapse" title="'+(c.collapsed?'Expand':'Minimize')+'">'+(c.collapsed?'▶':'▼')+'</button>'
+        + '<button class="chk-open" type="button" data-act="collapse" aria-expanded="'+(!c.collapsed)+'" title="'+(c.collapsed?'Open':'Close')+'">'+checklistRingHtml(doneCt, c.items.length)+'</button>'
         + '<div class="checklist-name">'+escapeHtml(c.name)+'</div>'
-        + (allItemsDone ? '<span class="checklist-done-chip">✓ COMPLETED</span>' : '')
-        + '<span class="checklist-count-chip">'+doneCt+'/'+c.items.length+'</span>'
-        + (c.items.some(i=>!i.done && !isItemLocked(i)) ? '<button class="btn btn-primary btn-sm" data-act="play">▶ Play</button>' : '')
+        + '<span class="checklist-count">'+(c.items.length ? doneCt+' of '+c.items.length : 'Empty')+'</span>'
+        + (!playable ? '' : c.collapsed
+            ? '<button class="chk-play" type="button" data-act="play" title="Play this checklist">'+playIco+'</button>'
+            : '<button class="btn btn-primary btn-sm chk-play-open" data-act="play">'+playIco+'Play</button>')
         // everything that configures the list sits on its own line under the title (.checklist-opts)
         + (c.collapsed ? '' :
             '<div class="checklist-opts"><input type="text" class="mini-input checklist-group-input" placeholder="Subgroup…" maxlength="40" value="'+escapeHtml(c.group||'')+'" style="width:112px;flex:none;padding:5px 8px;font-size:13px;" title="Organize this checklist into a subgroup">'
@@ -945,6 +987,9 @@
           + '<span class="checklist-opts-end"><button class="reset-chk-btn" data-act="reset" title="Reset all items now">↺ Reset</button>'
           + '<button class="rename-btn" data-act="rename" title="Rename" aria-label="Rename checklist">✎</button>'
           + '<button class="del-goal">Delete</button></span></div>');
+      // set, not interpolated: escapeHtml() leaves double quotes alone
+      top.querySelector('.chk-open').setAttribute('aria-label', (c.collapsed?'Open ':'Close ')+c.name);
+      if(top.querySelector('.chk-play')) top.querySelector('.chk-play').setAttribute('aria-label', 'Play '+c.name);
       const groupInput = top.querySelector('.checklist-group-input');
       if(groupInput) groupInput.addEventListener('change', e=>{
         c.group = e.target.value.trim(); save(); renderChecklists();
@@ -1102,23 +1147,31 @@
         card.appendChild(addRow);
       }
 
-      // hairline progress bar pinned to the card's bottom edge — the one piece of detail a
-      // minimized row keeps, so a glance down the list reads as progress rather than numbers
-      const bar = document.createElement('div'); bar.className='checklist-progress';
-      const pct = c.items.length ? Math.round((doneCt/c.items.length)*100) : 0;
-      bar.innerHTML = '<span style="width:'+pct+'%"></span>';
-      card.appendChild(bar);
-
-      list.appendChild(card);
+      (allItemsDone && c.collapsed ? finished : { push: n=> box.appendChild(n) }).push(card);
       }); // end groupsMap[gkey].forEach
+      if(finished.length){
+        const open = !!checklistDoneOpen[gkey];
+        const fold = document.createElement('button');
+        fold.type = 'button'; fold.className = 'chk-finished'; fold.setAttribute('aria-expanded', open);
+        fold.innerHTML = checklistRingHtml(1, 1)+'<span>'+finished.length+' finished</span>'
+          + '<svg class="chk-finished-arrow" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7.500l5 5 5-5"/></svg>';
+        fold.addEventListener('click', ()=>{ checklistDoneOpen[gkey] = !open; renderChecklists(); });
+        box.appendChild(fold);
+        if(open) finished.forEach(n=> box.appendChild(n));
+      }
     }); // end groupOrder.forEach
   }
   function addChecklist(){
     const input = el('newChecklistInput'); const v = input.value.trim();
     if(!v) return;
-    state.checklists.push({ id:uid(), name:v, resetFreq:'none', lastResetKey:null, group:'', items:[] });
-    input.value=''; save(); renderChecklists();
+    const c = { id:uid(), name:v, resetFreq:'none', lastResetKey:null, group:'', items:[] };
+    state.checklists.push(c);
+    input.value='';
+    setAddRowOpen('checklistAddToggle', 'checklistAddRow', false);
+    checklistGroupFilter = 'all'; // it has no subgroup yet, so any other filter would hide it
+    setChecklistCollapsed(c, false); // saves, redraws and brings it into view, ready for its items
   }
+  wireAddRow('checklistAddToggle', 'checklistAddRow');
   el('addChecklistBtn').addEventListener('click', addChecklist);
   el('newChecklistInput').addEventListener('keydown', e=>{ if(e.key==='Enter') addChecklist(); });
 

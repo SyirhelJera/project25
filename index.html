@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=103">
+<link rel="stylesheet" href="styles.css?v=104">
 </head>
 <body>
 
@@ -65,7 +65,7 @@
     </label>
   </div>
 </div>
-<script src="js/pin.js?v=103"></script>
+<script src="js/pin.js?v=104"></script>
 
 <div id="loadScreen" class="load-screen">
   <div class="load-plane-scene">
@@ -1588,10 +1588,14 @@
     <!-- today's dailies and the one button that works through them; renderChecklistToday() -->
     <section class="chk-today" id="checklistToday" style="display:none;" aria-label="Today's dailies">
       <div class="chk-today-row">
-        <div class="chk-today-text"><b id="checklistTodayCount"></b><span id="checklistTodayNext"></span></div>
+        <div class="chk-today-text"><b id="checklistTodayCount"></b><span id="checklistTodaySub"></span><span id="checklistTodayNext"></span></div>
         <button class="btn btn-primary" id="checklistStartBtn" type="button">Start</button>
       </div>
       <div class="chk-today-track"><span id="checklistTodayFill"></span></div>
+      <!-- what finishing the day adds to, and never resets: js/daypicture.js -->
+      <button class="day-pic" id="dayPic" type="button" style="display:none;"></button>
+      <button class="btn btn-ghost day-pic-pick" id="dayPicPick" type="button" style="display:none;"></button>
+      <div class="lvl-strip" data-level-strip></div>
     </section>
     <!-- one line: the full list lives in #strugglingTasksOverlay, opened by this -->
     <button class="struggle-line" id="strugglingTasksPanel" type="button" style="display:none;"><span id="strugglingTasksCount"></span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
@@ -1617,6 +1621,17 @@
         <button class="btn btn-ghost btn-sm" id="struggleResetBtn" type="button" title="Clear miss/skip/fail counts for every item">↺ Reset</button>
       </div>
       <div id="strugglingTasksOverlayList"></div>
+    </div>
+  </div>
+
+  <!-- the day picture up close, the finished ones, and choosing the next; js/daypicture.js -->
+  <div id="dayPicOverlay" class="struggle-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="dayPicTitle">
+    <div class="struggle-overlay-card">
+      <div class="struggle-overlay-head">
+        <div class="struggle-overlay-title is-neutral" id="dayPicTitle"></div>
+        <button class="btn btn-ghost btn-sm" id="dayPicClose" type="button">Close</button>
+      </div>
+      <div id="dayPicBody"></div>
     </div>
   </div>
 
@@ -1684,7 +1699,9 @@
         <div class="play-music-frame" id="playMusicFrameWrap"><div id="playMusicFrame"></div></div>
       </div>
       <div class="play-complete" id="playComplete" style="display:none;">
-        <div class="play-complete-msg">🎉 Checklist complete!</div>
+        <div class="play-complete-msg" id="playCompleteMsg">🎉 Checklist complete!</div>
+        <div class="day-pic" id="playCompletePic" style="display:none;"></div>
+        <div class="lvl-strip" data-level-strip></div>
         <div class="play-complete-insights" id="playCompleteInsights"></div>
         <button class="btn btn-primary" id="playCompleteCloseBtn">Close</button>
       </div>
@@ -2926,44 +2943,45 @@
   </div>
 </div>
 
-<script src="js/core.js?v=103"></script>
-<script src="js/merge.js?v=103"></script>
-<script src="js/persistence.js?v=103"></script>
-<script src="js/live.js?v=103"></script>
-<script src="js/protecteddays.js?v=103"></script>
-<script src="js/nav.js?v=103"></script>
-<script src="js/goals.js?v=103"></script>
-<script src="js/habits.js?v=103"></script>
-<script src="js/countdowns.js?v=103"></script>
-<script src="js/settings.js?v=103"></script>
-<script src="js/subtaborder.js?v=103"></script>
-<script src="js/backups.js?v=103"></script>
-<script src="js/access.js?v=103"></script>
-<script src="js/mantras.js?v=103"></script>
-<script src="js/motivation.js?v=103"></script>
-<script src="js/music.js?v=103"></script>
-<script src="js/checklists.js?v=103"></script>
-<script src="js/notes.js?v=103"></script>
+<script src="js/core.js?v=104"></script>
+<script src="js/merge.js?v=104"></script>
+<script src="js/persistence.js?v=104"></script>
+<script src="js/live.js?v=104"></script>
+<script src="js/protecteddays.js?v=104"></script>
+<script src="js/nav.js?v=104"></script>
+<script src="js/goals.js?v=104"></script>
+<script src="js/habits.js?v=104"></script>
+<script src="js/countdowns.js?v=104"></script>
+<script src="js/settings.js?v=104"></script>
+<script src="js/subtaborder.js?v=104"></script>
+<script src="js/backups.js?v=104"></script>
+<script src="js/access.js?v=104"></script>
+<script src="js/mantras.js?v=104"></script>
+<script src="js/motivation.js?v=104"></script>
+<script src="js/music.js?v=104"></script>
+<script src="js/checklists.js?v=104"></script>
+<script src="js/daypicture.js?v=104"></script>
+<script src="js/notes.js?v=104"></script>
 <!-- the app's other free-text surface, and its fourth storage resource; not a tab, so
      nothing in renderAll() or the nav ever touches it -->
-<script src="js/scratch.js?v=103"></script>
-<script src="js/finance.js?v=103"></script>
-<script src="js/wishlist.js?v=103"></script>
-<script src="js/jobs.js?v=103"></script>
-<script src="js/fitness.js?v=103"></script>
-<script src="js/valorant.js?v=103"></script>
-<script src="js/clock.js?v=103"></script>
+<script src="js/scratch.js?v=104"></script>
+<script src="js/finance.js?v=104"></script>
+<script src="js/wishlist.js?v=104"></script>
+<script src="js/jobs.js?v=104"></script>
+<script src="js/fitness.js?v=104"></script>
+<script src="js/valorant.js?v=104"></script>
+<script src="js/clock.js?v=104"></script>
 <!-- the Time tab's third pane, kept next to clock.js; showTimeSubTab() in countdowns.js reveals it -->
-<script src="js/calendar.js?v=103"></script>
+<script src="js/calendar.js?v=104"></script>
 <!-- after valorant.js: showGameSubTab() calls renderValorant() and syncValLivePolling() -->
-<script src="js/tft.js?v=103"></script>
+<script src="js/tft.js?v=104"></script>
 <!-- after notes.js: the History pane renders saved answers through renderMarkdown() -->
-<script src="js/board.js?v=103"></script>
+<script src="js/board.js?v=104"></script>
 <!-- after every feature file: it reads their helpers (totalExp, calcStreak, moneyGoalSaved,
      tftSortedEntries, …) rather than re-deriving any number of its own -->
-<script src="js/weekboard.js?v=103"></script>
-<script src="js/insights.js?v=103"></script>
-<script src="js/main.js?v=103"></script>
+<script src="js/weekboard.js?v=104"></script>
+<script src="js/insights.js?v=104"></script>
+<script src="js/main.js?v=104"></script>
 <script>
   if('serviceWorker' in navigator){
     window.addEventListener('load', () => {

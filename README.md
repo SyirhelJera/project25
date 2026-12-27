@@ -34,7 +34,7 @@ Project 25 is organized into tabs (left sidebar), each a self-contained tracker:
 ```
 pin.js → core.js → merge.js → persistence.js → live.js → protecteddays.js → nav.js → goals.js → habits.js →
 countdowns.js → settings.js → subtaborder.js → backups.js → access.js → mantras.js → motivation.js → music.js →
-checklists.js → notes.js → scratch.js → finance.js → wishlist.js → jobs.js → fitness.js →
+checklists.js → daypicture.js → notes.js → scratch.js → finance.js → wishlist.js → jobs.js → fitness.js →
 valorant.js → clock.js → calendar.js → tft.js → board.js → weekboard.js → insights.js → main.js
 ```
 
@@ -131,6 +131,9 @@ state = {
                                        // overlaps a protected day (see state.protectedDays below
                                        // and resetPeriodRange() in checklists.js)
   checklistExp: number,               // running XP total from checklist items (survives resets)
+  dayPictures: [ {id,goalId,title,url,from,doneOn?} ],
+                                       // oldest first; the last without doneOn is being uncovered.
+                                       // Pieces aren't stored: see "Day picture"
   finance: {
     accounts: [ {id,type,name,balance,currency,imageUrl,transactions:[{id,amount,note,category,createdAt}],...} ],
     subscriptions: [ {id,name,amount,currency,cycle,nextDate,imageUrl,...} ],
@@ -1297,6 +1300,18 @@ The two tabs used to be one list of names twice, which is what a habit linked to
 
 Both share `.list-box` (rows in one card), `.list-tools`, and an add row folded behind **+** (`wireAddRow()` in `js/core.js`), which stays open while the list is empty.
 
+### Day picture
+
+The dailies reset every morning, and the Checklists tab used to show nothing else, so a finished day looked as if it had been thrown away. `js/daypicture.js` gives it something to add to: a photo from the goals list under 30 covers, one opened by every day all the dailies get done. The level sits under it (`[data-level-strip]`, also on the finish screen and the picture's sheet), read from `currentLevelInfo()`.
+
+- **A piece is counted, never stored.** It is a day in `state.dailyActivity` at 100% on or after the picture's `from`, plus today while today is perfect. Un-ticking a daily takes back today's piece and only today's.
+- **A missed day costs nothing.** No streak, no piece closing again. That is the point of the feature, so don't add one.
+- **`from`** is the 1st of the month for the first picture, so days already finished count, and the day after the last one was completed for every later picture, so the days before you choose the next aren't lost. Changing your mind part-way changes the photo on the same record and keeps the pieces.
+- **The order is shuffled from the picture's `id`**, so every device opens the same pieces.
+- **The reveal belongs to the tap that earned it**: the finish screen, or the sheet when the last box is ticked by hand. Never from a render, or another device's tick would open it.
+- **A day finished from the iPhone widget** never reached `dailyActivity` if the app stayed shut. `settleOutgoingDailies()` (`js/checklists.js`) files it from the ticks still on the lists just before the reset. It only raises a record, and it corrects the heat map and week board too.
+- **The photo is the goal's own URL**, so `deleteStorageImage()` leaves a file alone while a day picture uses it.
+
 ### Phone bar
 
 At 760px and narrower the sidebar's tab list is hidden and `#phoneBar` sits along the bottom edge: four tabs and **More**, which opens `#moreSheet` with every other tab, named and grouped. The four are chosen in Settings → Navigation → *Phone bar* (`state.barTabs`); one that is hidden from the navbar is replaced by the next tab in line. Badges are dots on the bar and numbers under More, where More's own dot says to look, and a tab opened from More shows its page heading, since nothing else on screen names it.
@@ -1409,6 +1424,7 @@ js/
   goals.js / habits.js / finance.js / fitness.js / valorant.js / motivation.js /
   checklists.js / notes.js / countdowns.js / mantras.js / backups.js / settings.js
   insights.js
+  daypicture.js                     the photo that finished days uncover, and the level bar on Checklists
   weekboard.js                      you vs. your past weeks — the opening popup's lead and the top of Insights (read-only)
   access.js                         Settings → Data → Access log: records this visit's device + rough location, renders the list
                                      one file per feature tab

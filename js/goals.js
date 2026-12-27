@@ -241,6 +241,7 @@
     el('pfLevel').textContent = 'Lv. ' + level;
     el('pfExpNum').textContent = into + ' / ' + need + ' XP';
     el('pfExpFill').style.width = Math.round((into/need)*100) + '%';
+    if(typeof renderLevelStrips === 'function') renderLevelStrips(); // js/daypicture.js, loaded after this file
     syncBoardStats();
     noteLevelChange(level, into, need);
   }

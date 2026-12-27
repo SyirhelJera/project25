@@ -2018,6 +2018,62 @@
   .chk-today-track{height:6px;margin-top:14px;border-radius:3px;background:var(--surface-alt);overflow:hidden;}
   .chk-today-track span{display:block;height:100%;border-radius:3px;background:var(--violet);transition:width .2s ease;}
   .chk-today.is-done .chk-today-track span{background:var(--success);}
+  .chk-today-text span:empty{display:none;}
+
+  /* ---- the day picture and the level under it (js/daypicture.js) ----
+     Covers are opaque: a hint of the photo through them would spoil the piece still to come. */
+  .day-pic{position:relative;display:block;width:100%;aspect-ratio:16/9;margin:14px 0 0;padding:0;border:none;border-radius:12px;overflow:hidden;background:var(--surface-alt);font:inherit;}
+  button.day-pic{cursor:pointer;}
+  button.day-pic:focus-visible{outline:2px solid var(--violet);outline-offset:2px;}
+  .day-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+  .day-pic.is-broken img{display:none;}
+  .day-pic.is-broken::after{content:"This photo couldn’t be loaded";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--surface-alt);font-size:13px;color:var(--muted);}
+  .day-pic-covers{position:absolute;inset:0;display:grid;grid-template:repeat(5,1fr)/repeat(6,1fr);}
+  .day-pic-covers i{background:var(--surface-alt);box-shadow:inset 0 0 0 .5px var(--border);}
+  .day-pic-covers i.is-open{visibility:hidden;}
+  .day-pic-covers i.is-lifting{opacity:0;box-shadow:none;animation:dayPicLift 1.1s cubic-bezier(.3,.1,.3,1) .45s both;}
+  @keyframes dayPicLift{0%{opacity:1;background:var(--surface-alt);}35%{opacity:1;background:var(--gold);}100%{opacity:0;background:var(--gold);transform:scale(1.25);}}
+  @media (prefers-reduced-motion:reduce){.day-pic-covers i.is-lifting{animation:none;}}
+  .day-pic.is-whole .day-pic-covers{display:none;}
+  .chk-today .day-pic-pick{width:100%;margin-top:14px;}
+  .day-pic.is-large{margin-top:0;}
+  .day-pic-line{margin:12px 0 0;font-size:14px;line-height:1.5;color:var(--muted);}
+  .day-pic-change{width:100%;min-height:44px;margin-top:16px;}
+  .day-pic-sub{margin:22px 0 0;font-size:14px;font-weight:700;color:var(--text);}
+  .day-pic-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin-top:12px;}
+  .day-pic-tile{display:block;width:100%;padding:0;border:none;background:none;text-align:left;font:inherit;color:var(--text);}
+  button.day-pic-tile{cursor:pointer;}
+  button.day-pic-tile:focus-visible{outline:2px solid var(--violet);outline-offset:3px;border-radius:10px;}
+  .day-pic-tile img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:var(--surface-alt);}
+  .day-pic-tile b{display:block;margin-top:6px;font-size:13px;font-weight:600;line-height:1.35;}
+  .day-pic-tile span{display:block;font-size:12px;color:var(--muted);}
+
+  .lvl-strip{margin-top:14px;}
+  .lvl-strip-row{display:flex;align-items:baseline;gap:8px;margin-bottom:7px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;}
+  .lvl-strip-row b{font-family:var(--font-display);font-size:15px;font-weight:700;color:var(--text);}
+  .lvl-strip-left{margin-left:auto;}
+  .lvl-strip-track{height:8px;}
+  .play-complete .day-pic{margin:0;}
+  /* the end of a session: its bars were last drawn a tick before it ended, so they'd stop short of
+     100%. On a phone on its side the picture goes beside the rest, or Close is a scroll away. */
+  .play-card.is-complete .play-progress-bars{display:none;}
+  .play-card.is-complete .play-music{margin-bottom:18px;}
+  @media (orientation:landscape) and (max-height:520px) and (min-width:560px){
+    .play-card.is-complete #playComplete.has-pic{display:grid !important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;align-items:start;justify-items:stretch;}
+    #playComplete.has-pic>*{grid-column:2;}
+    #playComplete.has-pic .day-pic{grid-column:1;grid-row:1 / span 4;}
+    #playComplete.has-pic .play-complete-msg{text-align:left;}
+    #playComplete.has-pic .lvl-strip{margin-top:0;}
+    #playComplete.has-pic .play-complete-insights{border:none;padding:0;}
+  }
+  .play-complete .lvl-strip{margin:14px 0 18px;text-align:left;}
+
+  /* room beside it: the picture stops growing and the text sits next to it */
+  @media (min-width:560px){
+    .chk-today.has-pic{display:grid;grid-template-columns:minmax(0,1fr) 280px;column-gap:20px;align-content:center;}
+    .chk-today.has-pic>*{grid-column:1;}
+    .chk-today.has-pic .day-pic{grid-column:2;grid-row:1 / span 5;margin:0;align-self:center;}
+  }
   body:has(#view-checklists.active) #playDailiesBtn{display:none !important;}
   .checklist-card{padding:14px 16px;cursor:pointer;}
   .checklist-top{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;}

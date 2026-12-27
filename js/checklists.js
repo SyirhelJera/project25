@@ -156,8 +156,22 @@
     if(freq === 'yearly') return [key+'-01-01', key+'-12-31'];
     return null;
   }
+  /* The day's record is written by save(), so a day finished from the iPhone widget with the app
+     shut was left at whatever the app last saw. The lists still hold that day's ticks until the
+     reset below, which makes this the last chance to file them. It only ever raises a record. */
+  function settleOutgoingDailies(){
+    const lists = state.checklists.filter(c=> (c.group||'').trim().toLowerCase() === 'dailies' && c.items.length);
+    const keys = new Set(lists.filter(c=> c.resetFreq === 'daily').map(c=> c.lastResetKey));
+    const key = [...keys][0];
+    if(keys.size !== 1 || !key || key >= resetKeyFor('daily')) return; // lists from different days say nothing about one
+    const items = lists.flatMap(c=> c.items), done = items.filter(i=> i.done).length;
+    if(!state.dailyActivity) state.dailyActivity = {};
+    const rec = state.dailyActivity[key];
+    if(!rec || !rec.total || done/items.length > rec.done/rec.total) state.dailyActivity[key] = { done, total: items.length };
+  }
   function applyChecklistResets(){
     let changed = false;
+    settleOutgoingDailies();
     state.checklists.forEach(c=>{
       if(!c.resetFreq || c.resetFreq === 'none') return;
       const key = resetKeyFor(c.resetFreq);
@@ -469,6 +483,7 @@
   }
 
   function renderPlayOverlay(){
+    el('playCard').classList.remove('is-complete');
     const refs = resolvePlaySessionRefs();
     if(!refs) return;
     const { c, it } = refs;
@@ -697,7 +712,9 @@
     el('playCheckpoint').style.display = 'none';
     el('playProgress').textContent = '';
     el('playComplete').style.display = 'block';
+    el('playCard').classList.add('is-complete');
     celebrateChecklistComplete();
+    renderPlayCompleteDay();
     const log = (summary && summary.log) || [];
     const totalSec = (summary && summary.totalSec) || 0;
     const insights = el('playCompleteInsights');
@@ -883,7 +900,11 @@
       const c = state.checklists.find(x=>x.id===next.checklistId);
       nextTxt = 'Next: '+c.items.find(i=>i.id===next.itemId).text+' · '+c.name;
     }
-    el('checklistTodayCount').textContent = done===total ? 'All '+total+' dailies done' : done+' of '+total+' dailies done';
+    // with a day picture chosen the headline is the next piece, and the count goes under it
+    const pic = renderDayPicCard(done, total, !!next);
+    if(pic && done===total) nextTxt = ''; // "See you tomorrow" is what made a finished day feel gone
+    el('checklistTodayCount').textContent = pic ? pic.title : done===total ? 'All '+total+' dailies done' : done+' of '+total+' dailies done';
+    el('checklistTodaySub').textContent = pic ? pic.count : '';
     el('checklistTodayNext').textContent = nextTxt;
     el('checklistTodayFill').style.width = Math.round(done/total*100)+'%';
     box.classList.toggle('is-done', done===total);
@@ -1082,6 +1103,8 @@
             const isAllDoneNow = c.items.length>0 && c.items.every(i=>i.done);
             if(!wasAllDone && isAllDoneNow) celebrateChecklistComplete();
             renderChecklists(); renderHabits(); updateExpUI();
+            // the card with the new piece is usually scrolled away by the time the last box is ticked
+            if(it.done && (c.group||'').trim().toLowerCase() === 'dailies' && dayPicEarnedToday()) openDayPicSheet('view', true);
           });
           row.querySelector('.sub-duration').addEventListener('change', e=>{
             let v = parseInt(e.target.value, 10);

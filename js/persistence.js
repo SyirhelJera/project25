@@ -808,6 +808,7 @@
     // anything saved before the Numbers style existed was the fill dot
     if(state.mosaicColors.dayStyle !== 'number') state.mosaicColors.dayStyle = 'fill';
     state.dailyActivity = parsed.dailyActivity || {};
+    state.dayPictures = Array.isArray(parsed.dayPictures) ? parsed.dayPictures.filter(p=> p && p.id && p.url && p.from) : [];
     state.habitDayTasks = parsed.habitDayTasks || {};
     state.protectedDays = parsed.protectedDays || [];
     state.protectedDays.forEach(p=>{

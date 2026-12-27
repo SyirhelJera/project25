@@ -153,6 +153,7 @@
     // per-day tally of "dailies"-group checklist completion: { "YYYY-MM-DD": { done, total } } —
     // drives the mosaic's GitHub-style intensity coloring; see recomputeDailyActivity()
     dailyActivity: {},
+    dayPictures: [], // { id, goalId, title, url, from:'YYYY-MM-DD', doneOn? } — js/daypicture.js
     // per-day snapshot of each habit's linked-checklist tasks: { "YYYY-MM-DD": { habitId:
     // [{t:text, d:0|1}] } } — only today's key is ever written, so past days are frozen; drives
     // the habit calendar's day detail panel (see recordHabitDayTasks() in js/habits.js)
@@ -401,6 +402,8 @@
   function deleteStorageImage(url){
     if(!appCanWrite()) return; // a read-only session removes nothing, least of all somebody else's file
     if(!url || !supabaseConfigured || usingClaudeStorage || !supa) return;
+    // a day picture points at its goal's photo, and a finished one outlives the goal
+    if((state.dayPictures || []).some(p=> p.url === url)) return;
     const marker = '/storage/v1/object/public/' + ICONS_BUCKET + '/';
     const idx = url.indexOf(marker);
     if(idx === -1) return;

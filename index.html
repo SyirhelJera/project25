@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=98">
+<link rel="stylesheet" href="styles.css?v=99">
 </head>
 <body>
 
@@ -65,7 +65,7 @@
     </label>
   </div>
 </div>
-<script src="js/pin.js?v=98"></script>
+<script src="js/pin.js?v=99"></script>
 
 <div id="loadScreen" class="load-screen">
   <div class="load-plane-scene">
@@ -118,6 +118,14 @@
     <button class="nav-item" type="button" data-tab="board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3"/><path d="M3 20v-1.5A4.5 4.5 0 017.5 14h3A4.5 4.5 0 0115 18.5V20"/><circle cx="17.5" cy="9.5" r="2.2"/><path d="M17 14h.8a4.2 4.2 0 014.2 4.2V20"/></svg><span class="nav-label">Board</span></button>
     <button class="nav-item" type="button" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg><span class="nav-label">Settings</span></button>
   </nav>
+</div>
+
+<!-- PHONE BAR + MORE — the navbar on a phone, where #navList is hidden (styles.css, max-width:760px).
+     Both are filled by renderPhoneBar() in js/nav.js with stand-ins for the .nav-item buttons above,
+     and a tap on one clicks the real one. Body-level siblings: .sidebar is a stacking context at 40. -->
+<nav class="phone-bar" id="phoneBar" aria-label="Tabs"></nav>
+<div class="more-sheet" id="moreSheet" style="display:none;">
+  <div class="more-card" id="moreCard" role="dialog" aria-label="More tabs" tabindex="-1"></div>
 </div>
 
 <div class="main">
@@ -2315,8 +2323,14 @@
     <div class="settab" id="settab-navigation" style="display:none;">
       <div class="set-card">
         <div class="set-card-h">Navbar tabs</div>
-        <div class="set-card-sub">Drag a tab by its handle to change the order it appears in the sidebar, and hit Shown/Hidden to keep a tab out of the navbar. Hiding only removes the tab from the sidebar and the mobile switcher — nothing in it is deleted, so switching it back on brings everything with it. Settings always stays put. ✎ opens a tab's own name, icon and icon colour; every one of those can be put back to the original from the same sheet.</div>
+        <div class="set-card-sub">Drag a tab by its handle to change the order it appears in the sidebar, and hit Shown/Hidden to keep a tab out of the navbar. Hiding only removes the tab from the navbar, on a computer and on a phone — nothing in it is deleted, so switching it back on brings everything with it. Settings always stays put. ✎ opens a tab's own name, icon and icon colour; every one of those can be put back to the original from the same sheet.</div>
         <div id="tabOrderList" class="tab-order-list"></div>
+      </div>
+
+      <div class="set-card">
+        <div class="set-card-h">Phone bar</div>
+        <div class="set-card-sub">The four tabs along the bottom of the screen on a phone, left to right. Every other tab is under More.</div>
+        <div class="phone-bar-slots" id="phoneBarSlots"></div>
       </div>
 
       <!-- Sub-tab order (js/subtaborder.js). The reordering itself happens on each strip, so this
@@ -2333,7 +2347,7 @@
 
       <div class="set-card">
         <div class="set-card-h">Tab icons</div>
-        <div class="set-card-sub">Show or hide the little logo next to each tab in the navbar. On mobile the tab strip is icon-only, so hiding them switches it to text labels instead.</div>
+        <div class="set-card-sub">Show or hide the little logo next to each tab in the navbar. On a phone this covers the bottom bar and the More menu too.</div>
         <div class="unit-toggle" id="tabIconVisToggle">
           <button data-vis="show" type="button">Show</button>
           <button data-vis="hide" type="button">Hide</button>
@@ -2898,44 +2912,44 @@
   </div>
 </div>
 
-<script src="js/core.js?v=98"></script>
-<script src="js/merge.js?v=98"></script>
-<script src="js/persistence.js?v=98"></script>
-<script src="js/live.js?v=98"></script>
-<script src="js/protecteddays.js?v=98"></script>
-<script src="js/nav.js?v=98"></script>
-<script src="js/goals.js?v=98"></script>
-<script src="js/habits.js?v=98"></script>
-<script src="js/countdowns.js?v=98"></script>
-<script src="js/settings.js?v=98"></script>
-<script src="js/subtaborder.js?v=98"></script>
-<script src="js/backups.js?v=98"></script>
-<script src="js/access.js?v=98"></script>
-<script src="js/mantras.js?v=98"></script>
-<script src="js/motivation.js?v=98"></script>
-<script src="js/music.js?v=98"></script>
-<script src="js/checklists.js?v=98"></script>
-<script src="js/notes.js?v=98"></script>
+<script src="js/core.js?v=99"></script>
+<script src="js/merge.js?v=99"></script>
+<script src="js/persistence.js?v=99"></script>
+<script src="js/live.js?v=99"></script>
+<script src="js/protecteddays.js?v=99"></script>
+<script src="js/nav.js?v=99"></script>
+<script src="js/goals.js?v=99"></script>
+<script src="js/habits.js?v=99"></script>
+<script src="js/countdowns.js?v=99"></script>
+<script src="js/settings.js?v=99"></script>
+<script src="js/subtaborder.js?v=99"></script>
+<script src="js/backups.js?v=99"></script>
+<script src="js/access.js?v=99"></script>
+<script src="js/mantras.js?v=99"></script>
+<script src="js/motivation.js?v=99"></script>
+<script src="js/music.js?v=99"></script>
+<script src="js/checklists.js?v=99"></script>
+<script src="js/notes.js?v=99"></script>
 <!-- the app's other free-text surface, and its fourth storage resource; not a tab, so
      nothing in renderAll() or the nav ever touches it -->
-<script src="js/scratch.js?v=98"></script>
-<script src="js/finance.js?v=98"></script>
-<script src="js/wishlist.js?v=98"></script>
-<script src="js/jobs.js?v=98"></script>
-<script src="js/fitness.js?v=98"></script>
-<script src="js/valorant.js?v=98"></script>
-<script src="js/clock.js?v=98"></script>
+<script src="js/scratch.js?v=99"></script>
+<script src="js/finance.js?v=99"></script>
+<script src="js/wishlist.js?v=99"></script>
+<script src="js/jobs.js?v=99"></script>
+<script src="js/fitness.js?v=99"></script>
+<script src="js/valorant.js?v=99"></script>
+<script src="js/clock.js?v=99"></script>
 <!-- the Time tab's third pane, kept next to clock.js; showTimeSubTab() in countdowns.js reveals it -->
-<script src="js/calendar.js?v=98"></script>
+<script src="js/calendar.js?v=99"></script>
 <!-- after valorant.js: showGameSubTab() calls renderValorant() and syncValLivePolling() -->
-<script src="js/tft.js?v=98"></script>
+<script src="js/tft.js?v=99"></script>
 <!-- after notes.js: the History pane renders saved answers through renderMarkdown() -->
-<script src="js/board.js?v=98"></script>
+<script src="js/board.js?v=99"></script>
 <!-- after every feature file: it reads their helpers (totalExp, calcStreak, moneyGoalSaved,
      tftSortedEntries, …) rather than re-deriving any number of its own -->
-<script src="js/weekboard.js?v=98"></script>
-<script src="js/insights.js?v=98"></script>
-<script src="js/main.js?v=98"></script>
+<script src="js/weekboard.js?v=99"></script>
+<script src="js/insights.js?v=99"></script>
+<script src="js/main.js?v=99"></script>
 <script>
   if('serviceWorker' in navigator){
     window.addEventListener('load', () => {

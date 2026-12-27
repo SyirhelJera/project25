@@ -261,21 +261,17 @@
   .nav-item{
     display:flex;align-items:center;gap:11px;width:100%;min-height:35px;padding:6px 10px;border:none;border-radius:8px;background:none;cursor:pointer;
     font-family:var(--font-ui);font-size:14px;font-weight:600;color:var(--muted);text-align:left;
-    /* never padding or gap: on a phone revealNavItem() (js/nav.js) measures the strip in the same frame
-       the tab grows, and an animated width left the last tab parked half off-screen */
     transition:background-color .15s ease, color .15s ease, transform .1s ease;
   }
-  /* Settings > Navbar Tabs (state.hiddenTabs, applied by applyTabVisibility() in js/settings.js).
-     !important so the mobile strip's own .nav-item display rule can't bring it back. */
+  /* Settings > Navbar Tabs (state.hiddenTabs, applied by applyTabVisibility() in js/settings.js) */
   .nav-item.nav-hidden{display:none !important;}
   .nav-item:hover{background:var(--surface-alt);color:var(--text);}
   .nav-item:active{transform:scale(.98);}
   .nav-item.active{background:var(--sheen),var(--violet-pale);color:var(--violet-dark);box-shadow:var(--elev-0);}
   .nav-item svg{width:16px;height:16px;flex:none;}
   /* Settings > Tab Icons (state.hideTabIcons, applied by applyTabIcons() in js/settings.js) —
-     a text-only nav. The mobile override further down has to bring every label back, since the
-     mobile strip is icon-only by default and would otherwise be blank. */
-  body.hide-tab-icons .nav-item svg{display:none;}
+     a text-only nav, on the phone bar and its More menu as well. */
+  body.hide-tab-icons :is(.nav-item svg,.pb-ico){display:none;}
   /* Icons take the row's own ink. They used to wear seven different hues that meant nothing, which
      is also what made the red badges hard to spot. A colour picked in Settings > Navbar Tabs is an
      inline style (applyTabLooks()) and still wins. */
@@ -283,17 +279,65 @@
   /* pulsing glow on the Games icon whenever a wishlisted Valorant skin is in a tracked account's
      daily store — same signal as the #valWishlistBadge count, but readable at a glance in the
      collapsed nav, where the badge shrinks into the icon's corner. */
-  .nav-item[data-tab="games"].wish-glow svg{animation:valWishGlow 1.8s ease-in-out infinite;}
+  .wish-glow svg{animation:valWishGlow 1.8s ease-in-out infinite;}
   @keyframes valWishGlow{
     0%,100%{filter:drop-shadow(0 0 1px var(--danger));}
     50%{filter:drop-shadow(0 0 6px var(--danger)) drop-shadow(0 0 12px var(--danger));}
   }
   @media (prefers-reduced-motion: reduce){
-    .nav-item[data-tab="games"].wish-glow svg{animation:none;filter:drop-shadow(0 0 5px var(--danger));}
+    .wish-glow svg{animation:none;filter:drop-shadow(0 0 5px var(--danger));}
   }
   /* separate yellow tick: the store couldn't be fetched at all (saved Riot session expired), so
      "no wishlist hits" would be a lie — an absent count and a failed check look identical without it */
   .nav-badge-warn{background:var(--gold);color:#5A3B00;margin-left:4px;}
+
+  /* ---------- phone bar + More (js/nav.js) ----------
+     --bar-h is what the bar covers at the bottom of the screen; 0 wherever there is no bar. */
+  :root{--bar-h:0px;}
+  .phone-bar,.more-sheet{display:none;}
+  @media (max-width:760px){
+    :root{--bar-h:calc(56px + env(safe-area-inset-bottom));scroll-padding-bottom:var(--bar-h);}
+    /* 42 over the sheet's 41 keeps the bar in reach while More is open; both sit over the top bar
+       (40) and under every popup and dialog (919 and up) */
+    .phone-bar{position:fixed;left:0;right:0;bottom:0;z-index:42;display:flex;height:var(--bar-h);box-sizing:border-box;
+      padding:0 max(4px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px,env(safe-area-inset-left));
+      background:var(--surface);border-top:1px solid var(--border);}
+    .pb-item,.more-item{border:0;background:none;color:var(--muted);font-family:var(--font-ui);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}
+    .pb-item{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0 2px;font-size:11px;font-weight:600;}
+    .pb-ico{display:flex;flex:none;}
+    .pb-ico svg{width:22px;height:22px;}
+    .pb-label{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .pb-item.active,.more-item.active{color:var(--violet-dark);}
+    .pb-item[aria-expanded="true"]{color:var(--text);}
+    .pb-item.active::before{content:'';position:absolute;top:-1px;left:22%;right:22%;height:2px;border-radius:0 0 2px 2px;background:var(--violet);}
+    body.hide-tab-icons .pb-item{font-size:13px;}
+    .pb-item:focus-visible,.more-item:focus-visible{outline:2px solid var(--violet);outline-offset:-3px;border-radius:12px;}
+
+    .pb-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;box-sizing:border-box;padding:0 5px;border-radius:999px;background:var(--danger);color:var(--on-solid);font-size:11px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;}
+    body:is([data-theme="dark"],[data-theme="ios-dark"]) .pb-badge{color:#2A0A0A;}
+    .pb-badge.is-warn,body:is([data-theme="dark"],[data-theme="ios-dark"]) .pb-badge.is-warn{background:var(--gold);color:#5A3B00;}
+    .pb-item .pb-badge,.pb-dot{position:absolute;top:4px;left:calc(50% + 5px);box-shadow:0 0 0 2px var(--surface);}
+    /* Games can have both up at once; the caution tick takes the icon's other shoulder */
+    .pb-item .pb-badge.is-warn{left:auto;right:calc(50% + 5px);}
+    .pb-dot{width:9px;height:9px;top:7px;left:calc(50% + 8px);border-radius:50%;background:var(--danger);}
+    .pb-dot.is-warn{background:var(--gold);}
+
+    .more-sheet{position:fixed;inset:0;z-index:41;display:flex;align-items:flex-end;padding-bottom:var(--bar-h);background:rgba(0,0,0,.5);}
+    .more-card{width:100%;max-height:calc(100dvh - var(--bar-h) - 60px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;padding:4px 14px 18px;
+      background:var(--raised);border-top:1px solid var(--edge);border-radius:18px 18px 0 0;box-shadow:var(--elev-3);animation:motSheetIn .2s cubic-bezier(.2,.8,.25,1);}
+    .more-card:focus{outline:none;}
+    .more-h{margin:14px 2px 7px;font-size:13px;font-weight:600;color:var(--muted);}
+    .more-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+    .more-item{display:flex;align-items:center;gap:11px;min-height:48px;padding:0 13px;border-radius:12px;background:var(--surface-alt);color:var(--text);font-size:15px;font-weight:600;text-align:left;}
+    .more-item .pb-ico{color:var(--muted);}
+    .more-item.active{background:var(--violet-pale);}
+    .more-item.active .pb-ico{color:inherit;}
+    .more-item .pb-ico svg{width:20px;height:20px;}
+    .more-item .pb-label{flex:1;}
+    .more-item .pb-badge + .pb-badge{margin-left:-6px;}
+  }
+  @media (max-width:760px) and (prefers-reduced-motion:reduce){ .more-card{animation:none;} }
+  .phone-bar-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;}
   .setup-banner{background:var(--violet-pale);border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin-bottom:16px;font-size:13px;color:var(--violet-dark);line-height:1.6;}
   .setup-banner code{background:#00000010;border-radius:4px;padding:1px 5px;font-size:12px;}
   /* the read-only banner is a .setup-banner in a warmer colour — it reports a standing condition
@@ -2180,7 +2224,7 @@
   .mot-thumb-add:disabled{cursor:default;color:var(--muted);}
 
   /* One column, exactly one screen, never a scroll. The tab is a flex column from .main down, with
-     the Slideshow/Videos strip last, and whichever pane is open takes the height left over; inside
+     the Slideshow/Videos strip last (first on a phone, where the tab bar has the bottom edge), and whichever pane is open takes the height left over; inside
      it the photo (or the player) does the same. Being flex rather than a sum of heights is what
      keeps it exact when a banner is showing. The min-heights are for a phone on its side, where
      there isn't room and the page scrolls after all. */
@@ -2189,10 +2233,8 @@
       height:calc(100dvh - var(--nav-h,0px));padding-bottom:max(4px,env(safe-area-inset-bottom));}
     #view-motivation.active,#motivationContent{flex:1 1 0;display:flex;flex-direction:column;min-width:0;}
     #motivationPaneSlideshow,#motivationPaneVideos{flex:1 1 0;display:flex;flex-direction:column;max-width:none;min-width:0;}
-    /* a bottom bar: two even targets for the thumb, with the rail and the marker on its top edge */
-    #motivationContent > .finance-subnav{--tab-h:46px;order:1;flex:none;margin:8px 0 0;background-position:0 0;}
-    #motivationContent > .finance-subnav .finance-subnav-btn{flex:1 1 0;border-radius:0 0 6px 6px;}
-    #motivationContent > .finance-subnav .finance-subnav-btn.active{box-shadow:inset 0 2px 0 var(--violet);}
+    #motivationContent > .finance-subnav{flex:none;}
+    #motivationContent > .finance-subnav .finance-subnav-btn{flex:1 1 0;}
 
     .mot-slides{flex:1 1 0;display:flex;flex-direction:column;gap:6px;height:auto;margin:0;}
     .mot-stage{flex:1 1 0;min-height:200px;height:auto;margin:0 calc(-1 * var(--mot-pad));border-radius:0;}
@@ -2206,7 +2248,16 @@
     .motivation-thumbs{flex:none;display:flex;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;padding:4px var(--mot-pad);margin:0 calc(-1 * var(--mot-pad));}
     .motivation-thumb,.mot-thumb-add{flex:none;width:46px;border-radius:10px;}
   }
-  @media (max-width:760px){ .main:has(> #view-motivation.active){--mot-pad:16px;flex:none;padding-top:8px;} }
+  /* a bottom bar: two even targets for the thumb, with the rail and the marker on its top edge */
+  @media (min-width:761px) and (max-width:980px){
+    #motivationContent > .finance-subnav{--tab-h:46px;order:1;margin:8px 0 0;background-position:0 0;}
+    #motivationContent > .finance-subnav .finance-subnav-btn{border-radius:0 0 6px 6px;}
+    #motivationContent > .finance-subnav .finance-subnav-btn.active{box-shadow:inset 0 2px 0 var(--violet);}
+  }
+  @media (max-width:760px){
+    .main:has(> #view-motivation.active){--mot-pad:16px;flex:none;padding-top:2px;padding-bottom:4px;height:calc(100dvh - var(--nav-h,0px) - var(--bar-h));}
+    #motivationContent > .finance-subnav{margin-bottom:6px;}
+  }
   @media (prefers-reduced-motion:reduce){ .mot-layer,.mot-step span,.motivation-thumb img{transition:none;} }
 
   /* the two sheets: #motivationMenu and #motivationPicker */
@@ -2990,7 +3041,7 @@
       width:100%;height:auto;position:sticky;top:0;z-index:40;
       box-shadow:0 10px 26px -14px rgba(0,0,0,.4);
       flex-direction:row;flex-wrap:wrap;align-items:center;
-      padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 14px max(14px,env(safe-area-inset-left));
+      padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left));
       background:var(--surface);
     }
     .sidebar.scrolled{padding:max(8px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left));box-shadow:0 2px 10px rgba(0,0,0,.10);}
@@ -3006,36 +3057,14 @@
     .profile-card{display:none;}
     .sidebar-footer{display:none;}
 
-    /* top nav: icon-only, label shows only for the active tab, single scrollable row */
-    .nav{
-      flex:1 1 100%;flex-direction:row;flex-wrap:nowrap;gap:4px;margin:8px 0 0;
-      overflow-x:auto;-webkit-overflow-scrolling:touch;
-      scrollbar-width:none;-ms-overflow-style:none;
-    }
-    .nav::-webkit-scrollbar{display:none;}
-    .nav-item{flex:none;width:auto;justify-content:center;min-width:44px;min-height:42px;padding:8px;border-radius:10px;gap:0;position:relative;}
-    .nav-item svg{width:20px;height:20px;}
-    .nav-item .nav-label{display:none;}
-    .nav-item.active{gap:7px;padding:8px 13px;}
-    .nav-item.active .nav-label{display:inline;}
-    .nav-badge{position:absolute;top:2px;right:1px;margin-left:0;min-width:16px;height:16px;padding:0 4px;font-size:11px;background:var(--danger);color:var(--on-solid);box-shadow:0 0 0 2px var(--surface);}
-    body[data-theme="dark"] .nav-badge:not(.nav-badge-warn),body[data-theme="ios-dark"] .nav-badge:not(.nav-badge-warn){color:#2A0A0A;}
-    /* the open tab spells its name out, so its count sits after the name instead of on it */
-    .nav-item.active .nav-badge{position:static;box-shadow:none;}
-    /* both Valorant badges can be up at once — keep the caution tick out of the count's corner */
-    .nav-badge-warn{top:auto;bottom:2px;right:2px;}
-    /* icons hidden: every tab shows its label (an icon-only strip with no icons is empty), and the
-       badges come back inline rather than sitting on top of that label */
-    body.hide-tab-icons .nav-item{padding:8px 11px;}
-    body.hide-tab-icons .nav-item .nav-label{display:inline;}
-    body.hide-tab-icons .nav-badge{position:static;margin-left:6px;}
-    body.hide-tab-icons .nav-badge-warn{margin-left:3px;}
+    /* the tabs are #phoneBar's here */
+    .nav{display:none;}
 
     /* margin:0 because auto margins on a column flex item shrink it to its content's width */
-    .main{padding:18px 16px 70px;margin:0;max-width:none;}
-    /* the bar above already names the open tab */
-    .view > .view-title,.view-title.is-solo{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
-    .view-title + .finance-subnav{margin-top:0;}
+    .main{padding:18px 16px calc(28px + var(--bar-h));margin:0;max-width:none;}
+    /* the bar already names the open tab, unless that tab is one of those under More */
+    body:not(.tab-in-more) :is(.view > .view-title,.view-title.is-solo){position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+    body:not(.tab-in-more) .view-title + .finance-subnav{margin-top:0;}
     .habit-card{padding:12px;}
     .habit-top{gap:6px;}
     /* two lines: arrow, name, rename and delete, then the badges. The name used to claim a whole

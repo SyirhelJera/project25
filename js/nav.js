@@ -28,17 +28,6 @@
   function afterNavPaint(fn){
     requestAnimationFrame(()=> requestAnimationFrame(fn));
   }
-  /* On a phone the tabs are one sideways-scrolling strip, and opening a tab grows it (it gains its
-     label), so the one you just tapped near the edge could end up half off-screen. scrollTo on the
-     strip itself, never scrollIntoView(): that also scrolls the page to reach a sticky bar. On
-     desktop the list doesn't scroll sideways and this does nothing. */
-  function revealNavItem(t){
-    const strip = el('navList');
-    if(!strip || strip.scrollWidth <= strip.clientWidth) return;
-    const s = strip.getBoundingClientRect(), r = t.getBoundingClientRect();
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    strip.scrollTo({ left: strip.scrollLeft + (r.left - s.left) - (s.width - r.width) / 2, behavior: calm ? 'auto' : 'smooth' });
-  }
   document.querySelectorAll('.nav-item').forEach(t => {
     t.addEventListener('click', () => {
       const tab = t.dataset.tab;
@@ -50,7 +39,6 @@
       // screen readers hear which tab is open; sighted users see .active
       document.querySelectorAll('.nav-item[aria-current]').forEach(x=>x.removeAttribute('aria-current'));
       t.setAttribute('aria-current', 'page');
-      revealNavItem(t);
 
       /* ---- teardown: synchronous ---- */
       // stopMantraSpeech() too: a voice still reading a mantra from a tab you've left has nothing
@@ -139,6 +127,106 @@
     else window.addEventListener('resize', measureNav);
     mq.addEventListener('change', measureNav);
     measureNav();
+  })();
+
+  /* ---------- phone: bottom bar + More ----------
+     Fourteen tabs didn't fit a phone as one sideways strip: six were on screen and only the open
+     one had a name. So #navList is hidden there and #phoneBar shows four tabs and More, which
+     opens #moreSheet with the rest.
+
+     Both hold STAND-INS. #navList stays the only record of the tabs: their order, names, icons,
+     badges, hidden state and which is open are written to it from half a dozen files, and none of
+     those needs to know this exists. It is watched, redrawn from, and a tap clicks the real item,
+     so the click ladder above runs exactly once and in one place. */
+  const PHONE_BAR_DEFAULT = ['motivation','goals','habits','checklists'];
+  const MORE_GROUPS = [
+    ['Track', ['insights','goals','habits','finance','fitness','jobs']],
+    ['Plan and think', ['motivation','checklists','time','notes','mantras','board']],
+    ['Other', []] // whatever no group above claims, so a new tab can't go missing
+  ];
+  const MORE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+  let moreOpen = false;
+
+  function shownNavItems(){ return Array.from(document.querySelectorAll('#navList .nav-item:not(.nav-hidden)')); }
+  // the user's picks (state.barTabs), topped up when one of them is hidden from the navbar
+  function phoneBarKeys(){
+    const shown = shownNavItems().map(it=>it.dataset.tab);
+    const picks = Array.isArray(state.barTabs) ? state.barTabs : [];
+    return picks.concat(PHONE_BAR_DEFAULT, shown)
+      .filter((k,i,a)=> shown.includes(k) && a.indexOf(k) === i).slice(0, 4);
+  }
+  function liveBadges(item){
+    return Array.from(item.querySelectorAll('.nav-badge')).filter(b=> b.style.display !== 'none' && b.textContent.trim());
+  }
+  function standInHtml(item, cls){
+    const icon = item.querySelector('svg'), on = item.classList.contains('active');
+    return '<button class="'+cls+(on?' active':'')+(item.classList.contains('wish-glow')?' wish-glow':'')+'" type="button" data-go="'+item.dataset.tab+'"'+(on?' aria-current="page"':'')+'>'
+      + '<span class="pb-ico">'+(icon ? icon.outerHTML : '')+'</span>'
+      + '<span class="pb-label">'+escapeHtml(item.querySelector('.nav-label').textContent)+'</span>'
+      + liveBadges(item).map(b=>'<span class="pb-badge'+(b.classList.contains('nav-badge-warn')?' is-warn':'')+'">'+escapeHtml(b.textContent.trim())+'</span>').join('')
+      + '</button>';
+  }
+  // redraws only what changed, and hands focus back to the same button when it does
+  function fillStandIns(box, html){
+    if(box._html === html) return;
+    const held = box.contains(document.activeElement) ? document.activeElement.dataset.go : null;
+    box._html = html; box.innerHTML = html;
+    const again = held && box.querySelector('[data-go="'+held+'"]');
+    if(again) again.focus({ preventScroll:true });
+  }
+  function renderPhoneBar(){
+    const bar = el('phoneBar'), card = el('moreCard'); if(!bar || !card) return;
+    const items = shownNavItems(), keys = phoneBarKeys();
+    const byKey = {}; items.forEach(it=>{ byKey[it.dataset.tab] = it; });
+    const rest = items.filter(it=> !keys.includes(it.dataset.tab));
+    const openInRest = rest.some(it=>it.classList.contains('active'));
+    if(!rest.length) moreOpen = false;
+
+    const waiting = rest.reduce((a,it)=> a.concat(liveBadges(it)), []);
+    const dot = !waiting.length ? '' : '<span class="pb-dot'+(waiting.every(b=>b.classList.contains('nav-badge-warn'))?' is-warn':'')+'"></span>';
+    fillStandIns(bar, keys.map(k=>standInHtml(byKey[k], 'pb-item')).join('')
+      + (rest.length ? '<button class="pb-item'+(openInRest?' active':'')+'" type="button" data-go="more" aria-haspopup="dialog" aria-expanded="'+moreOpen+'"'
+          + (dot ? ' aria-label="More, something in it needs a look"' : '')+'><span class="pb-ico">'+MORE_ICON+'</span><span class="pb-label">More</span>'+dot+'</button>' : ''));
+
+    const claimed = MORE_GROUPS.reduce((a,g)=>a.concat(g[1]), []);
+    fillStandIns(card, MORE_GROUPS.map(([name, tabs])=>{
+      const mine = rest.filter(it=> tabs.length ? tabs.includes(it.dataset.tab) : !claimed.includes(it.dataset.tab));
+      return mine.length ? '<div class="more-h">'+name+'</div><div class="more-grid">'+mine.map(it=>standInHtml(it, 'more-item')).join('')+'</div>' : '';
+    }).join(''));
+    el('moreSheet').style.display = moreOpen ? '' : 'none';
+    // a tab under More has no name on screen, so its page heading comes back (styles.css)
+    document.body.classList.toggle('tab-in-more', openInRest);
+  }
+  function setMoreOpen(open){
+    if(open === moreOpen) return;
+    moreOpen = open;
+    renderPhoneBar();
+    if(open) el('moreCard').focus({ preventScroll:true });
+  }
+  (function(){
+    const bar = el('phoneBar'), sheet = el('moreSheet');
+    const go = e=>{
+      const b = e.target.closest('[data-go]');
+      if(!b){ if(e.target === sheet) setMoreOpen(false); return; }
+      if(b.dataset.go === 'more'){ setMoreOpen(!moreOpen); return; }
+      setMoreOpen(false);
+      const item = document.querySelector('#navList .nav-item[data-tab="'+b.dataset.go+'"]');
+      if(item) item.click();
+    };
+    bar.addEventListener('click', go);
+    sheet.addEventListener('click', go);
+    document.addEventListener('keydown', e=>{
+      if(e.key !== 'Escape' || !moreOpen) return;
+      setMoreOpen(false);
+      const more = bar.querySelector('[data-go="more"]'); if(more) more.focus();
+    });
+    let queued = false;
+    new MutationObserver(()=>{
+      if(queued) return;
+      queued = true;
+      requestAnimationFrame(()=>{ queued = false; renderPhoneBar(); });
+    }).observe(el('navList'), { subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['class','style'] });
+    renderPhoneBar();
   })();
 
   /* The mobile tab switcher — a bottom-right FAB you held and slid from to pick a tab — used to

@@ -126,6 +126,8 @@
     // hiddenTabs are the tab keys kept out of the navbar entirely ('settings' is never hideable).
     // All three are applied by applyTabOrder()/applyTabIcons()/applyTabVisibility() in js/settings.js.
     tabOrder: [], hideTabIcons: false, hiddenTabs: [],
+    // the four tabs in the phone's bottom bar, left to right (empty = PHONE_BAR_DEFAULT, js/nav.js)
+    barTabs: [],
     /* Sub-tab strip order, dragged into place on the strip itself (js/subtaborder.js). Keyed by
        the strip's data-subtab-sort value, each an array of button keys in display order. SPARSE,
        like tabNames below: a strip left in (or dragged back to) its index.html order has no

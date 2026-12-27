@@ -48,7 +48,7 @@ All modules share one global `state` object (defined in `core.js`) and a handful
 - **`persistence.js`** — the `load()`/`save()` layer (see below); also owns the setup/offline/conflict banners.
 - **`protecteddays.js`** — the vacation/sick/event exemption list (Settings tab): `isDateProtected()`/`dateRangeOverlapsProtected()` are the boolean fast path consumed by `habits.js` (streaks) and `checklists.js` (miss-streaks); `protectedDayFor()`/`protectedDayLabel()` return the covering entry and its display name for UI that also has to *show* the exemption and say why — the habit week/month calendars and the goals heat map, which ring protected days in `var(--protected-day, var(--violet))`.
 - **`main.js`** — `renderAll()`, theme switching, kicks off `load()`.
-- **`nav.js`** — tab switching, mobile sticky-header shrink. (The hold-and-drag mobile tab switcher that used to live here is gone, and so is the quick-actions bar that later held its bottom-right corner.)
+- **`nav.js`** — tab switching, the phone's bottom bar and More menu (see "Phone bar"), mobile sticky-header shrink. (The hold-and-drag mobile tab switcher that used to live here is gone, and so is the quick-actions bar that later held its bottom-right corner.)
 - One file per feature area (`goals.js`, `habits.js`, `finance.js`, `fitness.js`, `valorant.js`, `tft.js`, `checklists.js`, `notes.js`, `scratch.js`, `countdowns.js`, `calendar.js`, `mantras.js`, `backups.js`, `settings.js`, `access.js`, `protecteddays.js`) — each owns its own render function (e.g. `renderGoals()`) and wires its own DOM event listeners directly (no central router/dispatcher).
 - **`insights.js`** — the Insights tab, and the one file that reads across all the others. It loads last for that reason. Read-only: it never mutates `state` and never calls `save()`.
 - **`sw.js`** — service worker; precaches the app shell for offline use (see PWA section).
@@ -421,6 +421,9 @@ state = {
                                        // strip's data-subtab-sort value. Sparse: a strip in its
                                        // markup order has no entry. Repaired against the markup
                                        // on read — see "Sub-tab order" (js/subtaborder.js)
+  barTabs: [ '<tab key>', … ],         // Settings -> "Phone bar": the four tabs in the phone's
+                                       // bottom bar, left to right. Empty means Motivation, Goals,
+                                       // Habits, Checklists (PHONE_BAR_DEFAULT in js/nav.js)
   hiddenTabs: [ '<tab key>', … ],      // Settings -> "Navbar Tabs", the Shown/Hidden pill: tabs
                                        // kept out of the sidebar (visibleNavItems()). Presentation
                                        // only — the view and its data are untouched. 'settings' is
@@ -429,8 +432,8 @@ state = {
                                        // active tab is hidden, applyTabVisibility() falls through
                                        // to the first visible one
   hideTabIcons: false,                 // Settings -> "Tab Icons": drops the per-tab logos for a
-                                       // text-only nav (mobile's icon-only strip switches to
-                                       // labels) — applyTabIcons(), all three in js/settings.js
+                                       // text-only nav, the phone bar and its More menu
+                                       // included — applyTabIcons(), all three in js/settings.js
   trendWindow: '0',                    // Settings -> "Trend Comparison": how far back the Net
                                        // Worth / Fitness Level ▲▼ arrows measure. '0' = against
                                        // the previous reading (the original behaviour); 'week' /
@@ -1284,6 +1287,12 @@ Every row of sub-tabs can be rearranged where it stands (`js/subtaborder.js`): F
 - **Pointer events, with capture on the strip.** HTML5 drag-and-drop never fires on touch, and a touch press implicitly captures to the button, which the drop moves. Nothing moves in the DOM until release. During the gesture the lifted tab follows the pointer and its neighbours slide aside by `transform`, against slots measured once at pick-up. The button is reinserted once, which is also the only `save()`.
 - **Touch needs a hold; the mouse doesn't.** These strips scroll sideways on a phone, so a swipe must stay a scroll. Only a press held still for 380 ms picks the tab up. From then on, a non-passive `touchmove` listener stops the browser panning under the drag. That listener is attached permanently, because Chrome decides at `touchstart` whether a touch sequence can be cancelled. With a mouse, a press on a tab now drags it, so `js/finance.js`'s mouse drag-to-scroll steps aside for presses on a sortable strip's tabs. A press in the strip's empty space still scrolls, and dragging a tab to either end of an overflowing strip auto-scrolls it.
 - **A drag never switches tab.** The click after a drop is eaten by a window capture listener. Any new press disarms that listener, so a drop with no trailing click can't swallow your next real tap.
+
+### Phone bar
+
+At 760px and narrower the sidebar's tab list is hidden and `#phoneBar` sits along the bottom edge: four tabs and **More**, which opens `#moreSheet` with every other tab, named and grouped. The four are chosen in Settings → Navigation → *Phone bar* (`state.barTabs`); one that is hidden from the navbar is replaced by the next tab in line. More carries a dot when a tab inside it has a badge, and a tab opened from More shows its page heading, since nothing else on screen names it.
+
+`renderPhoneBar()` in `js/nav.js` draws both from the real `.nav-item` buttons in `#navList`, watched with a `MutationObserver`, and a tap clicks the real one. So a badge, rename, icon or reorder written to the sidebar reaches the phone by itself. A new tab goes in `MORE_GROUPS`; one that isn't listed lands under *Other*. `--bar-h` is the height the bar covers (0 where there is none), and anything pinned to the bottom of a phone screen has to leave that much.
 
 ### PWA / offline
 

@@ -199,6 +199,7 @@
     items.forEach(it=>{
       it.classList.toggle('nav-hidden', it.dataset.tab !== 'settings' && hidden.includes(it.dataset.tab));
     });
+    renderPhoneBar(); // js/nav.js: every path that loads state comes through here, and state.barTabs came with it
     // hiding the tab you're standing on would leave the main pane blank — move to the first
     // surviving tab instead (its own nav click handler does the rendering)
     const active = items.find(it=>it.classList.contains('active'));
@@ -223,6 +224,30 @@
     renderTabOrderSettings();
   }
 
+  /* Settings > Navigation > Phone bar: one dropdown per place in the bar. Picking a tab that is
+     already in it swaps the two, so there is no way to end up with the same tab twice. */
+  function renderPhoneBarSettings(){
+    const box = el('phoneBarSlots'); if(!box) return;
+    const keys = phoneBarKeys(), tabs = visibleNavItems().map(it=>it.dataset.tab);
+    box.innerHTML = keys.map((key, i)=>
+      '<div class="fitness-field"><label for="phoneBarSlot'+i+'">Tab '+(i+1)+'</label><select id="phoneBarSlot'+i+'" data-slot="'+i+'">'
+      + tabs.map(k=>'<option value="'+k+'"'+(k===key?' selected':'')+'>'+escapeHtml(tabLabelFor(k))+'</option>').join('')
+      + '</select></div>').join('');
+    if(box.dataset.wired) return;
+    box.dataset.wired = '1';
+    box.addEventListener('change', e=>{
+      const slot = Number(e.target.dataset.slot), next = phoneBarKeys(), was = next[slot];
+      const other = next.indexOf(e.target.value);
+      if(other >= 0) next[other] = was;
+      next[slot] = e.target.value;
+      state.barTabs = next;
+      save();
+      renderPhoneBar();
+      renderPhoneBarSettings();
+      el('phoneBarSlots').querySelector('[data-slot="'+slot+'"]').focus();
+    });
+  }
+
   // commits a new tab key order — used by both the drag-drop handler (desktop) and the up/down
   // move buttons (mobile, where .drag-handle is hidden since HTML5 drag events don't fire on touch)
   function commitTabOrder(order){
@@ -240,6 +265,7 @@
      needs a touch-friendly fallback. */
   let draggedTabKey = null;
   function renderTabOrderSettings(){
+    renderPhoneBarSettings();
     const list = el('tabOrderList'); if(!list) return;
     const navItems = Array.from(document.querySelectorAll('#navList .nav-item'));
     list.innerHTML = navItems.map((item, idx)=>{

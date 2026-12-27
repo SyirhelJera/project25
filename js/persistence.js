@@ -758,6 +758,7 @@
     // applyTabOrder()/applyTabIcons()/applyTabVisibility()
     state.tabOrder = Array.isArray(parsed.tabOrder) ? parsed.tabOrder : [];
     state.hideTabIcons = !!parsed.hideTabIcons;
+    state.barTabs = Array.isArray(parsed.barTabs) ? parsed.barTabs.filter(k=> typeof k === 'string') : [];
     /* Sub-tab strip order (js/subtaborder.js). Only the shape is checked here — arrays of strings
        under string keys. Which keys a strip actually has is the DOM's to say, and
        subtabOrderFor() repairs each list against it on read (unknown keys dropped, missing ones

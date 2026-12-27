@@ -190,6 +190,46 @@
     });
   }
 
+  // A day's total, worked out from its foods. js/food.js writes the calorieLog row with it too.
+  function mergeFoodRow(date, foods){
+    const row = { date, kcal: Math.round(foods.reduce((sum, x)=> sum + (x.kcal || 0), 0)) };
+    ['p','c','f'].forEach(k=>{
+      const known = foods.filter(x=> x[k] != null);
+      if(known.length) row[k] = Math.round(known.reduce((sum, x)=> sum + x[k], 0) * 10) / 10;
+    });
+    return row;
+  }
+  /* The calorieLog row of a day with foods on it is a stored total: two devices logging one food each
+     would clash over it, and either answer would be short. So it is worked out again from the merged
+     foods. A total typed on one side while the other logged foods is kept the way js/food.js keeps
+     one, as a row of its own; the fixed id is what stops both devices adding it. */
+  function mergeFoodDays(b, o, t, doc, clashes){
+    const fit = d => d.fitness || {};
+    if(!fit(doc).foodLog || !fit(doc).calorieLog) return;
+    const on = (d, ds)=> (fit(d).foodLog || []).filter(x=> x.date === ds);
+    const row = (d, ds)=> (fit(d).calorieLog || []).find(x=> x.date === ds);
+    const dates = new Set([].concat(fit(o).foodLog || [], fit(t).foodLog || []).map(x=> x.date));
+    dates.forEach(ds=>{
+      const had = on(doc, ds).length > 0;
+      // gone because one side let old foods go: its total is meant to stay
+      if(!had && !(on(o, ds).length && on(t, ds).length)) return;
+      if(had) [o, t].forEach(side=>{
+        const typed = row(side, ds);
+        if(!typed || on(side, ds).length || mergeSame(typed, row(b, ds))) return;
+        const kept = on(doc, ds).find(x=> x.meal === '');
+        if(kept) kept.kcal = typed.kcal;
+        else doc.fitness.foodLog.push({ id: 'total-' + ds, date: ds, meal: '', name: 'Logged as a total', amt: 1, unit: '', kcal: typed.kcal, p: null, c: null, f: null });
+      });
+      const log = doc.fitness.calorieLog, at = log.findIndex(x=> x.date === ds);
+      if(had){ const next = mergeFoodRow(ds, on(doc, ds)); if(at < 0) log.push(next); else log[at] = next; }
+      else if(at >= 0) log.splice(at, 1);
+      for(let i = clashes.length - 1; i >= 0; i--){
+        const p = clashes[i].path;
+        if(p[0] === 'fitness' && p[1] === 'calorieLog' && p[2] === '#date=' + ds) clashes.splice(i, 1);
+      }
+    });
+  }
+
   // Returns { doc, clashes }. None of the three arguments is changed, and doc shares nothing with them.
   function mergeDocs(base, ours, theirs){
     const clashes = [];
@@ -197,6 +237,7 @@
     const exp = mergeExp(base || {}, ours || {}, theirs || {});
     if(exp !== undefined) doc.checklistExp = exp;
     mergeTally(base || {}, ours || {}, theirs || {}, doc);
+    mergeFoodDays(base || {}, ours || {}, theirs || {}, doc, clashes);
     clashes.forEach(c=>{ c.label = mergeLabel(theirs, c.path) || mergeLabel(ours, c.path); });
     return { doc, clashes };
   }

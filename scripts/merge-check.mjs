@@ -142,6 +142,35 @@ test('graft keeps the same objects', () => {
   ok(live.goals === list && live.goals[0] === held); eq(live, { goals: [{ id: 'c', title: 'New' }, { id: 'z' }] });
 });
 
+const food = (id, kcal, p = null, meal = 'lunch', date = 'd1') => ({ id, date, meal, name: id, amt: 1, unit: '', kcal, p, c: null, f: null });
+const fit = (foodLog, calorieLog) => ({ fitness: { foodLog, calorieLog } });
+const eat = (x, kcal, p) => (d) => { d.fitness.foodLog.push(x); d.fitness.calorieLog = [{ date: 'd1', kcal, ...(p == null ? {} : { p }) }]; };
+test('a food logged on each device: both count, and nobody is asked', () => {
+  const m = merge(fit([food('a', 100, 5)], [{ date: 'd1', kcal: 100, p: 5 }]), eat(food('b', 200, 1), 300, 6), eat(food('c', 40, 2), 140, 7));
+  eq(m.doc.fitness.foodLog.length, 3); eq(m.doc.fitness.calorieLog, [{ date: 'd1', kcal: 340, p: 8 }]); eq(m.clashes, []);
+});
+test('a typed total carried over on both devices counts once', () => {
+  const both = (x, n) => (d) => { d.fitness.foodLog.push({ ...food('total-d1', 2000), meal: '' }); eat(x, 2000 + n)(d); };
+  const m = merge(fit([], [{ date: 'd1', kcal: 2000 }]), both(food('b', 200), 200), both(food('c', 40), 40));
+  eq(m.doc.fitness.calorieLog, [{ date: 'd1', kcal: 2240 }]); eq(m.clashes, []);
+});
+test('a total typed here while foods were logged there is kept', () => {
+  for (const flip of [false, true]) {
+    const typed = (d) => { d.fitness.calorieLog = [{ date: 'd1', kcal: 1500 }]; }, ate = eat(food('b', 200), 200);
+    const m = flip ? merge(fit([], []), ate, typed) : merge(fit([], []), typed, ate);
+    eq(m.doc.fitness.calorieLog, [{ date: 'd1', kcal: 1700 }]); eq(m.clashes, []);
+  }
+});
+test('each device removes one of the last two foods: the day is empty', () => {
+  const cut = (id, left) => (d) => { d.fitness.foodLog = d.fitness.foodLog.filter((x) => x.id !== id); d.fitness.calorieLog = [{ date: 'd1', kcal: left }]; };
+  const m = merge(fit([food('a', 100), food('b', 50)], [{ date: 'd1', kcal: 150 }]), cut('a', 50), cut('b', 100));
+  eq(m.doc.fitness.foodLog, []); eq(m.doc.fitness.calorieLog, []); eq(m.clashes, []);
+});
+test('old foods let go on one device keep their total', () => {
+  const m = merge(fit([food('a', 100)], [{ date: 'd1', kcal: 100 }]), (o) => { o.fitness.foodLog = []; }, (t) => { t.fitness.x = 1; });
+  eq(m.doc.fitness.foodLog, []); eq(m.doc.fitness.calorieLog, [{ date: 'd1', kcal: 100 }]);
+});
+
 // random edits: nothing either side added may vanish, and both devices must agree on which records exist
 test('random edits lose nothing', () => {
   let seed = 7; const rnd = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;

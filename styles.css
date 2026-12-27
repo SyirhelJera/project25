@@ -4017,6 +4017,113 @@
   @media(pointer:coarse){ .fit-kcal-head select,.fit-log-more,.fit-log-undo button{min-height:40px;} }
   @media(prefers-reduced-motion:reduce){ .fit-step-btn,.fit-day,.fit-step-num{transition:none;} }
 
+  /* ================= FOOD (Fitness tab, js/food.js) =================
+     The day's total is the headline and the hero card; the two cards under it are quieter. Rows are
+     hairline-divided lists rather than a card each, because there are a lot of them. */
+  .food-day{padding-bottom:18px;margin-bottom:14px;}
+  .food-day-head{display:flex;align-items:center;gap:4px;margin:-6px 0 8px -10px;}
+  .food-day-head .fit-log-title{margin:0;min-width:84px;text-align:center;}
+  .food-day-head #foodToday{margin-left:auto;}
+  .food-ic-btn{flex:none;width:44px;height:44px;display:grid;place-items:center;border:none;background:none;border-radius:12px;
+    color:var(--muted);cursor:pointer;transition:background-color .14s ease,color .14s ease;}
+  .food-ic-btn svg{width:18px;height:18px;pointer-events:none;}
+  .food-ic-btn:hover:not(:disabled){background:var(--surface-alt);color:var(--text);}
+  .food-ic-btn:disabled{color:var(--faint);cursor:default;}
+  .food-left{margin-top:8px;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;}
+  .food-left b{color:var(--text);font-weight:700;}
+  .food-bar{height:8px;margin-top:8px;border-radius:999px;background:var(--surface-alt);box-shadow:var(--well);overflow:hidden;}
+  .food-bar i{display:block;height:100%;border-radius:999px;background:var(--fill-run),var(--violet);}
+  .food-bar.is-over i{background:var(--gold);}
+  .food-macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0 0;}
+  .food-macro dt{font-size:13px;font-weight:600;color:var(--muted);}
+  .food-macro dd{margin:2px 0 0;font-size:20px;font-weight:700;color:var(--text);line-height:1.2;font-variant-numeric:tabular-nums;}
+  .food-macro dd small{font-size:13px;font-weight:600;color:var(--muted);}
+  .food-macro span{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;}
+  .food-note{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--muted);}
+  .food-note:empty{display:none;}
+  .food-note .fit-log-more{margin:0;padding:4px;}
+  .food-note a,.food-src a{color:var(--violet-dark);font-weight:600;}
+
+  .food-card{background:var(--raised);border:1px solid var(--edge);border-radius:16px;box-shadow:var(--elev-1);padding:16px 20px;margin-bottom:14px;}
+  .food-add-head{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;margin-bottom:12px;}
+  .food-add-head .unit-toggle{margin:0;}
+  .food-search{display:flex;gap:8px;}
+  .food-search input{flex:1 1 auto;min-width:0;}
+  .food-search .btn{flex:none;border-radius:12px;}
+  .food-search input,.food-src input,.food-f input,.food-f select{height:46px;padding:0 13px;border-radius:12px;border:1px solid var(--border);
+    background:var(--surface);box-shadow:var(--well);color:var(--text);font-size:16px;font-variant-numeric:tabular-nums;}
+  .food-search input::placeholder,.food-src input::placeholder,.food-f input::placeholder{color:var(--subtle);}
+  .food-status{display:flex;align-items:center;gap:4px;margin-top:10px;padding:2px 4px 2px 12px;border-radius:12px;
+    background:var(--success-pale);color:var(--text);font-size:14px;line-height:1.4;}
+  .food-status:empty{display:none;}
+  .food-status span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;}
+  .food-status button{flex:none;min-height:40px;padding:0 10px;border:none;background:none;border-radius:10px;cursor:pointer;
+    color:var(--violet-dark);font-size:14px;font-weight:700;}
+  .food-status button:hover{text-decoration:underline;}
+
+  .food-grp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;margin-top:14px;}
+  .food-grp-head h3{font-family:var(--font-ui);font-size:14px;font-weight:700;color:var(--text);}
+  .food-grp-head span{font-size:13px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums;}
+  .food-grp-head .fit-log-more{margin:0 -8px 0 0;align-self:center;}
+  .food-picks{list-style:none;margin:0;padding:0;}
+  .food-pick{display:flex;align-items:center;border-top:1px solid var(--border);}
+  .food-pick .food-ic-btn{margin-right:-10px;}
+  .food-pick-main{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;border:none;background:none;
+    border-radius:10px;color:var(--text);text-align:left;cursor:pointer;}
+  .food-pick-main:hover .food-pick-tx b{color:var(--violet-dark);}
+  .food-pick-main:hover .food-pick-ic{background:var(--violet);color:var(--on-accent);}
+  .food-pick-main:active .food-pick-ic{transform:scale(.92);}
+  .food-pick-ic{flex:none;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:var(--violet-pale);color:var(--violet-dark);
+    transition:background-color .14s ease,color .14s ease,transform .12s ease;}
+  .food-pick-ic svg{width:16px;height:16px;}
+  .food-pick-tx{flex:1 1 auto;min-width:0;}
+  .food-pick-tx b{display:block;font-size:15px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;}
+  .food-pick-tx small{display:block;margin-top:1px;font-size:13px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+  .food-pick-kc{flex:none;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;}
+  #view-fitness .food-hand{margin:12px 0 0;}
+  .btn.food-hand{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere;}
+  #view-fitness .fit-log-more.food-hand{margin-left:-8px;}
+
+  .food-src{margin:18px 4px 0;font-size:13px;color:var(--muted);line-height:1.55;}
+  .food-src summary{cursor:pointer;padding:8px 0;font-weight:600;border-radius:8px;}
+  .food-src ul{margin:4px 0 14px;padding-left:18px;}
+  .food-src li{margin-bottom:6px;}
+  .food-src label{display:block;margin-bottom:5px;font-weight:600;color:var(--text);}
+  .food-src input{width:100%;max-width:420px;}
+
+  .food-dlg{box-sizing:border-box;width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:none;border-radius:20px;
+    background:var(--raised);color:var(--text);box-shadow:0 0 0 1px var(--edge),var(--elev-3);overflow-y:auto;overscroll-behavior:contain;}
+  .food-dlg::backdrop{background:rgba(8,18,28,.5);}
+  .food-dlg[open]{animation:pop-in .2s cubic-bezier(.16,1,.3,1) both;}
+  .food-dlg form{display:grid;gap:14px;padding:20px;}
+  .food-dlg .pop-title:focus{outline:none;}
+  .food-dlg .food-note{margin:-4px 0 0;}
+  .food-f{min-width:0;}
+  .food-f label{display:block;margin-bottom:5px;font-size:13px;font-weight:600;color:var(--muted);}
+  .food-f input,.food-f select{width:100%;}
+  .food-f-row{display:flex;flex-wrap:wrap;gap:14px 10px;}
+  .food-f-grow{flex:1 1 180px;}
+  .food-step{display:flex;align-items:center;gap:2px;}
+  .food-step input{width:68px;padding:0 4px;text-align:center;font-weight:600;}
+  .food-f-nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
+  .food-f-nums input{font-weight:600;}
+  .food-keep{display:flex;align-items:center;gap:10px;min-height:32px;font-size:14px;cursor:pointer;}
+  .food-keep input{width:22px;height:22px;margin:0;accent-color:var(--violet);}
+  .food-dlg-acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;}
+  .food-dlg-acts .btn{min-height:46px;border-radius:12px;}
+  .food-dlg-acts .food-del{margin-right:auto;color:var(--danger);}
+  .food-dlg-acts .btn[aria-disabled="true"]{background:var(--surface-alt);color:var(--muted);box-shadow:none;cursor:default;}
+  body[data-theme="dark"] :is(.food-dlg,.food-search,.food-src),body[data-theme="ios-dark"] :is(.food-dlg,.food-search,.food-src){color-scheme:dark;}
+
+  @media(max-width:560px){
+    .food-card{padding:14px 15px;border-radius:14px;}
+    .food-add-head .unit-toggle{width:100%;}
+    .food-add-head .unit-toggle button{flex:1 1 auto;padding:6px 4px;}
+    .food-f-nums{grid-template-columns:repeat(2,minmax(0,1fr));}
+  }
+  @media(pointer:coarse){ .food-grp-head .fit-log-more,.food-hand{min-height:40px;} }
+  @media(prefers-reduced-motion:reduce){ .food-dlg[open]{animation:none;} .food-pick-ic,.food-ic-btn{transition:none;} }
+
   /* fitness */
   .fitness-fields{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:16px;}
   .fitness-field{display:flex;flex-direction:column;gap:5px;min-width:0;}

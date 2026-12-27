@@ -436,6 +436,16 @@
     // day before the weigh-in, which is the default because that is the pairing being measured.
     if(!state.fitness.calorieLog) state.fitness.calorieLog = [];
     if(state.fitness.kcalOffset !== 0) state.fitness.kcalOffset = 1;
+    // The food log (js/food.js). A day with foods on it has its calorieLog row written from them, and
+    // that row then carries p/c/f too. foodPresets starts with one preset, seeded only while the key
+    // has never existed: an emptied list is [] and stays empty.
+    if(!state.fitness.foodLog) state.fitness.foodLog = [];
+    if(!state.fitness.foodPresets) state.fitness.foodPresets = [
+      { id:'preset-iwcm', name:'Iced white chocolate mocha, no whip', unit:'Starbucks venti, 2% milk', kcal:440, p:14, c:70, f:12 }
+    ];
+    if(typeof state.fitness.usdaKey !== 'string') state.fitness.usdaKey = '';
+    // totals follow the foods, including when a merge question was just answered (js/live.js)
+    new Set(state.fitness.foodLog.map(e=>e.date)).forEach(syncFoodDay);
     // Activities are a flat dated array like the two logs, not a field on the day, because a day
     // holds any number of them. They are recorded and displayed only — see the note above
     // calorieReview() for why exercise burn must never be added to the measured maintenance.

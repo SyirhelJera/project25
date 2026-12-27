@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=104">
+<link rel="stylesheet" href="styles.css?v=105">
 </head>
 <body>
 
@@ -65,7 +65,7 @@
     </label>
   </div>
 </div>
-<script src="js/pin.js?v=104"></script>
+<script src="js/pin.js?v=105"></script>
 
 <div id="loadScreen" class="load-screen">
   <div class="load-plane-scene">
@@ -649,6 +649,7 @@
     <h1 class="view-title">Fitness</h1>
     <div class="finance-subnav" id="fitnessSubnav" data-subtab-sort="fittab">
       <button class="finance-subnav-btn active" data-fittab="weight" type="button"><span>Weight</span></button>
+      <button class="finance-subnav-btn" data-fittab="food" type="button"><span>Food</span></button>
       <button class="finance-subnav-btn" data-fittab="photos" type="button"><span>Photos</span></button>
       <button class="finance-subnav-btn" data-fittab="calories" type="button"><span>Calories</span></button>
       <button class="finance-subnav-btn" data-fittab="sleep" type="button"><span>Sleep</span></button>
@@ -801,6 +802,57 @@
       <input type="file" accept="image/*" id="progressPhotoInput" style="display:none;">
       <input type="file" accept="image/*" id="dreamPhotoInput" style="display:none;">
     </div>
+    </div>
+
+    <!-- FOOD: what you ate, food by food (js/food.js). The day's total on top, then the way in (one-tap
+         presets, and a search over three food databases), then the day's list by meal. The search
+         field is static markup and never rebuilt, so no render can drop the caret. The add / edit
+         dialog is #foodDialog, at body level. -->
+    <div class="fittab" id="fittab-food" style="display:none;">
+      <section class="fit-hero food-day" aria-labelledby="foodDayLbl">
+        <div class="food-day-head">
+          <button type="button" class="food-ic-btn" id="foodPrev" aria-label="Previous day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <h2 class="fit-log-title" id="foodDayLbl" aria-live="polite">Today</h2>
+          <button type="button" class="food-ic-btn" id="foodNext" aria-label="Next day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+          <button type="button" class="fit-log-more" id="foodToday" style="display:none;">Back to today</button>
+        </div>
+        <div id="foodSummary"></div>
+      </section>
+
+      <section class="food-card" aria-labelledby="foodAddLbl">
+        <div class="food-add-head">
+          <h2 class="fit-sec-title" id="foodAddLbl">Add food</h2>
+          <div class="unit-toggle" id="foodMeal" role="group" aria-label="Which meal">
+            <button type="button" data-meal="breakfast">Breakfast</button>
+            <button type="button" data-meal="lunch">Lunch</button>
+            <button type="button" data-meal="dinner">Dinner</button>
+            <button type="button" data-meal="snack">Snacks</button>
+          </div>
+        </div>
+        <form class="food-search" id="foodSearchForm" role="search" autocomplete="off">
+          <input type="search" id="foodSearch" enterkeyhint="search" maxlength="80" placeholder="Food or barcode" aria-label="Search foods, or type a barcode">
+          <button type="submit" class="btn btn-primary">Search</button>
+        </form>
+        <div class="food-status" id="foodStatus" role="status"></div>
+        <div id="foodPicks"></div>
+      </section>
+
+      <section class="food-card" aria-labelledby="foodListLbl">
+        <h2 class="fit-sec-title" id="foodListLbl">Logged</h2>
+        <div id="foodList"></div>
+      </section>
+
+      <details class="food-src" id="foodSources">
+        <summary>Where the numbers come from</summary>
+        <ul>
+          <li><a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener">USDA FoodData Central</a>: everyday foods and home cooking.</li>
+          <li><a href="https://data.cityofnewyork.us/Health/DOHMH-MenuStat-historical-/qgc5-ecnb" target="_blank" rel="noopener">MenuStat</a> from NYC Health: about 90 US restaurant chains, last updated in 2018. Recipes change, so check a menu you eat from often.</li>
+          <li><a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts</a>: packaged products, typed in by volunteers (ODbL licence).</li>
+        </ul>
+        <label for="foodUsdaKey">USDA key (optional)</label>
+        <input type="text" id="foodUsdaKey" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" placeholder="Paste your key">
+        <p class="food-note">Without one, USDA allows about 10 searches an hour. <a href="https://fdc.nal.usda.gov/api-key-signup" target="_blank" rel="noopener">A free key</a> raises that to 1,000.</p>
+      </details>
     </div>
 
     <div class="fittab" id="fittab-calories" style="display:none;">
@@ -2864,6 +2916,42 @@
   </div>
 </div>
 
+<!-- Add / edit a food or a preset (js/food.js). Body level like the overlays around it, and a native
+     <dialog>, so the focus trap, Escape and the layer above everything else come with it. -->
+<dialog id="foodDialog" class="food-dlg" role="dialog" aria-labelledby="foodDlgTitle">
+  <form id="foodForm" novalidate autocomplete="off">
+    <h2 class="pop-title" id="foodDlgTitle" tabindex="-1">Add food</h2>
+    <div class="food-f"><label for="foodFName">Food</label><input type="text" id="foodFName" maxlength="120" placeholder="e.g. Chicken adobo"></div>
+    <div class="food-f-row">
+      <div class="food-f" id="foodFAmtWrap"><label for="foodFAmt">Amount</label>
+        <div class="food-step">
+          <button type="button" class="food-ic-btn" id="foodFMinus" aria-label="Less"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <input type="text" inputmode="decimal" id="foodFAmt" maxlength="7">
+          <button type="button" class="food-ic-btn" id="foodFPlus" aria-label="More"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+        </div>
+      </div>
+      <div class="food-f food-f-grow"><label for="foodFUnit" id="foodFUnitLbl">Serving</label>
+        <input type="text" id="foodFUnit" maxlength="60" placeholder="e.g. 1 bowl">
+        <select id="foodFPortion" style="display:none;"></select>
+      </div>
+    </div>
+    <div class="food-f-nums">
+      <div class="food-f"><label for="foodFKcal">Calories</label><input type="text" inputmode="numeric" id="foodFKcal" maxlength="7"></div>
+      <div class="food-f"><label for="foodFP">Protein (g)</label><input type="text" inputmode="decimal" id="foodFP" maxlength="7"></div>
+      <div class="food-f"><label for="foodFC">Carbs (g)</label><input type="text" inputmode="decimal" id="foodFC" maxlength="7"></div>
+      <div class="food-f"><label for="foodFF">Fat (g)</label><input type="text" inputmode="decimal" id="foodFF" maxlength="7"></div>
+    </div>
+    <p class="food-note" id="foodFNote"></p>
+    <div class="food-f" id="foodFMealWrap"><label for="foodFMeal">Meal</label><select id="foodFMeal"></select></div>
+    <label class="food-keep" id="foodFKeepWrap"><input type="checkbox" id="foodFKeep"><span>Save as a preset too</span></label>
+    <div class="food-dlg-acts">
+      <button type="button" class="btn btn-ghost food-del" id="foodFDel">Remove</button>
+      <button type="button" class="btn btn-ghost" id="foodFCancel">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="foodFSave">Add</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="scratchImgOverlay" class="scratch-imgview" style="display:none;" role="dialog" aria-modal="true" aria-label="Image">
   <div class="scratch-imgview-stage">
     <!-- shrink-wraps whichever display element is showing, so the crop layer's percentages ARE the
@@ -2943,45 +3031,47 @@
   </div>
 </div>
 
-<script src="js/core.js?v=104"></script>
-<script src="js/merge.js?v=104"></script>
-<script src="js/persistence.js?v=104"></script>
-<script src="js/live.js?v=104"></script>
-<script src="js/protecteddays.js?v=104"></script>
-<script src="js/nav.js?v=104"></script>
-<script src="js/goals.js?v=104"></script>
-<script src="js/habits.js?v=104"></script>
-<script src="js/countdowns.js?v=104"></script>
-<script src="js/settings.js?v=104"></script>
-<script src="js/subtaborder.js?v=104"></script>
-<script src="js/backups.js?v=104"></script>
-<script src="js/access.js?v=104"></script>
-<script src="js/mantras.js?v=104"></script>
-<script src="js/motivation.js?v=104"></script>
-<script src="js/music.js?v=104"></script>
-<script src="js/checklists.js?v=104"></script>
-<script src="js/daypicture.js?v=104"></script>
-<script src="js/notes.js?v=104"></script>
+<script src="js/core.js?v=105"></script>
+<script src="js/merge.js?v=105"></script>
+<script src="js/persistence.js?v=105"></script>
+<script src="js/live.js?v=105"></script>
+<script src="js/protecteddays.js?v=105"></script>
+<script src="js/nav.js?v=105"></script>
+<script src="js/goals.js?v=105"></script>
+<script src="js/habits.js?v=105"></script>
+<script src="js/countdowns.js?v=105"></script>
+<script src="js/settings.js?v=105"></script>
+<script src="js/subtaborder.js?v=105"></script>
+<script src="js/backups.js?v=105"></script>
+<script src="js/access.js?v=105"></script>
+<script src="js/mantras.js?v=105"></script>
+<script src="js/motivation.js?v=105"></script>
+<script src="js/music.js?v=105"></script>
+<script src="js/checklists.js?v=105"></script>
+<script src="js/daypicture.js?v=105"></script>
+<script src="js/notes.js?v=105"></script>
 <!-- the app's other free-text surface, and its fourth storage resource; not a tab, so
      nothing in renderAll() or the nav ever touches it -->
-<script src="js/scratch.js?v=104"></script>
-<script src="js/finance.js?v=104"></script>
-<script src="js/wishlist.js?v=104"></script>
-<script src="js/jobs.js?v=104"></script>
-<script src="js/fitness.js?v=104"></script>
-<script src="js/valorant.js?v=104"></script>
-<script src="js/clock.js?v=104"></script>
+<script src="js/scratch.js?v=105"></script>
+<script src="js/finance.js?v=105"></script>
+<script src="js/wishlist.js?v=105"></script>
+<script src="js/jobs.js?v=105"></script>
+<script src="js/fitness.js?v=105"></script>
+<!-- the Fitness tab's Food pane; after fitness.js, whose helpers it uses -->
+<script src="js/food.js?v=105"></script>
+<script src="js/valorant.js?v=105"></script>
+<script src="js/clock.js?v=105"></script>
 <!-- the Time tab's third pane, kept next to clock.js; showTimeSubTab() in countdowns.js reveals it -->
-<script src="js/calendar.js?v=104"></script>
+<script src="js/calendar.js?v=105"></script>
 <!-- after valorant.js: showGameSubTab() calls renderValorant() and syncValLivePolling() -->
-<script src="js/tft.js?v=104"></script>
+<script src="js/tft.js?v=105"></script>
 <!-- after notes.js: the History pane renders saved answers through renderMarkdown() -->
-<script src="js/board.js?v=104"></script>
+<script src="js/board.js?v=105"></script>
 <!-- after every feature file: it reads their helpers (totalExp, calcStreak, moneyGoalSaved,
      tftSortedEntries, …) rather than re-deriving any number of its own -->
-<script src="js/weekboard.js?v=104"></script>
-<script src="js/insights.js?v=104"></script>
-<script src="js/main.js?v=104"></script>
+<script src="js/weekboard.js?v=105"></script>
+<script src="js/insights.js?v=105"></script>
+<script src="js/main.js?v=105"></script>
 <script>
   if('serviceWorker' in navigator){
     window.addEventListener('load', () => {

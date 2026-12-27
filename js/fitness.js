@@ -274,6 +274,7 @@
     renderCalorieReview();
     renderComparePhotos();
     renderSleep();
+    renderFood();
     updateFitnessReminder();
   }
   el('fitCurrent').addEventListener('input', ()=>{
@@ -348,8 +349,12 @@
   function upsertCalorieLog(dateStr, kcal){
     const log = calorieLog();
     const existing = log.find(e=>e.date===dateStr);
-    if(existing) existing.kcal = kcal;
-    else log.push({date:dateStr, kcal});
+    if(!existing) log.push({date:dateStr, kcal});
+    else if(existing.kcal !== kcal){
+      existing.kcal = kcal;
+      // macros left by the food log (js/food.js) describe the old figure, not a newly typed one
+      delete existing.p; delete existing.c; delete existing.f;
+    }
   }
   /* ---- the log card ---------------------------------------------------------------------------
      Logging a weight is the thing this tab is opened for every day, so the card asks for as little
@@ -470,16 +475,21 @@
       o.textContent = n.charAt(0).toUpperCase() + n.slice(1);
     });
     sel.value = String(kcalOffset());
-    const storedK = kcalOn(shiftDateStr(ds, -kcalOffset()));
+    const kDay = shiftDateStr(ds, -kcalOffset());
+    const storedK = kcalOn(kDay);
     const kInp = el('wlKcal');
+    // a day logged food by food (js/food.js) already has its total, so this only shows it
+    const itemised = foodsOn(kDay).length > 0;
+    if(itemised) fitKcalDraft = null;
+    kInp.readOnly = itemised;
     const kShown = fitKcalDraft != null ? fitKcalDraft : (storedK == null ? '' : String(storedK));
     if(kInp.value !== kShown) kInp.value = kShown;
     const kv = parseLogNumber(kShown);
     const kSaved = storedK != null && kv === storedK;
     const kBtn = el('wlKcalBtn');
-    kBtn.textContent = kSaved ? 'Saved' : storedK != null ? 'Update' : 'Save';
-    kBtn.classList.toggle('is-saved', kSaved);
-    kBtn.setAttribute('aria-disabled', String(kSaved || isNaN(kv)));
+    kBtn.textContent = itemised ? 'See foods' : kSaved ? 'Saved' : storedK != null ? 'Update' : 'Save';
+    kBtn.classList.toggle('is-saved', kSaved && !itemised);
+    kBtn.setAttribute('aria-disabled', String(!itemised && (kSaved || isNaN(kv))));
 
     // One box for the four conditions, because on a normal morning they are all true or none are.
     // The day editor under the calendar still has them one by one, hence the part-ticked state.
@@ -500,7 +510,7 @@
     const k = parseLogNumber(which === 'kcal' || fitKcalDraft != null ? el('wlKcal').value : '');
     const kDate = shiftDateStr(ds, -kcalOffset());
     const doW = w > 0 && w < 1000 && !(base.own && w === base.val);
-    const doK = !isNaN(k) && k !== kcalOn(kDate);
+    const doK = !isNaN(k) && k !== kcalOn(kDate) && !foodsOn(kDate).length;
     if(!doW && !doK) return false;
     if(doW){
       fitLogUndo = { date:ds, kg: base.own ? base.own.kg : null, cur: state.fitness.currentWeight };
@@ -587,6 +597,8 @@
   el('wlKcal').addEventListener('blur', ()=>{ if(fitKcalDraft === ''){ fitKcalDraft = null; renderFitLog(); } });
   el('wlKcalForm').addEventListener('submit', e=>{
     e.preventDefault();
+    const kDay = shiftDateStr(fitLogDate(), -kcalOffset());
+    if(foodsOn(kDay).length){ openFoodDay(kDay); return; }
     if(saveFitLog('kcal') && !finePointer()) el('wlKcal').blur();
   });
   el('wlKcalDay').addEventListener('change', ()=>{
@@ -673,12 +685,12 @@
     return Math.round(met * kg * (mins/60));
   }
 
-  /* ---- the three panes ----------------------------------------------------------------------
-     Weight (the trend, the entry row and the calendar), Photos, and Calories. Three views of one
-     concern rather than three separate things, so the choice is NOT persisted and resets to Weight
+  /* ---- the panes ----------------------------------------------------------------------
+     Weight (the trend, the entry row and the calendar), Food, Photos, Calories and Sleep. Views of
+     one concern rather than separate things, so the choice is NOT persisted and resets to Weight
      on entry — the Time tab's rule, not the Games tab's. You open this tab to log today, and
      landing on whichever pane you happened to leave last would bury it. */
-  const FITNESS_SUBTABS = ['weight','photos','calories','sleep'];
+  const FITNESS_SUBTABS = ['weight','food','photos','calories','sleep'];
   let fitnessSubTab = 'weight';
   function showFitnessSubTab(key){
     if(FITNESS_SUBTABS.indexOf(key) < 0) key = 'weight';
@@ -704,6 +716,7 @@
       const logged = (state.fitness.weightLog||[]).some(e=>e.date===localDateStr(new Date()));
       if(!logged && finePointer()){ el('wlWeight').focus({preventScroll:true}); el('wlWeight').select(); }
     }
+    if(key === 'food') enterFood();        // today, with the meal following the clock
     if(key === 'calories') renderCalorieReview();
     if(key === 'sleep'){ renderSleepReview(); renderCircadianRhythm(); }
     // and the battery's minute timer follows the pane either way — leaving this pane has to stop it
@@ -844,7 +857,9 @@
       }
       let kHtml = '';
       if(rec.kcal != null){
-        const miss = target != null && (overIsMiss ? rec.kcal > target : rec.kcal < target);
+        // today's foods are a running total, so being under budget isn't a miss yet
+        const running = ds === todayStr && foodsOn(ds).length > 0;
+        const miss = target != null && (overIsMiss ? rec.kcal > target : rec.kcal < target && !running);
         kHtml = '<span class="wcal-k'+(miss ? ' miss' : '')+'">'+escapeHtml(Math.round(rec.kcal).toLocaleString())+'</span>';
       } else if(rec.kg != null && !future){
         // a day you weighed in on but never recorded food for is the gap the Budget Check trips
@@ -902,6 +917,7 @@
     const kcalVal = kcalOn(ds);
     const acts = activitiesOn(ds);
     const checks = measureChecks(ds);
+    const itemised = foodsOn(ds).length > 0;      // its calories are the sum of its foods (js/food.js)
     const has = !!kgVal || kcalVal != null || acts.length > 0 || checks.length > 0;
 
     wrap.style.display = 'block';
@@ -911,7 +927,8 @@
       + '</div>'
       + '<div class="wcal-ed-fields">'
       +   '<label>Weight ('+escapeHtml(unitLabel())+')<input type="number" class="wcal-ed-w" inputmode="decimal" step="0.01" min="0" placeholder="—"></label>'
-      +   '<label>Calories<input type="number" class="wcal-ed-k" inputmode="numeric" step="10" min="0" placeholder="—"></label>'
+      +   '<label>Calories<input type="number" class="wcal-ed-k" inputmode="numeric" step="10" min="0" placeholder="—"'+(itemised ? ' readonly' : '')+'></label>'
+      +   (itemised ? '<button type="button" class="btn btn-ghost btn-sm wcal-ed-foods">See foods</button>' : '')
       +   '<button type="button" class="btn btn-primary btn-sm wcal-ed-save">Save</button>'
       +   (has ? '<button type="button" class="btn btn-ghost btn-sm wcal-ed-del">Clear day</button>' : '')
       + '</div>'
@@ -960,11 +977,13 @@
       weightCalSelected = ''; renderWeightCalendar();
     });
     wrap.querySelector('.wcal-ed-save').addEventListener('click', commitWeightDay);
+    if(itemised) wrap.querySelector('.wcal-ed-foods').addEventListener('click', ()=> openFoodDay(ds));
     const delBtn = wrap.querySelector('.wcal-ed-del');
     if(delBtn) delBtn.addEventListener('click', ()=>{
       fitLogUndo = null;
       state.fitness.weightLog = (state.fitness.weightLog||[]).filter(e=>e.date!==ds);
       state.fitness.calorieLog = calorieLog().filter(e=>e.date!==ds);
+      state.fitness.foodLog = foodLog().filter(e=>e.date!==ds);
       state.fitness.activityLog = activityLog().filter(a=>a.date!==ds);
       state.fitness.measureLog = measureLog().filter(m=>m.date!==ds);
       syncCurrentWeightFromLog();
@@ -1036,7 +1055,9 @@
     const target = fitnessCalorieTarget();
     if(kcalVal != null && target != null){
       const off = Math.round(kcalVal - target);
-      bits.push(Math.abs(off) < 25 ? 'on budget'
+      if(off < 0 && ds === localDateStr(new Date()) && foodsOn(ds).length){
+        bits.push(Math.abs(off).toLocaleString() + ' kcal left of your ' + Math.round(target).toLocaleString() + ' budget');
+      } else bits.push(Math.abs(off) < 25 ? 'on budget'
         : Math.abs(off).toLocaleString() + ' kcal ' + (off > 0 ? 'over' : 'under')
           + ' your ' + Math.round(target).toLocaleString() + ' budget');
     }
@@ -1069,7 +1090,8 @@
     // that doesn't also throw away the other reading, which "Clear day" would
     if(!isNaN(w) && w > 0) upsertWeightLog(ds, displayToKg(w));
     else state.fitness.weightLog = (state.fitness.weightLog||[]).filter(e=>e.date!==ds);
-    if(!isNaN(kc) && kc >= 0) upsertCalorieLog(ds, Math.round(kc));
+    if(foodsOn(ds).length) ;                 // the food log owns this day's total
+    else if(!isNaN(kc) && kc >= 0) upsertCalorieLog(ds, Math.round(kc));
     else state.fitness.calorieLog = calorieLog().filter(e=>e.date!==ds);
     syncCurrentWeightFromLog();
   }
@@ -1823,7 +1845,10 @@
     const today = localDateStr(new Date());
     const start = shiftDateStr(today, -(days-1));
     const inWindow = e => e.date >= start && e.date <= today;
-    const intake = calorieLog().filter(inWindow).sort((a,b)=> a.date.localeCompare(b.date));
+    // Today's foods are a running total until the day is over. Averaging a breakfast in as a whole
+    // day's eating would drag the figure down every morning.
+    const running = foodsOn(today).length > 0;
+    const intake = calorieLog().filter(e=> inWindow(e) && !(running && e.date === today)).sort((a,b)=> a.date.localeCompare(b.date));
     const weighIns = (state.fitness.weightLog||[]).filter(inWindow).sort((a,b)=> a.date.localeCompare(b.date));
     // Recorded burn is carried on the result so the panel can show it, and is deliberately absent
     // from every calculation below: estTdee is measured from the scale and already contains it.

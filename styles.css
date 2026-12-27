@@ -3049,6 +3049,7 @@
     .scratch-findbtn{display:none;}
     .scratch-findtop{position:absolute;z-index:3;top:calc(var(--strip-mid, 26px) - 22px);right:max(10px,env(safe-area-inset-right));width:44px;height:44px;
       display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:var(--surface-alt);color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;}
+    .scratch-search:not([style*="none"]) ~ .scratch-findtop{display:none;}   /* its edge showed round the open bar */
     .scratch-findtop svg{width:20px;height:20px;}
     .scratch-findtop:focus-visible{outline:2px solid var(--violet);outline-offset:2px;}
     .scratch-pull{position:absolute;z-index:3;left:50%;top:calc(var(--strip-mid, 26px) + 26px);transform:translate(-50%,-10px);opacity:0;pointer-events:none;

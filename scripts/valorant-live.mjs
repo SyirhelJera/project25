@@ -1393,6 +1393,48 @@ export async function getLiveMatchAuto(sessions, opts = {}){
   return tag(snap, label);
 }
 
+/* ------------------------------------------------------------------ RR after a match */
+
+// One player's recent ranked results, straight from Riot, for the RR Tracker (POST /val-rr). The
+// tracker's usual source, HenrikDev, keeps an answer for five minutes; this has the new RR within
+// seconds of the match ending. The page asks only just after a ranked match has ended, never on a
+// timer. Any saved session on the player's shard can read it, so a friend works too.
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const shardOf = region => (region === 'latam' || region === 'br') ? 'na' : region;
+
+export async function getRrUpdates(sessions, { puuid, region } = {}){
+  if (!UUID.test(puuid || '')) throw new LiveError('bad_request', 'Not a player id.');
+  const shard = shardOf(String(region || '').toLowerCase());
+  const now = Date.now();
+  // the player's own session first; then any whose region isn't known to be a different shard
+  const labels = Object.keys(sessions)
+    .filter(l => sessions[l] && sessions[l].ssid && !(autoState.cooldown.get(l) > now)
+      && (!sessions[l].region || shardOf(sessions[l].region) === shard))
+    .sort((a, b) => (sessions[b].puuid === puuid) - (sessions[a].puuid === puuid));
+  for (const label of labels) {
+    let auth, res;
+    try {
+      auth = await ensureLiveAuth(label, sessions[label]);
+      if (auth.shard !== shard) continue;
+      res = await riotFetch(auth, sessions[label],
+        `${auth.pdBase}/mmr/v1/players/${puuid}/competitiveupdates?startIndex=0&endIndex=15&queue=competitive`, {}, TIMEOUT.mmr);
+    } catch (err) {
+      // a dead session waits its turn out exactly as it does for Live Match
+      if (err && err.code === 'session_expired') { autoState.cooldown.set(label, now + AUTO_COOLDOWN_MS); continue; }
+      throw err;
+    }
+    if (!res.ok) throw new LiveError(res.status === 429 ? 'ratelimited' : 'riot_unreachable', `Riot did not return the match (HTTP ${res.status}).`);
+    return {
+      ok: true,
+      matches: (res.json?.Matches || []).filter(m => m && m.MatchID && m.MatchStartTime && m.TierAfterUpdate).map(m => ({
+        id: m.MatchID, at: m.MatchStartTime, map: m.MapID || '',
+        tier: m.TierAfterUpdate, rr: m.RankedRatingAfterUpdate || 0, change: m.RankedRatingEarned || 0,
+      })),
+    };
+  }
+  throw new LiveError('no_session', `No working saved session on the ${shard || 'same'} shard.`);
+}
+
 /* ------------------------------------------------------------------ CLI */
 
 const TIER_NAMES = ['Unranked', '', '', 'Iron 1', 'Iron 2', 'Iron 3', 'Bronze 1', 'Bronze 2', 'Bronze 3',

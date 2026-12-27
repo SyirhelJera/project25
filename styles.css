@@ -4567,6 +4567,8 @@
   .val-toolbar .val-sort-lbl{font-size:12px;color:var(--muted);font-weight:600;}
   .val-toolbar select{background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 9px;font-size:13px;font-family:var(--font-ui);}
   .val-refresh-all-btn{margin-left:auto;}
+  .val-rr-status{font-size:12px;color:var(--muted);}
+  .val-toolbar .val-live-auto{white-space:nowrap;}
 
   /* one slim line above the toolbar, sized to match the toolbar's own controls so the two read as
      a single strip rather than a form sitting on top of the list */
@@ -4681,6 +4683,12 @@
   .val-card-err{font-size:12px;line-height:1.4;color:var(--val-err-ink,var(--danger));min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .val-card-idle{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   /* the arrow, not the color, is what says "up" — the color only doubles it */
+  /* what the player is doing right now, from the local helper */
+  .val-now{
+    margin-left:auto;flex:none;align-self:center;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;
+    background:var(--success-pale);color:var(--success);white-space:nowrap;
+  }
+  .val-now[hidden]{display:none;}
   .val-delta{
     margin-left:auto;flex:none;align-self:center;display:inline-flex;align-items:center;gap:2px;
     font-size:11px;font-weight:800;padding:1px 6px;border-radius:999px;letter-spacing:.2px;
@@ -4978,8 +4986,11 @@
   @media (max-width:760px){
     /* Keep sorting and Refresh All together: the select absorbs the available width while the
        action stays a compact, predictable button at the row's end. */
-    #valToolbar{gap:8px;flex-wrap:nowrap;}
-    #valToolbar .val-sort-group{flex:1 1 auto;display:flex;min-width:0;}
+    /* sort and Refresh All on one line, the auto-update box and what it is doing on the next */
+    #valToolbar{gap:8px;}
+    #valToolbar .val-sort-group{flex:1 1 170px;display:flex;min-width:0;}
+    #valToolbar .val-live-auto,#valToolbar .val-rr-status{order:1;}
+    #valToolbar .val-rr-status{flex:1 1 130px;}
     #valToolbar .val-sort-group select{flex:1;min-width:0;}
     #valToolbar .val-refresh-all-btn{flex:0 0 auto;margin-left:0;padding-left:8px;padding-right:8px;white-space:nowrap;}
     /* tap targets, not pointer targets */

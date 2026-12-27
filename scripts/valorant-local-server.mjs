@@ -32,7 +32,8 @@ import { loginAccount } from './valorant-login.mjs';
 import { startLoginWindow, getLoginWindowStatus, cancelLoginWindow } from './valorant-login-window.mjs';
 import { startSignIn, getSignInStatus, getSignInSummary, cancelSignIn, sessionWanted, receiveSession, writePairing, extensionInstalled } from './valorant-browser-signin.mjs';
 import { startPhoneLink } from './valorant-phone-link.mjs';
-import { getLiveMatch, getLiveMatchAuto, flushMatchCache } from './valorant-live.mjs';
+import { getLiveMatch, getLiveMatchAuto, getRrUpdates, flushMatchCache } from './valorant-live.mjs';
+import { getValPresence } from './valorant-presence.mjs';
 import { getTftLobby } from './tft-live.mjs';
 import { getHomeFeed, verifySession as verifyPinterestSession, sessionStatus as pinterestSessionStatus, saveSession as savePinterestSession, deleteSession as deletePinterestSession, forWire as pinterestForWire } from './pinterest-lib.mjs';
 import { startPinterestLogin, getPinterestLoginStatus, cancelPinterestLogin } from './pinterest-login-window.mjs';
@@ -220,6 +221,22 @@ const server = http.createServer(async (req, res) => {
         error: (err && err.message) || String(err),
         shard: err && err.shard, tried: err && err.tried,
       }, origin);
+    }
+    return;
+  }
+
+  // The RR Tracker's two live reads; both write nothing. /val-presence asks the Riot Client on this
+  // machine who is in a match (no request to Riot). /val-rr asks Riot for one player's newest
+  // ranked results, and the page only calls it just after a ranked match has ended.
+  if (req.method === 'POST' && (url.pathname === '/val-presence' || url.pathname === '/val-rr')) {
+    const body = await readJsonBody(req);
+    if (body.token !== TOKEN) { sendJson(res, 401, { ok: false, error: 'Invalid token.' }, origin); return; }
+    try {
+      sendJson(res, 200, url.pathname === '/val-presence'
+        ? await getValPresence()
+        : await getRrUpdates(loadSessions(), { puuid: body.puuid, region: body.region }), origin);
+    } catch (err) {
+      sendJson(res, 200, { ok: false, code: (err && err.code) || 'riot_unreachable', error: (err && err.message) || String(err) }, origin);
     }
     return;
   }

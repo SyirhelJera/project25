@@ -478,11 +478,12 @@
     if(!state.valorant.apiKey) state.valorant.apiKey = '';
     if(!state.valorant.accounts) state.valorant.accounts = [];
     if(!state.valorant.sortMode) state.valorant.sortMode = 'manual';
+    if(state.valorant.rrAuto===undefined) state.valorant.rrAuto = true; // the RR Tracker checks by itself while open
     state.valorant.accounts.forEach(a=>{
       if(!a.platform) a.platform = 'pc';
       if(!a.history) a.history = [];
       if(a.current===undefined) a.current = null;
-      if(a.error===undefined) a.error = '';
+      delete a.error; delete a.loading; // of this visit only: valRr in valorant.js
       if(a.group===undefined) a.group = '';
       if(a.lastAgent===undefined) a.lastAgent = '';
     });

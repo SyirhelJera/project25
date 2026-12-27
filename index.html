@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=105">
+<link rel="stylesheet" href="styles.css?v=106">
 </head>
 <body>
 
@@ -65,7 +65,7 @@
     </label>
   </div>
 </div>
-<script src="js/pin.js?v=105"></script>
+<script src="js/pin.js?v=106"></script>
 
 <div id="loadScreen" class="load-screen">
   <div class="load-plane-scene">
@@ -1116,6 +1116,8 @@
             <option value="recent">Recent activity</option>
           </select>
         </span>
+        <label class="val-live-auto"><input type="checkbox" id="valRrAuto" checked> Auto-update</label>
+        <span class="val-rr-status" id="valRrStatus"></span>
         <button class="btn btn-ghost btn-sm val-refresh-all-btn" id="valRefreshAllBtn">⟳ Refresh All</button>
       </div>
 
@@ -3031,47 +3033,47 @@
   </div>
 </div>
 
-<script src="js/core.js?v=105"></script>
-<script src="js/merge.js?v=105"></script>
-<script src="js/persistence.js?v=105"></script>
-<script src="js/live.js?v=105"></script>
-<script src="js/protecteddays.js?v=105"></script>
-<script src="js/nav.js?v=105"></script>
-<script src="js/goals.js?v=105"></script>
-<script src="js/habits.js?v=105"></script>
-<script src="js/countdowns.js?v=105"></script>
-<script src="js/settings.js?v=105"></script>
-<script src="js/subtaborder.js?v=105"></script>
-<script src="js/backups.js?v=105"></script>
-<script src="js/access.js?v=105"></script>
-<script src="js/mantras.js?v=105"></script>
-<script src="js/motivation.js?v=105"></script>
-<script src="js/music.js?v=105"></script>
-<script src="js/checklists.js?v=105"></script>
-<script src="js/daypicture.js?v=105"></script>
-<script src="js/notes.js?v=105"></script>
+<script src="js/core.js?v=106"></script>
+<script src="js/merge.js?v=106"></script>
+<script src="js/persistence.js?v=106"></script>
+<script src="js/live.js?v=106"></script>
+<script src="js/protecteddays.js?v=106"></script>
+<script src="js/nav.js?v=106"></script>
+<script src="js/goals.js?v=106"></script>
+<script src="js/habits.js?v=106"></script>
+<script src="js/countdowns.js?v=106"></script>
+<script src="js/settings.js?v=106"></script>
+<script src="js/subtaborder.js?v=106"></script>
+<script src="js/backups.js?v=106"></script>
+<script src="js/access.js?v=106"></script>
+<script src="js/mantras.js?v=106"></script>
+<script src="js/motivation.js?v=106"></script>
+<script src="js/music.js?v=106"></script>
+<script src="js/checklists.js?v=106"></script>
+<script src="js/daypicture.js?v=106"></script>
+<script src="js/notes.js?v=106"></script>
 <!-- the app's other free-text surface, and its fourth storage resource; not a tab, so
      nothing in renderAll() or the nav ever touches it -->
-<script src="js/scratch.js?v=105"></script>
-<script src="js/finance.js?v=105"></script>
-<script src="js/wishlist.js?v=105"></script>
-<script src="js/jobs.js?v=105"></script>
-<script src="js/fitness.js?v=105"></script>
+<script src="js/scratch.js?v=106"></script>
+<script src="js/finance.js?v=106"></script>
+<script src="js/wishlist.js?v=106"></script>
+<script src="js/jobs.js?v=106"></script>
+<script src="js/fitness.js?v=106"></script>
 <!-- the Fitness tab's Food pane; after fitness.js, whose helpers it uses -->
-<script src="js/food.js?v=105"></script>
-<script src="js/valorant.js?v=105"></script>
-<script src="js/clock.js?v=105"></script>
+<script src="js/food.js?v=106"></script>
+<script src="js/valorant.js?v=106"></script>
+<script src="js/clock.js?v=106"></script>
 <!-- the Time tab's third pane, kept next to clock.js; showTimeSubTab() in countdowns.js reveals it -->
-<script src="js/calendar.js?v=105"></script>
+<script src="js/calendar.js?v=106"></script>
 <!-- after valorant.js: showGameSubTab() calls renderValorant() and syncValLivePolling() -->
-<script src="js/tft.js?v=105"></script>
+<script src="js/tft.js?v=106"></script>
 <!-- after notes.js: the History pane renders saved answers through renderMarkdown() -->
-<script src="js/board.js?v=105"></script>
+<script src="js/board.js?v=106"></script>
 <!-- after every feature file: it reads their helpers (totalExp, calcStreak, moneyGoalSaved,
      tftSortedEntries, …) rather than re-deriving any number of its own -->
-<script src="js/weekboard.js?v=105"></script>
-<script src="js/insights.js?v=105"></script>
-<script src="js/main.js?v=105"></script>
+<script src="js/weekboard.js?v=106"></script>
+<script src="js/insights.js?v=106"></script>
+<script src="js/main.js?v=106"></script>
 <script>
   if('serviceWorker' in navigator){
     window.addEventListener('load', () => {

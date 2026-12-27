@@ -102,7 +102,8 @@ function readLockfile(){
    local server's process. */
 const lcuAgent = new https.Agent({ rejectUnauthorized: false, keepAlive: true });
 
-function lcuGet(lock, apiPath){
+// also read by valorant-presence.mjs: the Riot Client uses the same lockfile and certificate scheme
+export function lcuGet(lock, apiPath){
   return new Promise((resolve, reject) => {
     const req = https.request({
       host: '127.0.0.1',

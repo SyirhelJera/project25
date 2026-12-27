@@ -215,67 +215,350 @@
     return 'rgba('+r+','+g+','+b+','+alpha+')';
   }
 
-  async function fetchValorantAccount(accId){
-    const acc = state.valorant.accounts.find(a=>a.id===accId);
-    if(!acc) return;
-    acc.loading = true; acc.error = '';
-    renderValorant();
-    try{
-      const enc = s => encodeURIComponent(s);
-      const headers = { 'Accept':'application/json' };
-      if(state.valorant.apiKey) headers['Authorization'] = state.valorant.apiKey;
-
-      const mmrUrl = HENRIK_BASE+'/v3/mmr/'+acc.region+'/'+acc.platform+'/'+enc(acc.name)+'/'+enc(acc.tag);
-      const mmrRes = await fetch(mmrUrl, { headers });
-      const mmrJson = await mmrRes.json().catch(()=>null);
-      if(!mmrRes.ok || !mmrJson || !mmrJson.data || !mmrJson.data.current){
-        const apiMsg = mmrJson && mmrJson.errors && mmrJson.errors[0] && mmrJson.errors[0].message;
-        throw new Error(apiMsg || ('Could not fetch rank (HTTP '+mmrRes.status+'). Check the Riot ID, region, and API key.'));
+  /* ---------- HenrikDev: one queue for every call ----------
+     The key's allowance (30 a minute on a free one) is shared by the RR Tracker, the deathmatch
+     history and every other open device, and HenrikDev counts its own background request to Riot as
+     well as ours, so one call costs one to three. Calls therefore go out one at a time, the most
+     wanted first, and the queue stops before the allowance runs out instead of after a 429.
+     Lanes: 0 a click, 1 the RR Tracker's own checks, 2 deathmatch history. Never a bare fetch. */
+  const VAL_HENRIK_SPARE = 3;
+  const valHenrik = { queue:[], running:false, remaining:null, resetAt:0, waitUntil:0 };
+  const valSleep = ms => new Promise(r=> setTimeout(r, Math.max(0, ms)));
+  function valHenrikGet(path, lane){
+    return new Promise(done=>{
+      valHenrik.queue.push({ path, lane: lane || 0, done, tries: 0 });
+      if(!valHenrik.running) valHenrikRun();
+    });
+  }
+  async function valHenrikRun(){
+    const q = valHenrik;
+    q.running = true;
+    while(q.queue.length){
+      if(q.remaining !== null && q.remaining < VAL_HENRIK_SPARE && Date.now() < q.resetAt){
+        q.waitUntil = q.resetAt + 300;
+        paintValHenrikWait();
+        await valSleep(q.waitUntil - Date.now());
+        q.waitUntil = 0; q.remaining = null;
+        paintValHenrikWait();
       }
-      acc.current = {
-        tierName: mmrJson.data.current.tier ? mmrJson.data.current.tier.name : 'Unranked',
-        tierId: (mmrJson.data.current.tier && typeof mmrJson.data.current.tier.id === 'number') ? mmrJson.data.current.tier.id : null,
-        rr: typeof mmrJson.data.current.rr === 'number' ? mmrJson.data.current.rr : 0,
-        lastChange: mmrJson.data.current.last_change || 0,
-        elo: mmrJson.data.current.elo || 0,
-        peakTierName: (mmrJson.data.peak && mmrJson.data.peak.tier) ? mmrJson.data.peak.tier.name : ''
-      };
-      ensureValTierIcons();
-
-      try{
-        const histUrl = HENRIK_BASE+'/v2/mmr-history/'+acc.region+'/'+acc.platform+'/'+enc(acc.name)+'/'+enc(acc.tag);
-        const histRes = await fetch(histUrl, { headers });
-        const histJson = await histRes.json().catch(()=>null);
-        if(histRes.ok && histJson && histJson.data && Array.isArray(histJson.data.history)){
-          acc.history = histJson.data.history
-            .map(h=>({ date: h.date, tier: h.tier ? h.tier.name : '', tierId: (h.tier && typeof h.tier.id === 'number') ? h.tier.id : null, rr: h.rr, lastChange: h.last_change }))
-            .filter(h=>h.date)
-            .sort((a,b)=> new Date(a.date) - new Date(b.date));
-        }
-      }catch(histErr){ /* current rank still succeeded even if history fails — keep whatever we already had */ }
-
-      try{
-        // last-played agent, used only to paint a faint background watermark on the card —
-        // best-effort, so any failure here is silently ignored rather than surfaced as an error
-        const matchUrl = HENRIK_BASE+'/v3/matches/'+acc.region+'/'+enc(acc.name)+'/'+enc(acc.tag)+'?size=1';
-        const matchRes = await fetch(matchUrl, { headers });
-        const matchJson = await matchRes.json().catch(()=>null);
-        if(matchRes.ok && matchJson && Array.isArray(matchJson.data) && matchJson.data.length){
-          const players = (matchJson.data[0].players && matchJson.data[0].players.all_players) || [];
-          const me = players.find(p => p.name && p.tag
-            && p.name.toLowerCase()===acc.name.toLowerCase() && p.tag.toLowerCase()===acc.tag.toLowerCase());
-          if(me && me.character) acc.lastAgent = me.character;
-        }
-        ensureValAgentIcons();
-      }catch(agentErr){ /* background art is a nice-to-have — skip it if this endpoint fails */ }
-
-      acc.lastFetched = Date.now();
-    }catch(e){
-      acc.error = (e && e.message) || 'Failed to fetch. Check your Riot ID, region, and API key.';
+      // chosen after the wait, so a click made during it goes first
+      const job = q.queue.reduce((a, b)=> b.lane < a.lane ? b : a);
+      q.queue.splice(q.queue.indexOf(job), 1);
+      const res = await valHenrikFetch(job.path);
+      if(res.status === 429 && ++job.tries < 4) q.queue.unshift(job); else job.done(res);
     }
-    acc.loading = false;
-    save();
-    renderValorant();
+    q.running = false;
+  }
+  async function valHenrikFetch(path){
+    const headers = { 'Accept':'application/json' };
+    if(state.valorant.apiKey) headers['Authorization'] = state.valorant.apiKey;
+    let res;
+    try{ res = await fetch(HENRIK_BASE + path, { headers, signal: AbortSignal.timeout(20000) }); }
+    catch(e){ return { ok:false, status:0, json:null }; }
+    // a missing header is null, and Number(null) is 0: read as "none left", or as "try again now"
+    const num = h =>{ const v = res.headers.get(h); return v === null || v === '' || isNaN(v) ? null : Number(v); };
+    const left = num('x-ratelimit-remaining'), reset = num('x-ratelimit-reset');
+    if(left !== null) valHenrik.remaining = left;
+    if(reset !== null) valHenrik.resetAt = Date.now() + reset * 1000;
+    if(res.status === 429){
+      valHenrik.remaining = 0;
+      valHenrik.resetAt = Date.now() + (reset || 60) * 1000;
+      return { ok:false, status:429, json:null };
+    }
+    return { ok:res.ok, status:res.status, json: await res.json().catch(()=>null) };
+  }
+  function valHenrikWaitText(){
+    const left = Math.ceil((valHenrik.waitUntil - Date.now()) / 1000);
+    return left > 0 ? 'HenrikDev limit reached, continuing in '+left+'s' : '';
+  }
+  function paintValHenrikWait(){
+    paintValRr();
+    if(valDm.busy) renderValDm();
+  }
+
+  /* ---------- RR Tracker: keeping ranks current ----------
+     README, "RR Tracker updates". Two sources, and the second only ever adds to the first:
+     - HenrikDev, from any device. It keeps an answer for five minutes, so asking again sooner
+       spends the allowance on the same reply. One call says whether an account has played since;
+       the history and the match itself are read only when it has.
+     - the local helper on the PC you play on: who is in a match and its score (the Riot Client's
+       own friends list, no request to Riot), and the new RR seconds after a ranked match ends.
+     What is happening right now lives in valRr and is never saved. A check that found nothing new
+     doesn't save either: every save re-uploads the whole shared row. */
+  const VAL_RR_EVERY_MS = 5 * 60 * 1000 + 10000;
+  const VAL_RR_HISTORY_CAP = 60;
+  const VAL_RR_SETTLE_WAITS = [4000, 6000, 8000, 10000, 15000, 20000, 30000, 30000, 45000, 60000];
+  const valRr = {
+    loading: new Set(), err: new Map(), triedAt: new Map(), matchTries: new Map(),
+    live: new Map(),     // account id -> that player's presence, from the helper
+    settle: new Map(),   // account id -> a ranked match just ended, its RR isn't in yet
+    fresh: new Set(),    // a new result arrived: its bar animates on the next draw, once
+    client: false, helperNote: '', helperAt: 0, riotOffUntil: 0,
+    timer: null, ticking: false, saveTimer: null, redraw: false,
+  };
+
+  const valRrMs = d => { const t = Date.parse(d); return isNaN(t) ? 0 : t; };
+  // to the second: the two sources need not agree on the milliseconds of one match
+  const valRrSec = d => Math.floor(valRrMs(d) / 1000);
+  function valRrNewest(acc){ return (acc.history || [])[acc.history.length - 1] || null; }
+  // is this result later than everything already held for the account?
+  function valRrIsNews(acc, matchId, date){
+    const last = valRrNewest(acc);
+    if(!last) return true;
+    return !(matchId && last.m === matchId) && valRrSec(date) > valRrSec(last.date);
+  }
+  // HenrikDev returns about twenty matches; older ones already held are kept, up to the cap
+  function valRrMerge(acc, list){
+    const same = (a, b)=> (a.m && a.m === b.m) || valRrSec(a.date) === valRrSec(b.date);
+    const kept = (acc.history || []).filter(h=> !list.some(n=> same(n, h)));
+    acc.history = kept.concat(list).sort((a,b)=> valRrMs(a.date) - valRrMs(b.date)).slice(-VAL_RR_HISTORY_CAP);
+  }
+  function valRrSaveSoon(){
+    clearTimeout(valRr.saveTimer);
+    valRr.saveTimer = setTimeout(save, 1500);   // one upload for a round of accounts, not one each
+  }
+
+  async function fetchValorantAccount(accId, lane){
+    const acc = state.valorant.accounts.find(a=>a.id===accId);
+    if(!acc || valRr.loading.has(accId)) return;
+    valRr.loading.add(accId);
+    valRr.triedAt.set(accId, Date.now());
+    paintValRr();
+    const before = JSON.stringify([acc.name, acc.tag, acc.puuid, acc.current, acc.history, acc.lastMatch]);
+    const hadErr = valRr.err.has(accId);
+    try{
+      // the player id outlives a Riot ID change and saves HenrikDev looking the name up
+      const at = kind => '/'+(kind === 'mmr' ? 'v3' : 'v2')+(acc.puuid ? '/by-puuid' : '')+'/'+kind+'/'+acc.region+'/'+acc.platform+'/'
+        + (acc.puuid || encodeURIComponent(acc.name)+'/'+encodeURIComponent(acc.tag));
+      const res = await valHenrikGet(at('mmr'), lane);
+      const d = res.json && res.json.data;
+      if(!res.ok || !d || !d.current){
+        const said = res.json && res.json.errors && res.json.errors[0] && res.json.errors[0].message;
+        throw new Error(res.status === 429 ? 'HenrikDev is over its limit. It will be tried again shortly.'
+          : said || (res.status ? 'Could not fetch rank (HTTP '+res.status+'). Check the Riot ID, region, and API key.'
+          : 'Could not reach HenrikDev.'));
+      }
+      const who = d.account || {};
+      if(who.puuid) acc.puuid = who.puuid;
+      if(who.name && who.tag){ acc.name = who.name; acc.tag = who.tag; }
+
+      const latest = d.latest_update || {};
+      const last = valRrNewest(acc);
+      // the PC may already have read a match HenrikDev's kept answer doesn't know about yet
+      const behind = last && valRrMs(latest.date) && latest.match_id !== last.m && valRrSec(latest.date) < valRrSec(last.date);
+      if(!behind){
+        const tier = d.current.tier || {};
+        acc.current = {
+          tierName: tier.name || 'Unranked',
+          tierId: typeof tier.id === 'number' ? tier.id : null,
+          rr: typeof d.current.rr === 'number' ? d.current.rr : 0,
+          lastChange: d.current.last_change || 0,
+          elo: d.current.elo || 0,
+          peakTierName: (d.peak && d.peak.tier) ? d.peak.tier.name : ''
+        };
+        const news = valRrMs(latest.date) ? valRrIsNews(acc, latest.match_id, latest.date) : !last;
+        if(news){
+          const h = await valHenrikGet(at('mmr-history'), lane);
+          const list = h.ok && h.json && h.json.data && h.json.data.history;
+          if(Array.isArray(list)){
+            valRrMerge(acc, list.filter(x=> valRrMs(x.date)).map(x=> ({
+              date: x.date, m: x.match_id || '', tier: x.tier ? x.tier.name : '',
+              tierId: (x.tier && typeof x.tier.id === 'number') ? x.tier.id : null, rr: x.rr, lastChange: x.last_change
+            })));
+            if(last && acc.history.length) valRr.fresh.add(accId);
+          }
+        }
+        else if(last && !last.m && valRrSec(latest.date) === valRrSec(last.date)) last.m = latest.match_id;  // saved before ids were kept
+        if(latest.match_id && valRrMs(latest.date)) await valRrReadMatch(acc, latest.match_id, lane);
+      }
+      acc.lastFetched = Date.now();
+      valRr.err.delete(accId);
+    }catch(e){
+      valRr.err.set(accId, (e && e.message) || 'Failed to fetch. Check your Riot ID, region, and API key.');
+    }
+    valRr.loading.delete(accId);
+    const changed = before !== JSON.stringify([acc.name, acc.tag, acc.puuid, acc.current, acc.history, acc.lastMatch]);
+    if(changed) valRrSaveSoon();
+    if(changed || hadErr || valRr.err.has(accId)) renderValRrSoon();
+    paintValRr();
+  }
+
+  // The score, K/D/A and agent of the newest ranked match: read once per match, tried twice.
+  async function valRrReadMatch(acc, matchId, lane){
+    if(!matchId || (acc.lastMatch && acc.lastMatch.id === matchId)) return;
+    const key = acc.id+'|'+matchId, tries = valRr.matchTries.get(key) || 0;
+    if(tries >= 2) return;
+    valRr.matchTries.set(key, tries + 1);
+    const res = await valHenrikGet('/v4/match/'+acc.region+'/'+encodeURIComponent(matchId), lane);
+    const m = res.ok && res.json && res.json.data;
+    const low = s => String(s || '').toLowerCase();
+    const me = m && (m.players || []).find(p=> acc.puuid ? p.puuid === acc.puuid : (low(p.name) === low(acc.name) && low(p.tag) === low(acc.tag)));
+    if(!me) return;
+    const team = (m.teams || []).find(t=> t.team_id === me.team_id);
+    const rounds = (team && team.rounds) || {}, st = me.stats || {}, meta = m.metadata || {};
+    acc.lastMatch = {
+      id: matchId, map: (meta.map && meta.map.name) || '', agent: (me.agent && me.agent.name) || '',
+      w: rounds.won || 0, l: rounds.lost || 0, k: st.kills || 0, d: st.deaths || 0, a: st.assists || 0
+    };
+    if(acc.lastMatch.agent) acc.lastAgent = acc.lastMatch.agent;
+    ensureValAgentIcons();
+  }
+
+  /* ---- the local helper ---- */
+  function valRrHelperReady(){
+    return !valLiveUnavailable() && valLocalStatus.connected && !!state.valorant.localServerToken;
+  }
+  async function valRrHelper(route, body){
+    const res = await fetch(valLocalUrl()+route, {
+      method:'POST', headers:{ 'Content-Type':'application/json' }, signal: AbortSignal.timeout(20000),
+      body: JSON.stringify(Object.assign({ token: state.valorant.localServerToken }, body))
+    });
+    return { status: res.status, json: await res.json().catch(()=>null) };
+  }
+  async function valRrReadPresence(){
+    if(!valRrHelperReady()){ valRr.client = false; valRr.helperNote = ''; valRr.live.clear(); return; }
+    if(Date.now() < valRr.helperAt) return;
+    let r;
+    try{ r = await valRrHelper('/val-presence'); }catch(e){ return; }
+    if(!r.json || !r.json.ok){
+      valRr.client = false; valRr.live.clear();
+      valRr.helperAt = Date.now() + 60000;
+      valRr.helperNote = r.status === 404 ? 'Restart the local helper to see live matches'
+        : r.status === 401 ? 'The local helper rejected its token, see Settings' : '';
+      return;
+    }
+    valRr.client = !!r.json.client; valRr.helperNote = '';
+    const now = new Map(), low = s => String(s || '').toLowerCase();
+    (r.json.players || []).forEach(p=>{
+      const acc = state.valorant.accounts.find(a=> a.puuid ? a.puuid === p.puuid : (low(a.name) === low(p.name) && low(a.tag) === low(p.tag)));
+      if(acc) now.set(acc.id, p);
+    });
+    // out of a ranked match: its RR is worth asking for until it shows up
+    valRr.live.forEach((was, id)=>{
+      const p = now.get(id);
+      if(was.phase === 'ingame' && was.queue === 'competitive' && !(p && p.phase === 'ingame'))
+        valRr.settle.set(id, { puuid: was.puuid, tries: 0, at: Date.now() + VAL_RR_SETTLE_WAITS[0] });
+    });
+    valRr.live = now;
+    if([...now.values()].some(p=> p.map)) ensureValMapDb().then(paintValRr);
+  }
+  async function valRrSettleDue(){
+    for(const [id, s] of [...valRr.settle]){
+      const acc = state.valorant.accounts.find(a=> a.id === id);
+      // giving up is fine: the ordinary check picks the match up a few minutes later
+      if(!acc || !valRrHelperReady() || Date.now() < valRr.riotOffUntil || s.tries >= VAL_RR_SETTLE_WAITS.length){ valRr.settle.delete(id); continue; }
+      if(Date.now() < s.at) continue;
+      s.tries++;
+      s.at = Date.now() + (VAL_RR_SETTLE_WAITS[s.tries] || 0);
+      let r;
+      try{ r = await valRrHelper('/val-rr', { puuid: acc.puuid || s.puuid, region: acc.region }); }catch(e){ continue; }
+      const j = r.json || {};
+      if(!j.ok){
+        if(j.code === 'no_session' || j.code === 'auth_failed' || r.status !== 200) valRr.riotOffUntil = Date.now() + 10 * 60 * 1000;
+        continue;
+      }
+      if(await valRrApplyRiot(acc, j.matches || [])) valRr.settle.delete(id);
+    }
+  }
+  function valRrTierName(id){
+    const t = valTierInfo(id);
+    return t && t.name ? t.name.toLowerCase().replace(/\b[a-z]/g, c=> c.toUpperCase()) : 'Tier '+id;
+  }
+  // true once the match that just ended is in
+  async function valRrApplyRiot(acc, matches){
+    const list = matches.slice().sort((a,b)=> a.at - b.at);
+    const newest = list[list.length - 1];
+    if(!newest || !valRrIsNews(acc, newest.id, new Date(newest.at).toISOString())) return false;
+    await ensureValTierIcons();
+    const had = !!valRrNewest(acc);
+    valRrMerge(acc, list.map(m=> ({
+      date: new Date(m.at).toISOString(), m: m.id, tier: valRrTierName(m.tier), tierId: m.tier, rr: m.rr, lastChange: m.change
+    })));
+    acc.current = {
+      tierName: valRrTierName(newest.tier), tierId: newest.tier, rr: newest.rr, lastChange: newest.change,
+      // HenrikDev's own scale: 100 a division, and one shared ladder from Immortal up
+      elo: newest.tier >= 24 ? 2100 + newest.rr : Math.max(0, (newest.tier - 3) * 100 + newest.rr),
+      peakTierName: (acc.current && acc.current.peakTierName) || ''
+    };
+    acc.lastFetched = Date.now();
+    valRr.triedAt.set(acc.id, Date.now());
+    if(had) valRr.fresh.add(acc.id);
+    valRrSaveSoon();
+    renderValRrSoon();
+    if(state.valorant.apiKey) valRrReadMatch(acc, newest.id, 1).then(()=>{ valRrSaveSoon(); renderValRrSoon(); });
+    return true;
+  }
+
+  /* ---- the loop: runs only while the tracker is on screen ---- */
+  function valRrVisible(){
+    const pane = el('valSubtabRR');
+    return !document.hidden && !!pane && pane.offsetParent !== null;
+  }
+  function valRrShouldRun(){
+    return state.valorant.rrAuto !== false && appCanWrite() && state.valorant.accounts.length > 0
+      && valRrVisible() && (!!state.valorant.apiKey || valRrHelperReady());
+  }
+  function valRrCheckDue(){
+    if(!state.valorant.apiKey) return;
+    const seen = a => Math.max(a.lastFetched || 0, valRr.triedAt.get(a.id) || 0);
+    state.valorant.accounts.filter(a=>{
+      const p = valRr.live.get(a.id);
+      // nothing about a rank moves during a match
+      return Date.now() - seen(a) > ((p && p.phase === 'ingame') ? 6 : 1) * VAL_RR_EVERY_MS;
+    }).sort((a,b)=> valLastMatchTime(b) - valLastMatchTime(a)).forEach(a=> fetchValorantAccount(a.id, 1));
+  }
+  async function valRrTick(){
+    valRr.timer = null; valRr.ticking = true;
+    try{
+      await valRrReadPresence();
+      await valRrSettleDue();
+      valRrCheckDue();
+      if(valRr.redraw) renderValRrSoon();
+    }catch(e){ console.error('RR tracker check failed', e); }
+    valRr.ticking = false;
+    paintValRr();
+    if(valRrShouldRun()) valRr.timer = setTimeout(valRrTick, valRr.client ? 5000 : 15000);
+  }
+  function syncValRrLoop(){
+    if(valRr.ticking) return;
+    if(!valRrShouldRun()){ clearTimeout(valRr.timer); valRr.timer = null; return; }
+    if(!valRr.timer) valRrTick();
+  }
+  document.addEventListener('visibilitychange', syncValRrLoop);
+
+  /* ---- drawing ---- */
+  // A result can land while someone is typing a subgroup or dragging a card: that redraw waits.
+  function renderValRrSoon(){
+    if(!valRrVisible()) return;   // opening the pane draws it
+    const a = document.activeElement;
+    valRr.redraw = !!draggedValAccId || !!(a && a.classList.contains('val-group-input'));
+    if(!valRr.redraw) renderValRr();
+  }
+  function valRrNowText(p){
+    if(!p || p.phase === 'menus') return '';
+    if(p.phase === 'pregame') return 'Agent select';
+    const m = p.map && valMapCache ? valMapCache[p.map.toLowerCase()] : null;
+    return 'In game ' + p.ally + '–' + p.enemy + (m && m.name ? ' · ' + m.name : '');
+  }
+  // What changes every few seconds is written in place, so the cards aren't rebuilt for it.
+  function paintValRr(){
+    if(!valRrVisible()) return;
+    document.querySelectorAll('#valAccountList .val-account-card').forEach(card=>{
+      const acc = state.valorant.accounts.find(a=> a.id === card.dataset.accId);
+      if(!acc) return;
+      card.querySelector('[data-refresh]').classList.toggle('spinning', valRr.loading.has(acc.id));
+      const now = card.querySelector('.val-now');
+      const text = valRrNowText(valRr.live.get(acc.id)) || (valRr.settle.has(acc.id) ? 'Match over, getting RR' : '');
+      now.hidden = !text; now.textContent = text;
+      const upd = card.querySelector('.val-updated');
+      if(upd) upd.textContent = acc.lastFetched ? 'updated '+valTimeAgo(acc.lastFetched) : '';
+    });
+    const n = valRr.loading.size;
+    el('valRrStatus').textContent = (n && valHenrikWaitText())
+      || (n ? 'Checking '+n+' account'+(n === 1 ? '' : 's')+'…'
+      : state.valorant.rrAuto === false || !appCanWrite() ? ''
+      : valRr.client ? 'Live from your PC'
+      : valRr.helperNote || (state.valorant.apiKey ? 'Checks every 5 minutes' : ''));
   }
 
   // Higher tierId = higher rank (per valorant-api competitivetiers ordering). Accounts with no
@@ -373,7 +656,16 @@
     save(); renderValorant();
   });
   el('valRefreshAllBtn').addEventListener('click', ()=>{
-    state.valorant.accounts.forEach(acc=> fetchValorantAccount(acc.id));
+    // one read moments ago would only get HenrikDev's kept answer again
+    state.valorant.accounts.forEach(acc=>{
+      if(valRr.err.has(acc.id) || Date.now() - (acc.lastFetched || 0) > 60000) fetchValorantAccount(acc.id, 0);
+    });
+    paintValRr();
+  });
+  el('valRrAuto').addEventListener('change', e=>{
+    state.valorant.rrAuto = e.target.checked;
+    if(!e.target.checked){ valRr.live.clear(); valRr.settle.clear(); valRr.client = false; }
+    save(); syncValRrLoop(); paintValRr();
   });
 
   /* ---- Shop Tracker / RR Tracker / Live Match sub-tabs: the Valorant view got crowded once the
@@ -4085,8 +4377,8 @@
      history" before touching it. Five rules:
      - A deathmatch carries NO ranks: every player's tier comes back "Unrated" (measured against
        both HenrikDev and Riot's own match-details). So each player is one /v3/by-puuid/mmr call,
-       and with a basic key at 30 requests a minute everything goes through valHenrikGet(), which
-       paces itself off the X-RateLimit-* headers HenrikDev exposes. Ranks are memoized per puuid.
+       and it all goes through valHenrikGet() in the last lane, so a click on the RR Tracker never
+       waits behind a backfill. Ranks are memoized per puuid.
      - state.valorant.dm.games[accountId] holds a COMPACT summary per game (short keys, VAL_DM_CAP
        per account): it rides the shared blob re-uploaded on every save. Full leaderboards are a
        per-device localStorage cache (rebuildable — expanding a game refetches it if missing).
@@ -4106,38 +4398,6 @@
     filter:'all', open:'', timer:null, boardBusy:'',
     rankMemo: new Map(),   // puuid -> { at, t, rr, pk, e }
   };
-
-  /* ---- HenrikDev, paced ---- */
-  const valHenrikGate = { remaining:null, resetAt:0 };
-  const valSleep = ms => new Promise(r=> setTimeout(r, Math.max(0, ms)));
-  async function valHenrikGet(path){
-    const headers = { 'Accept':'application/json' };
-    if(state.valorant.apiKey) headers['Authorization'] = state.valorant.apiKey;
-    for(let attempt = 0; attempt < 4; attempt++){
-      if(valHenrikGate.remaining !== null && valHenrikGate.remaining <= 1 && Date.now() < valHenrikGate.resetAt){
-        const was = valDm.progress;
-        valDm.progress = 'Pacing for the HenrikDev rate limit…'; renderValDm();
-        await valSleep(valHenrikGate.resetAt - Date.now() + 300);
-        valDm.progress = was;
-        valHenrikGate.remaining = null;
-      }
-      let res;
-      try{ res = await fetch(HENRIK_BASE + path, { headers }); }
-      catch(e){ return { ok:false, status:0, json:null }; }
-      const rem = Number(res.headers.get('x-ratelimit-remaining'));
-      const reset = Number(res.headers.get('x-ratelimit-reset'));
-      if(Number.isFinite(rem)) valHenrikGate.remaining = rem;
-      if(Number.isFinite(reset)) valHenrikGate.resetAt = Date.now() + reset * 1000;
-      if(res.status === 429){
-        valHenrikGate.remaining = 0;
-        if(!Number.isFinite(reset)) valHenrikGate.resetAt = Date.now() + 60000;
-        continue;
-      }
-      const json = await res.json().catch(()=>null);
-      return { ok:res.ok, status:res.status, json };
-    }
-    return { ok:false, status:429, json:null };
-  }
 
   /* ---- state access ---- */
   function valDmState(){
@@ -4211,7 +4471,7 @@
   async function valDmRank(region, platform, puuid){
     const hit = valDm.rankMemo.get(puuid);
     if(hit && Date.now() - hit.at < VAL_DM_RANK_TTL_MS) return hit;
-    const res = await valHenrikGet('/v3/by-puuid/mmr/'+region+'/'+platform+'/'+encodeURIComponent(puuid));
+    const res = await valHenrikGet('/v3/by-puuid/mmr/'+region+'/'+platform+'/'+encodeURIComponent(puuid), 2);
     let out;
     if(res.ok && res.json && res.json.data){
       const d = res.json.data;
@@ -4307,7 +4567,7 @@
       // 1. each account's recent deathmatches — one call each, full scoreboards included
       const jobs = [];
       for(const acc of valDmTrackedAccounts()){
-        const res = await valHenrikGet('/v4/matches/'+acc.region+'/'+acc.platform+'/'+encodeURIComponent(acc.name)+'/'+encodeURIComponent(acc.tag)+'?mode=deathmatch&size='+VAL_DM_DEPTH);
+        const res = await valHenrikGet('/v4/matches/'+acc.region+'/'+acc.platform+'/'+encodeURIComponent(acc.name)+'/'+encodeURIComponent(acc.tag)+'?mode=deathmatch&size='+VAL_DM_DEPTH, 2);
         if(!res.ok || !res.json || !Array.isArray(res.json.data)){
           const msg = res.json && res.json.errors && res.json.errors[0] && res.json.errors[0].message;
           valDm.accErr[acc.id] = msg || ('HenrikDev didn’t return matches (HTTP '+res.status+').');
@@ -4354,7 +4614,7 @@
     if(valDm.boardBusy || !state.valorant.apiKey) return;
     valDm.boardBusy = matchId; renderValDm();
     try{
-      const res = await valHenrikGet('/v4/match/'+acc.region+'/'+encodeURIComponent(matchId));
+      const res = await valHenrikGet('/v4/match/'+acc.region+'/'+encodeURIComponent(matchId), 2);
       const m = res.ok && res.json && res.json.data;
       if(m){
         const rows = valDmRowsFromMatch(m);
@@ -4493,7 +4753,7 @@
     if(valDm.filter !== 'all' && !accs.some(a=> a.id === valDm.filter)) valDm.filter = 'all';
 
     let status = '';
-    if(valDm.busy) status = valDm.progress || 'Checking for new deathmatches…';
+    if(valDm.busy) status = valHenrikWaitText() || valDm.progress || 'Checking for new deathmatches…';
     else if(valDm.lastAt) status = 'Updated ' + valTimeAgo(valDm.lastAt) + ' · checks every few minutes while open';
     el('valDmStatus').textContent = status;
     el('valDmRefreshBtn').disabled = valDm.busy || !valDmCanSync();
@@ -4608,11 +4868,19 @@
       keyStateEl.className = 'val-key-state' + (state.valorant.apiKey ? ' ok' : ' warn');
     }
 
-    // ---- everything below is the RR panel and is skipped unless it is the visible one ----
-    if(active !== 'rr') return;
+    if(active === 'rr') renderValRr(); else syncValRrLoop();
+  }
+
+  function renderValRr(){
+    valRr.redraw = false;
     el('valApiBanner').style.display = state.valorant.apiKey ? 'none' : 'block';
+    el('valRrAuto').checked = state.valorant.rrAuto !== false;
     const listEl = el('valAccountList');
     const accounts = state.valorant.accounts;
+    // a redraw nobody asked for must not take the keyboard's place in the list away
+    const held = listEl.contains(document.activeElement) ? document.activeElement : null;
+    const heldAttr = held && ['data-select','data-refresh','data-del'].find(a=> held.hasAttribute(a));
+    const heldAt = heldAttr ? '['+heldAttr+'="'+held.getAttribute(heldAttr)+'"]' : '';
     el('valAccountsEmpty').style.display = accounts.length ? 'none' : 'block';
     // Both toolbar controls act on the list, so neither means anything without accounts (and sort
     // needs more than one) — with both gone the strip itself would be an empty 12px gap.
@@ -4662,7 +4930,8 @@
       card.dataset.accId = acc.id;
       const cur = acc.current;
       const riotId = acc.name+'#'+acc.tag;
-      const updatedTxt = acc.lastFetched ? ('updated '+valTimeAgo(acc.lastFetched)) : '';
+      const err = valRr.err.get(acc.id) || '';
+      const nowHtml = '<span class="val-now" hidden></span>';
 
       /* The collapsed card is one line of identity over one line of rank, ~57px tall, so a dozen
          accounts fit on a screen without scrolling. Everything that isn't "who is this and where
@@ -4670,9 +4939,9 @@
          expanded state rather than costing height on every card. */
       let iconHtml = '<span class="val-rank-icon val-rank-icon-empty" aria-hidden="true"></span>';
       let statusHtml, metaHtml = '', barHtml = '', deltaHtml = '';
-      if(acc.error){
+      if(err && !cur){
         statusHtml = '<div class="val-card-status"><span class="val-card-err" role="alert">'
-          + '<span aria-hidden="true">⚠</span> '+escapeHtml(acc.error)+'</span></div>';
+          + '<span aria-hidden="true">⚠</span> '+escapeHtml(err)+'</span>'+nowHtml+'</div>';
       } else if(cur){
         // the tier color drives the whole card via one custom property — CSS derives a readable
         // text shade from it per theme (--tier-ink), so nothing paints a raw tier color onto text
@@ -4686,10 +4955,11 @@
         // alt is empty on purpose — the tier name sits right beside the icon, so a label here
         // would just be read out twice
         if(iconInfo && iconInfo.large) iconHtml = '<img class="val-rank-icon" src="'+iconInfo.large+'" alt="">';
-        // if RR changed on the last refreshed match, start the fill bar at its pre-change width and
+        const fresh = recentCls && valRr.fresh.has(acc.id);
+        // when a new result has just arrived, start the fill bar at its pre-change width and
         // animate it up to the current width (plus a brief color pulse) instead of jumping straight there
-        const prevPct = recentCls ? Math.max(0, Math.min(100, cur.rr - (cur.lastChange||0))) : rrPct;
-        const fillAnimCls = recentCls ? (recentCls==='val-recent-up' ? ' val-rr-anim-up' : ' val-rr-anim-down') : '';
+        const prevPct = fresh ? Math.max(0, Math.min(100, cur.rr - (cur.lastChange||0))) : rrPct;
+        const fillAnimCls = fresh ? (recentCls==='val-recent-up' ? ' val-rr-anim-up' : ' val-rr-anim-down') : '';
 
         // the delta rides the name line, not the rank line: sharing a ~150px row with it forced
         // the tier name to truncate to "Immort…", and the tier name is the thing being monitored
@@ -4705,6 +4975,9 @@
         statusHtml = '<div class="val-card-status">'
           + '<span class="val-tier-name">'+escapeHtml(cur.tierName||'Unranked')+'</span>'
           + figureHtml
+          // a failed check keeps the last known rank on the card
+          + (err ? '<span class="val-card-err" role="img" aria-label="Last check failed">⚠</span>' : '')
+          + nowHtml
           + '</div>';
         // hairline along the card's bottom edge rather than a row of its own — no height cost
         barHtml = '<div class="val-rr-track" role="img" data-rr-label="'+cur.rr+' of 100 RR">'
@@ -4718,11 +4991,17 @@
           if(cur.peakTierName) metaBits.push('Peak '+cur.peakTierName);
           const lastMatchTxt = valTimeAgo(valLastMatchTime(acc));
           if(lastMatchTxt) metaBits.push('last match '+lastMatchTxt);
-          if(updatedTxt) metaBits.push(updatedTxt);
-          metaHtml = '<div class="val-meta">'+escapeHtml(metaBits.join(' · '))+'</div>';
+          const lm = acc.lastMatch;
+          metaHtml = '<div class="val-meta">'+escapeHtml(metaBits.join(' · '))+' · <span class="val-updated"></span>'
+            + (lm && lm.id === (valRrNewest(acc) || {}).m
+              ? '<br><b>'+(lm.w > lm.l ? 'Won' : lm.w < lm.l ? 'Lost' : 'Drew')+' '+lm.w+'–'+lm.l+'</b> '
+                + escapeHtml('on '+(lm.map || 'an unknown map')+' · '+(lm.agent ? lm.agent+' ' : '')+lm.k+'/'+lm.d+'/'+lm.a)
+              : '')
+            + (err ? '<br><span class="val-err">'+escapeHtml(err)+'</span>' : '')
+            + '</div>';
         }
       } else {
-        statusHtml = '<div class="val-card-status"><span class="val-card-idle">Not fetched yet — hit ⟳</span></div>';
+        statusHtml = '<div class="val-card-status"><span class="val-card-idle">Not fetched yet — hit ⟳</span>'+nowHtml+'</div>';
       }
       const agentInfo = (acc.lastAgent && valAgentCache) ? valAgentCache[acc.lastAgent.toLowerCase()] : null;
       const agentBgHtml = (agentInfo && agentInfo.background)
@@ -4741,7 +5020,7 @@
         + statusHtml
         + '</div>'
         + '<span class="val-acc-actions">'
-        + '<button type="button" class="val-icon-btn'+(acc.loading?' spinning':'')+'" data-refresh="'+acc.id+'">'
+        + '<button type="button" class="val-icon-btn" data-refresh="'+acc.id+'">'
         + '<span aria-hidden="true">⟳</span></button>'
         + '<button type="button" class="val-icon-btn val-icon-btn-danger" data-del="'+acc.id+'">'
         + '<span aria-hidden="true">✕</span></button>'
@@ -4766,7 +5045,7 @@
         groupInput.setAttribute('aria-label', 'Subgroup for '+riotId);
       }
       // the collapsed card truncates its status line, so the full text lives on the card itself
-      card.title = acc.error ? riotId+' — '+acc.error
+      card.title = err ? riotId+' — '+err
         : (cur ? riotId+' — '+(cur.tierName||'Unranked')+', '+cur.rr+' RR'
                  + (cur.elo ? ', '+cur.elo.toLocaleString()+' elo' : '')
           : riotId+' — not fetched yet');
@@ -4815,7 +5094,7 @@
       });
     });
     listEl.querySelectorAll('[data-refresh]').forEach(x=>{
-      x.addEventListener('click', (e)=>{ e.stopPropagation(); fetchValorantAccount(x.dataset.refresh); });
+      x.addEventListener('click', (e)=>{ e.stopPropagation(); fetchValorantAccount(x.dataset.refresh, 0); });
     });
     listEl.querySelectorAll('[data-del]').forEach(x=>{
       x.addEventListener('click', (e)=>{
@@ -4840,8 +5119,12 @@
       });
     });
 
+    valRr.fresh.clear();
+    if(heldAt && listEl.querySelector(heldAt)) listEl.querySelector(heldAt).focus({ preventScroll:true });
     mountValChartPanel(listEl);
     renderValorantChart();
+    paintValRr();
+    syncValRrLoop();
   }
 
   // How many columns the account grid is currently showing. A laid-out grid reports its used
@@ -5135,8 +5418,14 @@
     const downs = hist.filter(h=> (h.lastChange||0) < 0).length;
     const netCls = net > 0 ? 'up' : (net < 0 ? 'down' : 'flat');
     const netGlyph = net > 0 ? '▲' : (net < 0 ? '▼' : '–');
+    // today's games, whatever range is picked: the running total of a session
+    const today = fullHist.filter(h=> localDateStr(new Date(h.date)) === localDateStr(new Date()));
+    const dayNet = today.reduce((t,h)=> t + (h.lastChange||0), 0);
     statsEl.innerHTML =
-        '<div class="val-chart-stat"><div class="val-chart-stat-num '+netCls+'">'
+        (today.length ? '<div class="val-chart-stat"><div class="val-chart-stat-num '+(dayNet>0?'up':dayNet<0?'down':'flat')+'">'
+          + '<span aria-hidden="true">'+(dayNet>0?'▲':dayNet<0?'▼':'–')+'</span> '+(dayNet>0?'+':'')+dayNet+'</div>'
+          + '<div class="val-chart-stat-lbl">RR today, '+today.length+' match'+(today.length===1?'':'es')+'</div></div>' : '')
+      + '<div class="val-chart-stat"><div class="val-chart-stat-num '+netCls+'">'
       + '<span aria-hidden="true">'+netGlyph+'</span> '+(net>0?'+':'')+net+'</div>'
       + '<div class="val-chart-stat-lbl">Net RR this range</div></div>'
       + '<div class="val-chart-stat"><div class="val-chart-stat-num">'+hist.length+'</div>'
@@ -5229,12 +5518,12 @@
     if(state.valorant.accounts.some(a=> a.name.toLowerCase()===name.toLowerCase() && a.tag.toLowerCase()===tag.toLowerCase() && a.region===region)){
       showValAddErr('That account is already being tracked.'); return;
     }
-    const acc = { id: uid(), name, tag, region, platform, history: [], current: null, error: '', lastFetched: null, loading: false, group: '', lastAgent: '' };
+    const acc = { id: uid(), name, tag, region, platform, history: [], current: null, lastFetched: null, group: '', lastAgent: '' };
     state.valorant.accounts.push(acc);
     state.valorant.selectedAccountId = acc.id;
     el('valNewRiotId').value = '';
     save(); renderValorant();
-    fetchValorantAccount(acc.id);
+    fetchValorantAccount(acc.id, 0);
   });
   el('valNewRiotId').addEventListener('keydown', e=>{ if(e.key==='Enter') el('valAddAccountBtn').click(); });
 

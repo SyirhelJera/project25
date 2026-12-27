@@ -731,6 +731,7 @@
      instead of running the full width of .main */
   .set-card-sub{font-size:13px;line-height:1.55;color:var(--muted);margin-bottom:14px;max-width:66ch;}
   .set-divider{height:1px;background:var(--border);margin:18px 0 16px;}
+  .app-version{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;margin-top:20px;font-size:12px;color:var(--muted);}
   .set-list{margin-top:12px;}
   .set-list:empty{margin-top:0;}
   .set-note-ok{font-size:13px;line-height:1.5;color:var(--success);font-weight:700;margin-bottom:12px;}

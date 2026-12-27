@@ -71,7 +71,7 @@
       // Settings always opens on Appearance. Its five categories are five views of one concern
       // (like Finance and Board below, unlike the Games tab's persisted game choice), so there's
       // nothing to remember and no new state key to default.
-      if(tab==='settings'){ showSettingsSubTab('appearance'); renderSettings(); renderValLocalPanel(); renderProtectedDays(); }
+      if(tab==='settings'){ showSettingsSubTab('appearance'); renderSettings(); renderValLocalPanel(); renderProtectedDays(); renderAppVersion(); }
       // Time holds both Clock and Countdowns — always land on Clock; showTimeSubTab() renders
       // whichever pane it reveals, and flipping the toggle renders the other one then
       if(tab==='time') showTimeSubTab('clock');

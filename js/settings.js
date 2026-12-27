@@ -515,6 +515,30 @@
     btn.addEventListener('click', ()=> showSettingsSubTab(btn.dataset.settab));
   });
 
+  /* The small version line under every Settings category. The number is the ?v= this very file was
+     loaded with, not a constant: that is the deploy the page is actually RUNNING, so a stale page
+     reports its own old number, and there is nothing extra to bump. The newest number is read out
+     of the deployed sw.js, which the worker leaves alone so the answer can't come from its cache.
+     Not being able to ask (offline, file://) just shows the number, never "latest". */
+  const APP_VERSION = Number(((document.currentScript || {}).src || '').split('?v=')[1]) || 0;
+  async function renderAppVersion(){
+    const txt = el('appVersionTxt'), btn = el('appVersionReloadBtn');
+    if(!txt || !btn || !APP_VERSION) return;
+    const show = (note, stale)=>{
+      txt.textContent = 'Version ' + APP_VERSION + note;
+      btn.style.display = stale ? '' : 'none';
+    };
+    show('', false);
+    try {
+      const res = await fetch('sw.js', { cache:'no-store' });
+      const newest = res.ok ? Number(((await res.text()).match(/p25-shell-v(\d+)/) || [])[1]) : 0;
+      if(!newest) return;
+      if(newest > APP_VERSION) show(' · version ' + newest + ' is available', true);
+      else show(' · latest', false);
+    } catch(e){ /* the plain number is already showing */ }
+  }
+  el('appVersionReloadBtn').addEventListener('click', ()=> window.location.reload());
+
   function renderSettings(){
     applyTheme();
     renderTabOrderSettings();

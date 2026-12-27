@@ -5,7 +5,7 @@
    this worker deliberately leaves supabase.co requests alone so load()/save()
    see real network failures instead of a stale cached API response.
 ------------------------------------------------- */
-const SHELL_CACHE = 'p25-shell-v97';
+const SHELL_CACHE = 'p25-shell-v98';
 // Bumped to v2 alongside adding pinimg.com to LIVE_DATA_HOSTS below: the activate handler
 // deletes every cache not in CURRENT_CACHES, so renaming this is what reclaims the Pinterest
 // images an earlier build had already written into it.
@@ -86,6 +86,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  // Settings reads this file to learn the newest deployed version (renderAppVersion(), js/settings.js).
+  // Answered from the cache it would call an old page the latest, so it always goes to the network.
+  if (url.pathname === self.location.pathname) return;
   // Data reads/writes must always hit the network live — never intercept these,
   // so persistence.js's own offline handling (local cache fallback) kicks in. This
   // also covers the Valorant APIs (rank/history/store data changes constantly —

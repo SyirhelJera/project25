@@ -2897,7 +2897,7 @@
      nothing-on-it look. Framed like the format bar's inputs, for the same reason: it's a field. */
   .scratch-search{flex:none;position:relative;z-index:3;width:100%;max-width:70ch;margin:8px auto 0;}
   .scratch-search-row{display:flex;align-items:center;gap:4px;background:var(--surface-alt);border:1px solid var(--border);border-radius:9px;padding:3px 6px;}
-  .scratch-search-icon{flex:none;padding:0 2px;color:var(--faint);font-size:13px;line-height:1;}
+  .scratch-search-icon{flex:none;padding:0 2px;color:var(--muted);font-size:13px;line-height:1;}
   .scratch-search-input{flex:1;min-width:0;padding:5px 2px;background:none;border:none;outline:none;color:var(--text);font-family:inherit;font-size:12.5px;}
   .scratch-search-input::placeholder{color:var(--faint);}
   .scratch-search-count{flex:none;padding:0 4px;color:var(--faint);font-size:10.5px;white-space:nowrap;}
@@ -2923,7 +2923,9 @@
      only reason a find feature is allowed to draw on this surface at all. */
   ::highlight(scratch-find){background:rgba(250,204,21,.38);}
   ::highlight(scratch-find-on){background:var(--violet);color:#fff;}
-  .scratch-findbtn{font-size:13px;}
+  .scratch-findbtn svg{display:block;width:15px;height:15px;}
+  .scratch-search-icon svg{display:block;width:15px;height:15px;}
+  .scratch-findtop,.scratch-pull{display:none;}   /* phone only, below */
   /* A question mark is a tall thin glyph next to ♪ and Aa, so it gets a touch more weight to hold
      the same optical size. Violet while its panel is up, matching Aa's pressed state — the two are
      the only tool buttons that toggle something visible. */
@@ -3040,10 +3042,35 @@
     .scratch-overlay{padding-top:calc(var(--nav-h, 56px) + 10px);}
     .scratch-text{font-size:16px;--sc-fs:16px;} /* anything smaller and iOS zooms the page on focus */
     /* thumb-sized, and the selects get 16px too or iOS zooms the page when one is opened */
-    .scratch-search{margin-top:6px;}
-    .scratch-search-input{font-size:16px;} /* 16px or iOS zooms the page when it takes focus */
-    .scratch-search-nav{padding:6px 8px;font-size:13px;}
-    .scratch-sr-panel{max-height:42vh;}
+    /* Find lives at the TOP on a phone. At the bottom it was one of six small glyphs, and once open
+       it shared that edge with the keyboard. Up here it takes the logo's strip, which is already
+       kept clear of the writing, and the results grow DOWN into the space the keyboard leaves.
+       --strip-mid is the logo's centre line, set by openScratch(). */
+    .scratch-findbtn{display:none;}
+    .scratch-findtop{position:absolute;z-index:3;top:calc(var(--strip-mid, 26px) - 22px);right:max(10px,env(safe-area-inset-right));width:44px;height:44px;
+      display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:var(--surface-alt);color:var(--text);cursor:pointer;-webkit-tap-highlight-color:transparent;}
+    .scratch-findtop svg{width:20px;height:20px;}
+    .scratch-findtop:focus-visible{outline:2px solid var(--violet);outline-offset:2px;}
+    .scratch-pull{position:absolute;z-index:3;left:50%;top:calc(var(--strip-mid, 26px) + 26px);transform:translate(-50%,-10px);opacity:0;pointer-events:none;
+      display:flex;align-items:center;gap:7px;padding:9px 15px;border-radius:999px;background:var(--raised);border:1px solid var(--edge);box-shadow:var(--elev-3);color:var(--muted);font-size:14px;font-weight:600;white-space:nowrap;}
+    .scratch-pull svg{width:16px;height:16px;}
+    .scratch-pull.is-ready{color:var(--violet-dark);}
+    .scratch-search{position:absolute;z-index:5;margin:0;width:auto;max-width:none;top:calc(var(--strip-mid, 26px) - 24px);
+      left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));}
+    .scratch-search-row{min-height:48px;gap:2px;padding:0 4px 0 12px;border-radius:14px;background:var(--surface);box-shadow:var(--elev-3);}
+    .scratch-search-icon svg{width:18px;height:18px;}
+    .scratch-search-input{padding:12px 6px;font-size:16px;} /* 16px or iOS zooms the page when it takes focus */
+    .scratch-search-input:focus-visible{outline:none;}
+    .scratch-search-row:focus-within{border-color:var(--violet);}
+    .scratch-search-count{color:var(--muted);font-size:13px;}
+    .scratch-search-nav{min-width:36px;height:44px;padding:0;font-size:17px;color:var(--muted);}
+    .scratch-sr-panel{bottom:auto;top:100%;margin:8px 0 0;max-height:min(38vh,340px);border-radius:14px;overscroll-behavior:contain;}
+    .scratch-search.is-folded .scratch-sr-panel{display:none !important;}
+    .scratch-sr{padding:10px 12px;}
+    .scratch-sr + .scratch-sr{border-radius:0;border-top:1px solid var(--border);}
+    .scratch-sr-page{color:var(--muted);font-size:12px;letter-spacing:0;text-transform:none;}
+    .scratch-sr-text{color:var(--text);font-size:15px;}
+    .scratch-sr-more{color:var(--muted);font-size:13px;}
     .scratch-format{margin-top:6px;gap:1px;}
     .scratch-fmt{padding:7px 9px;font-size:13.5px;}
     /* 16px or iOS zooms the whole page when the list is opened — the same reason .scratch-text

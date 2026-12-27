@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=101">
+<link rel="stylesheet" href="styles.css?v=102">
 </head>
 <body>
 
@@ -65,7 +65,7 @@
     </label>
   </div>
 </div>
-<script src="js/pin.js?v=101"></script>
+<script src="js/pin.js?v=102"></script>
 
 <div id="loadScreen" class="load-screen">
   <div class="load-plane-scene">
@@ -2716,7 +2716,7 @@
          and buttons inside a listbox is an invalid tree that reads worse than no role at all -->
     <div class="scratch-sr-panel" id="scratchSearchResults" style="display:none;" aria-label="Search results"></div>
     <div class="scratch-search-row">
-      <span class="scratch-search-icon" aria-hidden="true">&#9906;</span>
+      <span class="scratch-search-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.500"/><path d="M13.200 13.200L17 17"/></svg></span>
       <input type="text" id="scratchSearchInput" class="scratch-search-input" placeholder="Find on all pages…"
              aria-label="Find on all pages" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
       <span class="scratch-search-count" id="scratchSearchCount" aria-live="polite"></span>
@@ -2814,6 +2814,11 @@
     <div class="brand-icon"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M6.3 9.8 12 4.6l5.7 5.2"/><path d="M6.3 15.9 12 10.7l5.7 5.2"/><path d="M6.3 20.6h11.4"/></svg></div>
     <div class="brand-name">Project 25</div>
   </div>
+  <!-- Phone only: find, at a size a thumb can hit, in the strip that is already kept clear of the
+       writing. The tool bar's own find button steps aside for it there. #scratchPull is what shows
+       while you pull the page down, the other way in. -->
+  <button type="button" class="scratch-findtop" id="scratchFindTop" aria-label="Find on all pages"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.500"/><path d="M13.200 13.200L17 17"/></svg></button>
+  <div class="scratch-pull" id="scratchPull" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.500"/><path d="M13.200 13.200L17 17"/></svg><span id="scratchPullTxt">Pull to search</span></div>
 </div>
 
 <!-- IMAGE STUDIO — clicking an image in the scratch page opens it here at full size, where it can
@@ -2921,44 +2926,44 @@
   </div>
 </div>
 
-<script src="js/core.js?v=101"></script>
-<script src="js/merge.js?v=101"></script>
-<script src="js/persistence.js?v=101"></script>
-<script src="js/live.js?v=101"></script>
-<script src="js/protecteddays.js?v=101"></script>
-<script src="js/nav.js?v=101"></script>
-<script src="js/goals.js?v=101"></script>
-<script src="js/habits.js?v=101"></script>
-<script src="js/countdowns.js?v=101"></script>
-<script src="js/settings.js?v=101"></script>
-<script src="js/subtaborder.js?v=101"></script>
-<script src="js/backups.js?v=101"></script>
-<script src="js/access.js?v=101"></script>
-<script src="js/mantras.js?v=101"></script>
-<script src="js/motivation.js?v=101"></script>
-<script src="js/music.js?v=101"></script>
-<script src="js/checklists.js?v=101"></script>
-<script src="js/notes.js?v=101"></script>
+<script src="js/core.js?v=102"></script>
+<script src="js/merge.js?v=102"></script>
+<script src="js/persistence.js?v=102"></script>
+<script src="js/live.js?v=102"></script>
+<script src="js/protecteddays.js?v=102"></script>
+<script src="js/nav.js?v=102"></script>
+<script src="js/goals.js?v=102"></script>
+<script src="js/habits.js?v=102"></script>
+<script src="js/countdowns.js?v=102"></script>
+<script src="js/settings.js?v=102"></script>
+<script src="js/subtaborder.js?v=102"></script>
+<script src="js/backups.js?v=102"></script>
+<script src="js/access.js?v=102"></script>
+<script src="js/mantras.js?v=102"></script>
+<script src="js/motivation.js?v=102"></script>
+<script src="js/music.js?v=102"></script>
+<script src="js/checklists.js?v=102"></script>
+<script src="js/notes.js?v=102"></script>
 <!-- the app's other free-text surface, and its fourth storage resource; not a tab, so
      nothing in renderAll() or the nav ever touches it -->
-<script src="js/scratch.js?v=101"></script>
-<script src="js/finance.js?v=101"></script>
-<script src="js/wishlist.js?v=101"></script>
-<script src="js/jobs.js?v=101"></script>
-<script src="js/fitness.js?v=101"></script>
-<script src="js/valorant.js?v=101"></script>
-<script src="js/clock.js?v=101"></script>
+<script src="js/scratch.js?v=102"></script>
+<script src="js/finance.js?v=102"></script>
+<script src="js/wishlist.js?v=102"></script>
+<script src="js/jobs.js?v=102"></script>
+<script src="js/fitness.js?v=102"></script>
+<script src="js/valorant.js?v=102"></script>
+<script src="js/clock.js?v=102"></script>
 <!-- the Time tab's third pane, kept next to clock.js; showTimeSubTab() in countdowns.js reveals it -->
-<script src="js/calendar.js?v=101"></script>
+<script src="js/calendar.js?v=102"></script>
 <!-- after valorant.js: showGameSubTab() calls renderValorant() and syncValLivePolling() -->
-<script src="js/tft.js?v=101"></script>
+<script src="js/tft.js?v=102"></script>
 <!-- after notes.js: the History pane renders saved answers through renderMarkdown() -->
-<script src="js/board.js?v=101"></script>
+<script src="js/board.js?v=102"></script>
 <!-- after every feature file: it reads their helpers (totalExp, calcStreak, moneyGoalSaved,
      tftSortedEntries, …) rather than re-deriving any number of its own -->
-<script src="js/weekboard.js?v=101"></script>
-<script src="js/insights.js?v=101"></script>
-<script src="js/main.js?v=101"></script>
+<script src="js/weekboard.js?v=102"></script>
+<script src="js/insights.js?v=102"></script>
+<script src="js/main.js?v=102"></script>
 <script>
   if('serviceWorker' in navigator){
     window.addEventListener('load', () => {

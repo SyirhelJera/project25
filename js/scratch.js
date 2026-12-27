@@ -2199,10 +2199,11 @@
        the mute switch is here and not in Settings: this page is an easter egg, and every control
        it grows has to earn its pixels twice. */
     /* Find's switch. Unlike Aa next to it this reflects no stored preference — a query is not a
-       setting — so it's a plain button that opens the panel, and Escape or × closes it. It exists
-       at all because Ctrl+F is not reachable on a phone. */
+       setting — so it's a plain button that opens the panel, and Escape or × closes it. Hidden on a
+       phone, where one glyph in a row of six was too small to hit: #scratchFindTop is the way in
+       there, along with pulling the page down. */
     h += '<button type="button" class="scratch-pagebtn scratch-findbtn" id="scratchFindBtn"'
-       + ' title="Find on all pages (Ctrl+F)" aria-label="Find on all pages">&#9906;</button>';
+       + ' title="Find on all pages (Ctrl+F)" aria-label="Find on all pages"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.500"/><path d="M13.200 13.200L17 17"/></svg></button>';
     const fmtOn = !!state.scratch.fmt;
     h += '<button type="button" class="scratch-pagebtn scratch-fmtbtn" id="scratchFmtBtn"'
        + ' title="' + (fmtOn ? 'Hide formatting' : 'Formatting') + '"'
@@ -2239,6 +2240,7 @@
     ['key',   '<kbd>tab</kbd> <kbd>tab</kbd>',   'find on every page'],
     ['key',   'hold <kbd>tab</kbd> + scroll',    'turn the page'],
     ['touch', 'swipe left or right',             'turn the page'],
+    ['touch', 'pull down from the top',          'find on every page'],
     ['key',   'drag an image',                   'lift it out of the text'],
     ['touch', 'press and hold an image',         'lift it out of the text'],
     ['',      'drag an image’s corner',          'resize it'],
@@ -3448,6 +3450,11 @@
      "take me there", so the caret lands at the match and the writing takes focus. */
   function scratchFindGo(n, opts){
     if(!scratchHits.length) return;
+    /* On a phone the list hangs over the top of the page, where the match may be, so going to one
+       folds it away (styles.css) and puts the keyboard down. The bar stays, with its arrows and
+       "2 of 3"; touching the query again brings the list back. */
+    el('scratchSearch').classList.add('is-folded');
+    if(opts && opts.focus && !scratchWantsAutoFocus()) el('scratchSearchInput').blur();
     const i = ((n % scratchHits.length) + scratchHits.length) % scratchHits.length;
     scratchHitAt = i;
     const hit = scratchHits[i];
@@ -3520,7 +3527,9 @@
     const wrap = el('scratchSearch'), box = el('scratchSearchInput');
     if(!wrap || !box) return;
     closeScratchHelp();   // one panel at a time; they share the same corner of the footer
+    if(scratchSheetOn) closeScratchPageSheet();
     scratchFindOn = true;
+    wrap.classList.remove('is-folded');
     wrap.style.display = 'block';
     box.focus();
     box.select();          // a second Ctrl+F re-queries rather than appending to the last query
@@ -4109,7 +4118,10 @@
   (function(){
     const box = el('scratchSearchInput'), wrap = el('scratchSearch');
     if(!box || !wrap) return;
-    box.addEventListener('input', runScratchFind);
+    const unfold = ()=> wrap.classList.remove('is-folded');
+    box.addEventListener('input', ()=>{ unfold(); runScratchFind(); });
+    box.addEventListener('focus', unfold);
+    box.addEventListener('click', unfold);   // already focused, so there is no focus event to hear
     box.addEventListener('keydown', e=>{
       if(e.key === 'Enter'){ e.preventDefault(); scratchFindGo(scratchHitAt + (e.shiftKey ? -1 : 1)); return; }
       if(e.key === 'ArrowDown'){ e.preventDefault(); scratchFindGo(scratchHitAt + 1); return; }
@@ -4381,6 +4393,8 @@
       if(realName && copyName) copyName.style.fontSize = getComputedStyle(realName).fontSize;
       // and keep the writing clear of it, whatever the layout says the logo's height is
       if(overlay) overlay.style.paddingTop = Math.max(r.bottom + 14, 20) + 'px';
+      // the phone's find button and find bar are centred on the same line as the logo
+      if(overlay) overlay.style.setProperty('--strip-mid', (r.top + r.height / 2) + 'px');
     }
     scratchOpen = true;
     overlay.style.display = 'flex';
@@ -4924,6 +4938,62 @@
     if(sel && !sel.isCollapsed) return; // that was a selection drag, not a swipe
     scratchStep(dx < 0 ? 1 : -1);       // swipe left = forward, like every pager
   }, { passive:true });
+
+  /* ---------- pull down to search (touch) ----------
+     Two places it can start. The strip with the logo, at any time; and the writing, but only when
+     it is already at its very top (so there is nothing left to scroll to) and you are not typing
+     in it, where dragging down is how people put the keyboard away.
+
+     Unlike the page swipe this one does preventDefault, from the first downward move: Android
+     cancels the touch the moment it takes a pan for itself, and iOS would rubber-band the page
+     under the hint. That costs nothing, because a pull that starts at the top had nowhere to go.
+     Find opens inside touchend, synchronously, or iOS refuses the focus and with it the keyboard. */
+  const SCRATCH_PULL_PX = 70;
+  let scratchPull = null;   // { x, y, dy } while a pull is possible
+  function paintScratchPull(dy){
+    const hint = el('scratchPull');
+    const p = Math.max(0, Math.min(1, dy / SCRATCH_PULL_PX));
+    hint.style.opacity = p < .15 ? 0 : p;
+    hint.style.transform = 'translate(-50%,' + Math.round(p * 18 - 10) + 'px)';
+    hint.classList.toggle('is-ready', p === 1);
+    el('scratchPullTxt').textContent = p === 1 ? 'Release to search' : 'Pull to search';
+  }
+  function endScratchPull(){
+    if(!scratchPull) return;
+    scratchPull = null;
+    paintScratchPull(0);
+  }
+  (function(){
+    const overlay = el('scratchOverlay');
+    overlay.addEventListener('touchstart', e=>{
+      endScratchPull();
+      if(scratchFindOn || !e.touches || e.touches.length !== 1) return;
+      const t = e.target;
+      if(!t || !t.closest) return;
+      if(!t.closest('#scratchBrand, #scratchFindTop')){
+        if(!t.closest('#scratchText') || scratchSurface.scrollTop > 0) return;
+        if(document.activeElement === scratchSurface || t.closest('.scratch-section-head')) return;
+      }
+      scratchPull = { x: e.touches[0].clientX, y: e.touches[0].clientY, dy: 0 };
+    }, { passive:true });
+    overlay.addEventListener('touchmove', e=>{
+      if(!scratchPull) return;
+      // a second finger, or a photo picked up by a long press: not a pull any more
+      if(e.touches.length !== 1 || scratchImgMove){ endScratchPull(); return; }
+      const dx = e.touches[0].clientX - scratchPull.x, dy = e.touches[0].clientY - scratchPull.y;
+      if(!scratchPull.dy && (dy <= 0 || Math.abs(dx) > dy)){ endScratchPull(); return; } // a scroll or a page swipe
+      if(e.cancelable) e.preventDefault();
+      scratchPull.dy = Math.max(1, dy);
+      paintScratchPull(dy);
+    }, { passive:false });
+    overlay.addEventListener('touchend', ()=>{
+      const go = !!scratchPull && scratchPull.dy >= SCRATCH_PULL_PX;
+      endScratchPull();
+      if(go) openScratchFind();
+    });
+    overlay.addEventListener('touchcancel', endScratchPull);
+  })();
+  el('scratchFindTop').addEventListener('click', ()=> openScratchFind());
 
   /* ---------- Tab + scroll (desktop) ----------
      Hold Tab and scroll: up for the previous page, down for the next. Tab is normally a focus key,

@@ -313,7 +313,7 @@
     const risk = goalsNeedingAttention().length;
     const working = state.goals.filter(g=> g.workingOn && goalProgress(g) < 100).length;
     const dated = state.goals
-      .filter(g=> g.targetDate && goalProgress(g) < 100)
+      .filter(g=> g.targetDate && goalIsOpen(g))
       .sort((a,b)=> a.targetDate.localeCompare(b.targetDate))[0];
     return insCard({
       title:'Goals', tab:'goals',

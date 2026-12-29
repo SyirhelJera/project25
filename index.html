@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=108">
+<link rel="stylesheet" href="styles.css?v=109">
 </head>
 <body>
 
@@ -65,7 +65,7 @@
     </label>
   </div>
 </div>
-<script src="js/pin.js?v=108"></script>
+<script src="js/pin.js?v=109"></script>
 
 <div id="loadScreen" class="load-screen">
   <div class="load-plane-scene">
@@ -151,62 +151,44 @@
     <div id="insBody"></div>
   </div>
 
-  <!-- GOALS — a dashboard, not a workspace. (Not the landing tab: Motivation is — the only nav-item
-       and .view marked active in this markup; there is no persisted "last tab". The momentum read-out
-       still greets you on opening, as the popup over whatever tab is showing.)
-       Three things, in this order: what's in flight (the In progress carousel — first, so the
-       goals you're working on are the first thing you see on opening the app), whether the days
-       are being kept up (the heat map, led by its momentum tug of war, then its totals), and where
-       it all stands (the progress board, which is also the way into the list). The list itself
-       isn't here — it's a sheet the board's counters open, so this stays something you read at a
-       glance instead of scrolling past to reach the list. -->
+  <!-- GOALS — the wall (js/wall.js): what you want to live, as pictures. Now, Next and Someday, and
+       behind the toggle what you already did. (Not the landing tab: Motivation is — the only
+       nav-item and .view carrying .active in this file.) -->
   <div class="view" id="view-goals">
-    <h1 class="view-title is-solo">Goals</h1>
-
-    <section class="g-hero" aria-labelledby="gHeroLabel">
-      <div class="g-sec-head">
-        <h2 class="g-eyebrow" id="gHeroLabel">In progress</h2>
-        <span class="g-sec-note" id="workingCount"></span>
-        <div class="wc-nav" id="workingNav" style="display:none;">
-          <button type="button" class="wc-nav-btn" id="workingPrevBtn" aria-label="Previous goals"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
-          <button type="button" class="wc-nav-btn" id="workingNextBtn" aria-label="Next goals"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
-        </div>
+    <div class="wall-head">
+      <div>
+        <h1 class="view-title">Goals</h1>
+        <p class="wall-count" id="wallCount"></p>
       </div>
+      <button class="wall-add" id="wallAddBtn" type="button" aria-label="Add a goal"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M11 3v16M3 11h16" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="unit-toggle wall-toggle" id="wallToggle" role="group" aria-label="What to show">
+      <button type="button" class="active" data-wall="wall" aria-pressed="true">The wall</button>
+      <button type="button" data-wall="memories" aria-pressed="false">Memories</button>
+    </div>
 
-      <div id="workingCarouselWrap" style="display:none;">
-        <div class="working-carousel" id="workingCarousel"></div>
-        <div class="wc-dots" id="workingDots" aria-hidden="true"></div>
-      </div>
-      <button class="btn btn-ghost focus-enter" id="focusEnterBtn" type="button">Open the Focus room</button>
-      <p class="g-hero-empty" id="workingCarouselEmpty" style="display:none;">Nothing in flight yet — open a goal from the counters below and tap <b>Work on this</b> to pin it up here.</p>
-    </section>
-
-    <!-- the pinned countdown's heat map, filled by renderPinnedCountdown() in js/goals.js -->
-    <div id="pinnedCdSlot"></div>
-
-    <section class="g-board" aria-labelledby="gBoardLabel">
-      <div class="g-board-top">
-        <h2 class="g-eyebrow" id="gBoardLabel">Overall progress</h2>
-        <span class="mana-pct" id="overallPct">0%</span>
-      </div>
-      <div class="mana-track"><div class="mana-fill" id="manaFill" style="width:0%"></div></div>
-      <!-- each counter opens the goal-list sheet filtered to it: they're the way into the list, not
-           toggles over a list already on screen -->
-      <div class="stats" role="group" aria-label="Open the goal list">
-        <!-- visible labels are short because five of them share a 320px row; the full phrase is on
-             the button itself, so nothing is lost to a screen reader -->
-        <button class="stat" type="button" data-filter="working" aria-label="Open the goals you are working on"><span class="num" id="statWorking">0</span><span class="lbl">Working</span></button>
-        <button class="stat" type="button" data-filter="unfinished" aria-label="Open unfinished goals"><span class="num" id="statOpen">0</span><span class="lbl">Open</span></button>
-        <button class="stat" type="button" data-filter="completed" aria-label="Open completed goals"><span class="num" id="statDone">0</span><span class="lbl">Done</span></button>
-        <button class="stat" type="button" data-filter="locked" aria-label="Open locked goals"><span class="num" id="statLocked">0</span><span class="lbl">Locked</span></button>
-        <button class="stat" type="button" data-filter="all" aria-label="Open all goals"><span class="num" id="statTotal">0</span><span class="lbl">All</span></button>
-      </div>
+    <div id="wallPane">
+      <section class="wall-sec" aria-labelledby="wallNowLbl">
+        <div class="wall-sec-head"><h2 class="wall-h" id="wallNowLbl">Now</h2><span class="wall-sub">three at a time</span></div>
+        <div class="wall-now" id="wallNow"></div>
+        <button class="btn btn-ghost focus-enter" id="focusEnterBtn" type="button">Open the Focus room</button>
+      </section>
+      <section class="wall-sec" id="wallNextSec" aria-labelledby="wallNextLbl" hidden>
+        <div class="wall-sec-head"><h2 class="wall-h" id="wallNextLbl">Next</h2><span class="wall-sub">when a Now spot opens</span></div>
+        <div class="wall-grid" id="wallNext"></div>
+      </section>
+      <section class="wall-sec" id="wallSomedaySec" aria-labelledby="wallSomedayLbl" hidden>
+        <h2 class="wall-h" id="wallSomedayLbl">Someday</h2>
+        <p class="wall-sub" id="wallSomedayNote">The bar shows how close your net worth is</p>
+        <div class="wall-grid" id="wallSomeday"></div>
+        <button type="button" class="wall-more" id="wallMoreBtn" hidden></button>
+      </section>
+      <button type="button" class="wall-list" id="wallListBtn">Sort and edit as a list</button>
 
       <!-- Phone only. The sidebar profile card that carries these is hidden below 760px, so the
            three figures worth keeping surface here instead; goals.js mirrors them from that card's
-           own elements rather than recomputing, so the two can never disagree. -->
-      <!-- buttons, not text: the ▲▼ detail lives in a title tooltip, which a finger can never
-           reach — tapping one spells it out in the line underneath instead -->
+           own elements rather than recomputing, so the two can never disagree. Buttons, not text:
+           the ▲▼ detail lives in a title tooltip, which a finger can never reach. -->
       <div class="g-me">
         <button class="g-me-item" type="button" data-me="level"><span class="g-me-lbl">Level</span>
           <span class="g-me-figure"><b class="g-me-val is-gold" id="meLevel">Lv. 1</b></span></button>
@@ -216,9 +198,10 @@
           <span class="g-me-figure"><b class="g-me-val" id="meFitness">—</b><span class="g-me-trend" id="meFitnessTrend"></span></span></button>
       </div>
       <p class="g-me-note" id="meNote" style="display:none;" role="status"></p>
-    </section>
-
+    </div>
+    <div id="memPane" hidden></div>
   </div>
+
 
   <!-- HABITS -->
   <div class="view" id="view-habits">
@@ -1668,6 +1651,9 @@
     </div>
     <div id="checklistList"></div>
     <div class="empty" id="checklistEmpty" style="display:none;">No checklists yet. <b>Add one above</b> — try "Grooming Checklist" or "Workout Checklist".</div>
+    <!-- the pinned countdown's heat map: the days these lists were finished. renderPinnedCountdown()
+         in js/goals.js fills it; .goal-scope is where its radii come from -->
+    <div id="pinnedCdSlot" class="goal-scope heat-slot"></div>
   </div>
 
   <!-- STRUGGLING TASKS — maximized view (click the panel above to open, backdrop to close) -->
@@ -1779,7 +1765,7 @@
   </div>
 
   <!-- GOAL MODAL — the full goal (same detail body the goal list renders), opened by tapping a
-       card in the "Working on" carousel; filled by renderGoalModal() in goals.js -->
+       card on the wall; filled by renderGoalModal() in goals.js -->
   <div id="goalModalOverlay" class="struggle-overlay goal-scope g-sheet" style="display:none;">
     <div class="struggle-overlay-card g-sheet-card goal-modal-card" id="goalModalBody" role="dialog" aria-modal="true" aria-labelledby="goalModalTitle"></div>
   </div>
@@ -1802,8 +1788,9 @@
           <button class="goal-filter-btn" type="button" data-filter="working">Working <span class="goal-filter-count" id="flWorking">0</span></button>
           <button class="goal-filter-btn" type="button" data-filter="unfinished">Unfinished <span class="goal-filter-count" id="flOpen">0</span></button>
           <button class="goal-filter-btn" type="button" data-filter="completed">Completed <span class="goal-filter-count" id="flDone">0</span></button>
-          <button class="goal-filter-btn" type="button" data-filter="locked">Locked <span class="goal-filter-count" id="flLocked">0</span></button>
+          <button class="goal-filter-btn" type="button" data-filter="locked">Saving for <span class="goal-filter-count" id="flLocked">0</span></button>
           <button class="goal-filter-btn" type="button" data-filter="all">All <span class="goal-filter-count" id="flTotal">0</span></button>
+          <button class="goal-filter-btn" type="button" data-filter="letgo" hidden>Let go <span class="goal-filter-count" id="flLetgo">0</span></button>
         </div>
 
         <div class="add-row">
@@ -1830,6 +1817,12 @@
       <div id="goalList"></div>
       <div class="empty" id="emptyState" style="display:none;">No goals yet. <b>Add your first goal above</b> to get started.</div>
     </div>
+  </div>
+
+  <!-- KEEP THE MEMORY — opened by finishing a goal, and to edit one kept earlier; js/wall.js. Its two
+       colours are its own in every theme: it is the one screen here that is a celebration. -->
+  <div id="goalFinishOverlay" class="struggle-overlay goal-scope g-sheet" style="display:none;">
+    <div class="struggle-overlay-card g-sheet-card fin-card" id="goalFinishBody" role="dialog" aria-modal="true" aria-labelledby="goalFinishTitle"></div>
   </div>
 
   <!-- MOSAIC OVERLAY (expanded pinned-countdown dot grid, one dot per real day) -->
@@ -2242,7 +2235,7 @@
 
       <div class="set-card">
         <div class="set-card-h">Countdown mosaic</div>
-        <div class="set-card-sub">The day-dot colors on the pinned countdown's mosaic, over on the Goals page.</div>
+        <div class="set-card-sub">The day-dot colors on the pinned countdown's mosaic, over on Checklists.</div>
         <div class="fitness-fields set-fields-3" id="mosaicColorFields">
           <div class="fitness-field"><label for="mcFilledInput">Past days</label><input type="color" id="mcFilledInput"></div>
           <div class="fitness-field"><label for="mcTodayInput">Today</label><input type="color" id="mcTodayInput"></div>
@@ -2364,7 +2357,7 @@
         <div class="set-divider"></div>
 
         <div class="set-sub-h">Marker color</div>
-        <div class="set-card-sub">Colors the ring on protected days in the habit calendars and on the Goals heat map.</div>
+        <div class="set-card-sub">Colors the ring on protected days in the habit calendars and on the heat map under Checklists.</div>
         <div class="set-inline-row">
           <div class="fitness-field set-field-color"><label for="pdColorInput">Color</label><input type="color" id="pdColorInput"></div>
           <button class="btn btn-ghost btn-sm" id="pdColorResetBtn" type="button">Reset to theme default</button>
@@ -2373,7 +2366,7 @@
 
       <div class="set-card">
         <div class="set-card-h">Trend comparison</div>
-        <div class="set-card-sub">What the ▲▼ arrows next to Net Worth and Fitness Level measure against — on the profile card and on the Goals board. "The last entry" compares the two most recent readings, whenever they happened. "Start of this week/month" answers how far you've moved so far this week or month; the day counts reach back a fixed distance instead. Either way it compares against the closest reading on or before that date, and if nothing was recorded that far back, the oldest reading you have is used. On a phone, tap a figure on the Goals board to read the full comparison.</div>
+        <div class="set-card-sub">What the ▲▼ arrows next to Net Worth and Fitness Level measure against — on the profile card and at the foot of the Goals wall. "The last entry" compares the two most recent readings, whenever they happened. "Start of this week/month" answers how far you've moved so far this week or month; the day counts reach back a fixed distance instead. Either way it compares against the closest reading on or before that date, and if nothing was recorded that far back, the oldest reading you have is used. On a phone, tap a figure on the Goals board to read the full comparison.</div>
         <div class="fitness-field set-field-narrow">
           <label for="trendWindowSelect">Compare against</label>
           <select id="trendWindowSelect">
@@ -2944,53 +2937,55 @@
   </div>
 </div>
 
-<script src="js/core.js?v=108"></script>
-<script src="js/merge.js?v=108"></script>
-<script src="js/persistence.js?v=108"></script>
-<script src="js/live.js?v=108"></script>
-<script src="js/protecteddays.js?v=108"></script>
-<script src="js/nav.js?v=108"></script>
-<script src="js/goals.js?v=108"></script>
-<script src="js/habits.js?v=108"></script>
-<script src="js/countdowns.js?v=108"></script>
-<script src="js/settings.js?v=108"></script>
-<script src="js/subtaborder.js?v=108"></script>
-<script src="js/backups.js?v=108"></script>
-<script src="js/access.js?v=108"></script>
-<script src="js/mantras.js?v=108"></script>
-<script src="js/motivation.js?v=108"></script>
-<script src="js/music.js?v=108"></script>
-<script src="js/checklists.js?v=108"></script>
-<script src="js/daypicture.js?v=108"></script>
+<script src="js/core.js?v=109"></script>
+<script src="js/merge.js?v=109"></script>
+<script src="js/persistence.js?v=109"></script>
+<script src="js/live.js?v=109"></script>
+<script src="js/protecteddays.js?v=109"></script>
+<script src="js/nav.js?v=109"></script>
+<script src="js/goals.js?v=109"></script>
+<!-- the Goals tab itself: goals.js owns a goal, its sheet and the list, and calls renderWall() -->
+<script src="js/wall.js?v=109"></script>
+<script src="js/habits.js?v=109"></script>
+<script src="js/countdowns.js?v=109"></script>
+<script src="js/settings.js?v=109"></script>
+<script src="js/subtaborder.js?v=109"></script>
+<script src="js/backups.js?v=109"></script>
+<script src="js/access.js?v=109"></script>
+<script src="js/mantras.js?v=109"></script>
+<script src="js/motivation.js?v=109"></script>
+<script src="js/music.js?v=109"></script>
+<script src="js/checklists.js?v=109"></script>
+<script src="js/daypicture.js?v=109"></script>
 <!-- the app's other free-text surface, and its third storage resource; not a tab, so
      nothing in renderAll() or the nav ever touches it -->
-<script src="js/scratch.js?v=108"></script>
-<script src="js/finance.js?v=108"></script>
-<script src="js/wishlist.js?v=108"></script>
-<script src="js/jobs.js?v=108"></script>
-<script src="js/fitness.js?v=108"></script>
+<script src="js/scratch.js?v=109"></script>
+<script src="js/finance.js?v=109"></script>
+<script src="js/wishlist.js?v=109"></script>
+<script src="js/jobs.js?v=109"></script>
+<script src="js/fitness.js?v=109"></script>
 <!-- the Fitness tab's Food pane; after fitness.js, whose helpers it uses -->
-<script src="js/food.js?v=108"></script>
-<script src="js/valorant.js?v=108"></script>
-<script src="js/clock.js?v=108"></script>
+<script src="js/food.js?v=109"></script>
+<script src="js/valorant.js?v=109"></script>
+<script src="js/clock.js?v=109"></script>
 <!-- the Time tab's third pane, kept next to clock.js; showTimeSubTab() in countdowns.js reveals it -->
-<script src="js/calendar.js?v=108"></script>
+<script src="js/calendar.js?v=109"></script>
 <!-- after valorant.js: showGameSubTab() calls renderValorant() and syncValLivePolling() -->
-<script src="js/tft.js?v=108"></script>
+<script src="js/tft.js?v=109"></script>
 <!-- after every feature file: it reads their helpers (totalExp, calcStreak, moneyGoalSaved,
      tftSortedEntries, …) rather than re-deriving any number of its own -->
-<script src="js/weekboard.js?v=108"></script>
+<script src="js/weekboard.js?v=109"></script>
 <!-- what keeps a session going: the next thing to do, quests, trophies, the Focus room, the Sunday
      recap and reminders. They read the files above and are read by insights.js -->
-<script src="js/uselog.js?v=108"></script>
-<script src="js/nextup.js?v=108"></script>
-<script src="js/quests.js?v=108"></script>
-<script src="js/trophies.js?v=108"></script>
-<script src="js/focusroom.js?v=108"></script>
-<script src="js/recap.js?v=108"></script>
-<script src="js/reminders.js?v=108"></script>
-<script src="js/insights.js?v=108"></script>
-<script src="js/main.js?v=108"></script>
+<script src="js/uselog.js?v=109"></script>
+<script src="js/nextup.js?v=109"></script>
+<script src="js/quests.js?v=109"></script>
+<script src="js/trophies.js?v=109"></script>
+<script src="js/focusroom.js?v=109"></script>
+<script src="js/recap.js?v=109"></script>
+<script src="js/reminders.js?v=109"></script>
+<script src="js/insights.js?v=109"></script>
+<script src="js/main.js?v=109"></script>
 <script>
   if('serviceWorker' in navigator){
     window.addEventListener('load', () => {

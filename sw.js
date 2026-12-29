@@ -5,12 +5,18 @@
    this worker deliberately leaves supabase.co requests alone so load()/save()
    see real network failures instead of a stale cached API response.
 ------------------------------------------------- */
-const SHELL_CACHE = 'p25-shell-v108';
+const SHELL_CACHE = 'p25-shell-v109';
 // Bumped to v2 alongside adding pinimg.com to LIVE_DATA_HOSTS below: the activate handler
 // deletes every cache not in CURRENT_CACHES, so renaming this is what reclaims the Pinterest
 // images an earlier build had already written into it.
 const RUNTIME_CACHE = 'p25-runtime-v2';
-const CURRENT_CACHES = [SHELL_CACHE, RUNTIME_CACHE];
+// Every photo you uploaded, once per device. The installed iPhone app starts each time with an empty
+// browser cache, so without this it downloaded all of them again on every open (measured: 44 photos,
+// 3 MB, six times in a day), out of Supabase's 5 GB a month. Safe to keep for good: a photo's address is
+// never reused (uploadCompressedImage() in js/core.js), and deleteStorageImage() drops it from here.
+const PHOTO_CACHE = 'p25-photos-v1';
+const PHOTO_MAX = 400; // oldest out first
+const CURRENT_CACHES = [SHELL_CACHE, RUNTIME_CACHE, PHOTO_CACHE];
 
 const SHELL_ASSETS = [
   './',
@@ -30,6 +36,7 @@ const SHELL_ASSETS = [
   './js/protecteddays.js',
   './js/nav.js',
   './js/goals.js',
+  './js/wall.js',
   './js/habits.js',
   './js/countdowns.js',
   './js/settings.js',
@@ -96,6 +103,10 @@ self.addEventListener('fetch', (event) => {
   // Settings reads this file to learn the newest deployed version (renderAppVersion(), js/settings.js).
   // Answered from the cache it would call an old page the latest, so it always goes to the network.
   if (url.pathname === self.location.pathname) return;
+  if (url.hostname.endsWith('.supabase.co') && url.pathname.startsWith('/storage/v1/object/public/icons/') && !req.headers.has('range')) {
+    event.respondWith(photoFirst(event));
+    return;
+  }
   // Data reads/writes must always hit the network live — never intercept these,
   // so persistence.js's own offline handling (local cache fallback) kicks in. This
   // also covers the Valorant APIs (rank/history/store data changes constantly —
@@ -181,6 +192,26 @@ async function networkFirst(req, cacheName, fallbackUrl) {
     if (cached) return cached;
     throw e;
   }
+}
+
+async function photoFirst(event) {
+  const url = event.request.url;
+  const cache = await caches.open(PHOTO_CACHE);
+  const kept = await cache.match(url, { ignoreVary: true });
+  if (kept) return kept;
+  let res;
+  // asked for in the open ('cors'), because an opaque answer can't be told from an error page and
+  // is counted against the device's storage as several megabytes
+  try { res = await fetch(url, { mode: 'cors', credentials: 'omit' }); }
+  catch (e) { return fetch(event.request); }
+  if (res.ok) {
+    const copy = res.clone();
+    event.waitUntil(cache.put(url, copy).then(async () => {
+      const keys = await cache.keys();
+      await Promise.all(keys.slice(0, Math.max(0, keys.length - PHOTO_MAX)).map(k => cache.delete(k)));
+    }).catch(() => {})); // a full device only means it is downloaded again
+  }
+  return res;
 }
 
 async function cacheFirst(req, cacheName) {

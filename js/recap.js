@@ -1,8 +1,9 @@
   /* ================= SUNDAY RECAP =================
-     Five cards that close the week: where it finished, its best day, the hours, what was won, and what
-     to beat next. README, "Staying power". Opens by itself once, on Sunday from RECAP_FROM_HOUR, after
+     The cards that close the week: where it finished, its best day, the hours, what was won, one goal
+     you may have forgotten (js/wall.js), and what to beat next. README, "Staying power". Opens by itself once, on Sunday from RECAP_FROM_HOUR, after
      the Momentum popup and before the calendar (holdPopups() in js/goals.js); any time from Insights.
-     Every figure is derived. Closing it is what marks the week as seen, and is its only write. */
+     Every figure is derived. Closing it marks the week as seen; that and answering about the goal are
+     its only writes. */
   const RECAP_FROM_HOUR = 17;
   let recapChecked = '', recapWeek = '';
 
@@ -57,10 +58,11 @@
     recapWeek = recapIsTime() ? monday : wbAddDays(monday, -7);
     const d = recapData(recapWeek), pop = el('recapPopup');
     if(!d){ releasePopups('recap'); if(!recapIsTime()) showEarned({ icon:'📅', title:'No recap yet', sub:'It needs a week with three tracked days' }); return; }
-    const cards = recapCards(d);
+    const cards = recapCards(d), ask = nudgePick();
+    if(ask) cards.splice(-1, 0, nudgeCardHtml(ask)); // the last card stays the one with the next thing to do
     pop.innerHTML = '<div class="pop-card recap" role="dialog" aria-modal="true" aria-labelledby="recapTitle"><div class="pop-head"><div class="pop-title" id="recapTitle">Your week, ' + wbWeekLabel(recapWeek) + '</div>'
       + '<button type="button" class="pop-close" aria-label="Close">' + POP_CLOSE_ICON + '</button></div>'
-      + '<div class="recap-strip" id="recapStrip" tabindex="0" aria-label="Five cards, scroll sideways">' + cards.join('') + '</div>'
+      + '<div class="recap-strip" id="recapStrip" tabindex="0" aria-label="' + cards.length + ' cards, scroll sideways">' + cards.join('') + '</div>'
       + '<div class="recap-foot"><span class="recap-dots" aria-hidden="true">' + cards.map((_, i)=> '<i' + (i ? '' : ' class="is-on"') + '></i>').join('') + '</span><button type="button" class="btn btn-primary btn-sm" id="recapNext">Next</button></div></div>';
     pop.style.display = '';
     el('calBubbleScrim').classList.add('is-on');
@@ -84,7 +86,9 @@
   }
   function onRecapKey(e){ if(e.key === 'Escape') closeRecap(); }
   el('recapPopup').addEventListener('click', e=>{
+    const nudge = e.target.closest('[data-nudge]');
     if(e.target.closest('.pop-close')) closeRecap();
+    else if(nudge) nudgeAnswer(nudge);
     else if(e.target.closest('#recapNext')){ const s = el('recapStrip'); s.scrollBy({ left: s.clientWidth, behavior: wcReducedMotion ? 'auto' : 'smooth' }); }
   });
 

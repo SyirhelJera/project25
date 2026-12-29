@@ -43,7 +43,7 @@
     if(!insTabHidden('goals')){
       const untouched = goalsNeedingAttention().sort((a,b)=> (a.updatedAt||0) - (b.updatedAt||0))[0];
       if(untouched) return goalCard(untouched, 'not touched today');
-      const nearly = state.goals.find(g=> goalProgress(g) < 100 && !isGoalLocked(g) && g.subtasks.length && openSubs(g).length === 1);
+      const nearly = state.goals.find(g=> goalProgress(g) < 100 && !isGoalParked(g) && g.subtasks.length && openSubs(g).length === 1);
       if(nearly) return goalCard(nearly, 'one step from finished');
     }
     const fit = state.fitness || {};

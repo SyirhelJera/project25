@@ -55,7 +55,7 @@
   });
 
   function enterTab(tab, wasAlreadyOpen){
-      if(tab==='goals'){ goalFilter = 'working'; renderGoals(); }
+      if(tab==='goals'){ goalFilter = 'working'; wallPane = 'wall'; wallAllSomeday = false; renderGoals(); }
       // Settings always opens on Appearance. Its five categories are five views of one concern
       // (like Finance below, unlike the Games tab's persisted game choice), so there's
       // nothing to remember and no new state key to default.
@@ -72,7 +72,7 @@
       // as visible from the last visit, and it renders whichever pane it reveals. Slideshow is the
       // default landing pane — see index.html's #motivationContent comment.
       if(tab==='motivation'){ if(!wasAlreadyOpen) openToPinnedMotivationCategory(); showMotivationSubTab('slideshow'); renderMotivation(); maybeSyncPinterestCategories(); }
-      if(tab==='checklists') renderChecklists();
+      if(tab==='checklists'){ renderChecklists(); renderPinnedCountdown(); } // the map can only find today once it has a size
       // showFinanceSubTab() BEFORE the renders, and the two renders rather than renderFinance():
       // that helper draws all six panes, five of which the sub-tab reset has just hidden, and each
       // of those panes already re-renders itself when its own sub-tab is revealed. Only the

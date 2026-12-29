@@ -170,7 +170,7 @@
       if(lab){ const t = tabLabelFor(key); if(lab.textContent !== t) lab.textContent = t; }
       // the page heading follows a renamed tab, and goes back to its own wording when the custom
       // name is cleared (a heading can be longer than its nav label, so it is remembered)
-      const h1 = document.querySelector('#view-' + key + ' > .view-title');
+      const h1 = document.querySelector('#view-' + key + ' .view-title');
       if(h1){
         if(h1.dataset.label === undefined) h1.dataset.label = h1.textContent;
         const custom = (state.tabNames || {})[key];

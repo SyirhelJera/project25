@@ -14,7 +14,7 @@
   // how long the work itself took rather than falling back to the creation date.
   function markWorkingOn(g, on){
     g.workingOn = on;
-    if(on) g.workingOnAt = Date.now();
+    if(on){ g.workingOnAt = g.nowAt = Date.now(); g.next = false; g.letGoAt = null; } // the shelves in js/wall.js
   }
   function timeSpentStr(g){
     // goals never marked as worked on have no better anchor than their creation date
@@ -84,10 +84,15 @@
   function getNetWorthNum(){
     return manualNetWorthNum() + financeNetWorth();
   }
-  // a goal is locked when it has a required net worth set and the profile's net worth hasn't reached it yet
+  // Waiting on net worth, and not started anyway. This only sorts and labels: it stops nothing, since
+  // the wall shows the distance instead of a lock and you may begin before the money is there.
   function isGoalLocked(g){
-    return g.requiredNetWorth != null && g.requiredNetWorth !== '' && getNetWorthNum() < g.requiredNetWorth;
+    if(g.workingOn) return false;
+    const need = goalNeed(g); // js/wall.js, which also settles the currency
+    return !!need && need.left > 0;
   }
+  // left out of every suggestion: waiting on money, or let go from the Sunday recap
+  const isGoalParked = g => !!g.letGoAt || isGoalLocked(g);
 
   // tier ranking used for the Tier sort option — higher index = higher tier
   const TIER_ORDER = {'':0,'F':1,'B':2,'A':3,'S':4,'S+':5,'Mythical':6};
@@ -105,7 +110,8 @@
   }
 
   function visibleGoals(){
-    let arr = state.goals.slice();
+    if(goalFilter === 'letgo') return state.goals.filter(g=> g.letGoAt && goalProgress(g)<100);
+    let arr = state.goals.filter(g=> !g.letGoAt || goalProgress(g)===100);
 
     if(goalFilter === 'working'){
       // goals the user has explicitly marked as actively working on — never includes completed or locked goals
@@ -120,7 +126,7 @@
     }
     if(goalFilter === 'unfinished'){
       // locked goals are excluded from the Unfinished list — they aren't actionable yet — and so are
-      // "working on" goals: those have their own filter/carousel, so Unfinished is what's left untouched
+      // "working on" goals: those have their own filter, so Unfinished is what's left untouched
       const unfinished = arr.filter(g=>goalProgress(g)<100 && !isGoalLocked(g) && !g.workingOn);
       if(sortMode !== 'none') return sortGoalsBy(unfinished, sortMode, sortDir);
       if(starredFirst) unfinished.sort((a,b)=> (b.starred?1:0) - (a.starred?1:0));
@@ -387,6 +393,7 @@
     if(levelUpReturnFocus && document.contains(levelUpReturnFocus)) levelUpReturnFocus.focus({preventScroll:true});
     levelUpReturnFocus = null;
     levelUpHideTimer = setTimeout(()=>{ overlay.style.display = 'none'; }, 260);  // after the fade out
+    if(memWaiting){ const m = memWaiting; memWaiting = null; openMemory(m.id, m.edit, m.undo); } // js/wall.js
   }
 
   /* A bigger sound than the checklist chime on purpose: a rising C-E-G-C run, then the whole triad
@@ -424,7 +431,7 @@
   if(levelUpPreviewBtn) levelUpPreviewBtn.addEventListener('click', previewLevelUp);
 
   /* The sidebar profile card is hidden below 760px, so level / net worth / fitness are mirrored
-     onto the Goals board for phones. Copied from that card's own elements rather than recomputed:
+     onto the foot of the wall for phones. Copied from that card's own elements rather than recomputed:
      one source per figure, and no second copy of the maths to drift. Called from updateExpUI()
      (which renderGoals runs after it has written the net worth), from fitness.js when the fitness
      tier changes. Every copy is a no-op when its target is absent, so
@@ -500,13 +507,13 @@
      with it pickFocusTask()/renderFocus(). state.focus is still read on load (persistence.js) so
      old saved data keeps loading cleanly; nothing writes it any more. */
 
-  // a "Working on" goal that hasn't been touched (touchGoal) today — same "falling behind"
+  // a goal in Now that hasn't been touched (touchGoal) today — same "falling behind"
   // signal as habitsAtRisk() in habits.js, but keyed off updatedAt instead of a streak. Exposed
   // per-goal so both the nav badge count and individual goal cards can use the same condition.
   function goalNeedsAttention(g){
     const todayStr = localDateStr(new Date());
-    return g.workingOn && goalProgress(g) < 100 && !isGoalLocked(g)
-      && localDateStr(new Date(g.updatedAt || g.createdAt)) !== todayStr;
+    return g.workingOn && goalProgress(g) < 100
+      && localDateStr(new Date(g.updatedAt || g.createdAt)) !== todayStr && wallNowGoals().includes(g);
   }
   function goalsNeedingAttention(){
     return state.goals.filter(goalNeedsAttention);
@@ -983,8 +990,8 @@
   });
 
   /* ---------- heat map — every day between now and the pinned countdown, each dot filled by how
-     much of that day's dailies got done. Second in the tab's order, straight under the In progress
-     carousel. The momentum read-out that leads this card is also what the opening popup shows
+     much of that day's dailies got done. It sits under the lists on Checklists, whose ticks it is
+     drawn from. The momentum read-out that leads this card is also what the opening popup shows
      (maybeShowMomentumPopup()), whatever tab the app lands on. ---------- */
   function renderPinnedCountdown(){
     const slot = el('pinnedCdSlot');
@@ -1014,8 +1021,7 @@
       // still shaky on older engines. role + tabindex + the keydown below make it operable anyway.
       const numMode = mosaicNumMode();
       // Momentum leads the card, straight under the countdown's name and day count: it's the
-      // read-out of who's winning, and Goals opens the app with this card at the top, so it's
-      // the first thing on screen. The map and its totals follow as the detail behind it.
+      // read-out of who's winning. The map and its totals follow as the detail behind it.
       html += momentumHtml(c)
         + mosaicWeekHead(numMode)
         + '<div class="cd-mosaic g-heat-grid'+(numMode ? ' is-num' : '')+'" role="button" tabindex="0">'
@@ -1063,159 +1069,7 @@
   // second record shape); goalNeedsAttention() already answers the same question from updatedAt
   // without asking the user anything.
 
-  /* The "Working On" carousel rests on WHOLE cards. The strip's CSS sizes the cards so a round number
-     of them fills the width, and scroll-snap stops it on a card edge, so nothing is ever left cut
-     off at either side. It used to drift sideways continuously, which meant it always was.
-     It moves one card at a time: by swipe, by the arrows, or by itself every WC_STEP_MS. */
-  const WC_STEP_MS = 6000;
-  const WC_RESUME_DELAY_MS = 12000; // after you touch it yourself, it leaves you alone for a while
-  const WC_MAX_DOTS = 12;
-  // a pointer that travelled further than this since pointerdown was a swipe, not a tap — the
-  // click it still fires at the end must not open the goal modal
-  const WC_DRAG_SLOP_PX = 8;
   const wcReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let wcModalOpen = false;
-  let wcQuietUntil = 0;
-  let wcPointerStart = null;
-  let wcDragMoved = false;
-
-  function wcOnUserActivity(){ wcQuietUntil = Date.now() + WC_RESUME_DELAY_MS; }
-
-  // Read off the laid-out cards, so the "how many fit" rule lives in styles.css alone.
-  // `last` is the final resting position, 0 when everything already fits (or the tab is hidden).
-  function wcPosition(){
-    const v = el('workingCarousel');
-    const cards = v.querySelectorAll('.wc-card');
-    const step = cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : 0;
-    if(!step) return { step:0, index:0, last:0 };
-    const last = Math.max(0, Math.round((v.scrollWidth - v.clientWidth) / step));
-    return { step, last, index: Math.min(last, Math.round(v.scrollLeft / step)) };
-  }
-  function wcGo(dir){
-    const p = wcPosition();
-    if(!p.last) return;
-    const to = (p.index + dir + p.last + 1) % (p.last + 1); // past either end comes round again
-    el('workingCarousel').scrollTo({ left: to * p.step, behavior: wcReducedMotion ? 'auto' : 'smooth' });
-  }
-  function wcPaintNav(){
-    const p = wcPosition();
-    el('workingNav').style.display = p.last ? '' : 'none';
-    const dots = el('workingDots');
-    const n = p.last && p.last < WC_MAX_DOTS ? p.last + 1 : 0;
-    if(dots.children.length !== n) dots.innerHTML = '<i></i>'.repeat(n);
-    Array.from(dots.children).forEach((d,i)=> d.classList.toggle('on', i === p.index));
-  }
-  setInterval(()=>{
-    const v = el('workingCarousel');
-    // offsetParent is null while another tab is showing
-    if(wcReducedMotion || wcModalOpen || document.hidden || !v.offsetParent || Date.now() < wcQuietUntil) return;
-    if(v.matches(':hover') || el('workingNav').contains(document.activeElement) || v.contains(document.activeElement)) return;
-    wcGo(1);
-  }, WC_STEP_MS);
-  (function wcSetupInteractionListeners(){
-    const viewport = el('workingCarousel');
-    viewport.addEventListener('touchstart', wcOnUserActivity, {passive:true});
-    viewport.addEventListener('wheel', wcOnUserActivity, {passive:true});
-    viewport.addEventListener('pointerdown', e=>{
-      wcPointerStart = {x:e.clientX, y:e.clientY};
-      wcDragMoved = false;
-      wcOnUserActivity();
-    });
-    viewport.addEventListener('pointermove', e=>{
-      if(!wcPointerStart || wcDragMoved) return;
-      if(Math.abs(e.clientX-wcPointerStart.x) > WC_DRAG_SLOP_PX || Math.abs(e.clientY-wcPointerStart.y) > WC_DRAG_SLOP_PX) wcDragMoved = true;
-    }, {passive:true});
-    viewport.addEventListener('scroll', wcPaintNav, {passive:true});
-    el('workingPrevBtn').addEventListener('click', ()=>{ wcOnUserActivity(); wcGo(-1); });
-    el('workingNextBtn').addEventListener('click', ()=>{ wcOnUserActivity(); wcGo(1); });
-    // Covers a window resize and the tab being revealed, when the strip first gets a width.
-    if(window.ResizeObserver) new ResizeObserver(()=> requestAnimationFrame(wcPaintNav)).observe(viewport);
-  })();
-
-  /* A hero card is a teaser and a single tap target — it opens the goal in the modal rather than
-     expanding in place, because a 250px card can't hold the whole goal and an expanding one
-     reflowed the strip around it.
-
-     Anatomy, top to bottom: photo (or the goal's initial in its own colour) carrying the tier
-     badge and the one large figure, the title, at most one chip, a subtask count paired with the
-     open affordance, and a full-bleed progress rule along the bottom edge. Everything that used
-     to compete for the eye — a second percentage, three chips, a bordered progress track — is
-     either gone or has moved into the modal. */
-  function buildWorkingCard(g){
-    const pct = goalProgress(g);
-    const doneSubs = g.subtasks.filter(s=>s.done).length;
-    const t = tierInfo(g.tier);
-    const initial = (g.title || '?').trim().charAt(0).toUpperCase();
-
-    // one chip, not three: whether this goal is slipping outranks anything else it could say
-    let metaHtml = '';
-    if(goalNeedsAttention(g)) metaHtml = '<span class="chip attention-chip">Nothing logged today</span>';
-    else if(g.targetDate) metaHtml = '<span class="chip">'+escapeHtml('Due ' + fmtDate(new Date(g.targetDate).getTime()))+'</span>';
-
-    const card = document.createElement('div');
-    card.className = 'wc-card' + (pct===100 ? ' is-done' : '');
-    card.dataset.goalId = g.id;
-    card.setAttribute('role', 'button');
-    card.setAttribute('tabindex', '0');
-    card.setAttribute('aria-label', g.title + ' — ' + pct + '% done. Open goal.');
-    if(g.color) card.style.setProperty('--wc-accent', g.color);
-    card.innerHTML = '<div class="wc-media">'
-      +   (g.imageUrl
-            ? '<img src="'+g.imageUrl+'" alt="">'
-            : '<span class="wc-media-fallback" aria-hidden="true">'+escapeHtml(initial)+'</span>')
-      +   (t.value ? '<span class="tier-chip wc-tier '+t.cls+'">'+escapeHtml(t.value)+'</span>' : '')
-      +   '<span class="wc-pct">'+pct+'%</span>'
-      + '</div>'
-      + '<div class="wc-card-body">'
-      +   '<div class="wc-card-title">'+escapeHtml(g.title)+'</div>'
-      +   (metaHtml ? '<div class="wc-card-meta">'+metaHtml+'</div>' : '')
-      +   '<div class="wc-card-foot">'
-      +     '<span class="wc-subs">'+(g.subtasks.length ? doneSubs+' of '+g.subtasks.length+' subtasks' : 'No subtasks yet')+'</span>'
-      +     '<span class="wc-open">Open ▸</span>'
-      +   '</div>'
-      + '</div>'
-      + '<div class="wc-bar"><div class="wc-bar-fill" style="width:'+pct+'%"></div></div>';
-
-    card.addEventListener('click', ()=>{
-      if(wcDragMoved) return; // the tap was really a swipe of the strip
-      openGoalModal(g);
-    });
-    card.addEventListener('keydown', e=>{
-      if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openGoalModal(g); }
-    });
-
-    return card;
-  }
-
-  function renderWorkingCarousel(){
-    const wrap = el('workingCarouselWrap');
-    const viewport = el('workingCarousel');
-    const emptyEl = el('workingCarouselEmpty');
-    const countEl = el('workingCount');
-    if(!wrap || !viewport) return;
-    const working = state.goals.filter(g=>g.workingOn && goalProgress(g)<100 && !isGoalLocked(g));
-    if(countEl) countEl.textContent = working.length ? working.length + (working.length===1 ? ' goal' : ' goals') : '';
-    if(!working.length){
-      wrap.style.display='none';
-      if(emptyEl) emptyEl.style.display='block';
-      viewport.innerHTML='';
-      wcPaintNav();
-      return;
-    }
-    wrap.style.display='block';
-    if(emptyEl) emptyEl.style.display='none';
-
-    // keep the card you were on across re-renders, so a routine update elsewhere doesn't yank the
-    // strip back to the start
-    const at = viewport.scrollLeft;
-    viewport.innerHTML='';
-    const track = document.createElement('div');
-    track.className = 'wc-track';
-    working.forEach(g => track.appendChild(buildWorkingCard(g)));
-    viewport.appendChild(track);
-    viewport.scrollLeft = at;
-    wcPaintNav();
-  }
 
   const SWATCHES = ['#6366F1','#16A34A','#EF4444','#F5A524','#3B82F6','#EC4899','#6B7280'];
   // goal tier rankings — 'value' is what's stored on the goal, 'cls' maps to the tier-chip CSS class
@@ -1270,7 +1124,7 @@
 
   /* Builds a goal’s full detail body — subtasks (+AI suggestions), target/completion date,
      finance, tier, unlock requirement, color & image, delete. Shared by the goal list and the
-     "Working on" carousel’s goal modal (renderGoalModal) so the two can never drift apart.
+     goal sheet (renderGoalModal) so the two can never drift apart.
      `refreshHeadUI` is called after edits that only move progress, so each caller can update
      its own header in place instead of forcing a full rerender. */
   function buildGoalDetailInner(g, refreshHeadUI){
@@ -1289,7 +1143,7 @@
     inner.appendChild(timeline);
 
     const subLbl = document.createElement('div'); subLbl.className='section-lbl';
-    subLbl.textContent = g.subtasks.length ? 'Subtasks · ' + g.subtasks.filter(s=>s.done).length + '/' + g.subtasks.length : 'Subtasks';
+    subLbl.textContent = g.subtasks.length ? 'Steps · ' + g.subtasks.filter(s=>s.done).length + '/' + g.subtasks.length : pct === 100 ? 'Steps' : 'Pick one small first step';
     inner.appendChild(subLbl);
     const subListEl = document.createElement('div'); subListEl.className='sub-list'; inner.appendChild(subListEl);
 
@@ -1327,12 +1181,14 @@
       const checkEl = row.querySelector('.sub-check');
       checkEl.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); checkEl.click(); } });
       checkEl.addEventListener('click', ()=>{
-        if(!s.done && isGoalLocked(g)) return; // locked goal — can uncheck, but can't check off subtasks toward completion
         if(!s.done && s.requiresId){
           const req = g.subtasks.find(x=>x.id===s.requiresId);
           if(req && !req.done) return; // prerequisite subtask not done yet
         }
-        setSubtaskDone(s, !s.done); touchGoal(g); save(); renderGoals();
+        const was = goalProgress(g);
+        setSubtaskDone(s, !s.done); touchGoal(g);
+        if(was < 100 && goalProgress(g) === 100) goalFinished(g, [s.id]); // js/wall.js
+        else { save(); renderGoals(); }
       });
       row.querySelector('.sub-prereq').addEventListener('change', e=>{
         s.requiresId = e.target.value || null; touchGoal(g); save(); renderGoals();
@@ -1357,7 +1213,7 @@
     g.subtasks.forEach(s => { subListEl.appendChild(buildSubRow(s)); });
 
     const addSubRow = document.createElement('div'); addSubRow.className='add-sub-row';
-    addSubRow.innerHTML = '<input type="text" class="mini-input" placeholder="Add a subtask..." maxlength="100"><button>+</button>';
+    addSubRow.innerHTML = '<input type="text" class="mini-input" placeholder="Add a step…" aria-label="Add a step" maxlength="100"><button>+</button>';
     const subInput = addSubRow.querySelector('input');
     const doAddSub = () => {
       const v=subInput.value.trim(); if(!v) return;
@@ -1372,7 +1228,7 @@
     inner.appendChild(addSubRow);
 
     const aiWrap = document.createElement('div'); aiWrap.style.marginTop='10px';
-    aiWrap.innerHTML = '<button class="ai-btn" data-ai>✦ Suggest subtasks with AI</button><div class="ai-sugg" style="display:none;"></div>';
+    aiWrap.innerHTML = '<button class="ai-btn" data-ai>✦ Suggest steps with AI</button><div class="ai-sugg" style="display:none;"></div>';
     const aiBtn = aiWrap.querySelector('[data-ai]');
     const aiSuggDiv = aiWrap.querySelector('.ai-sugg');
     aiBtn.addEventListener('click', async () => {
@@ -1417,7 +1273,7 @@
         const msg = (e && e.message) ? e.message : 'Could not reach the AI right now, try again shortly.';
         aiSuggDiv.innerHTML = '<div class="ai-sugg-row"><span>'+escapeHtml(msg)+'</span></div>';
       }
-      aiBtn.textContent = '✦ Suggest subtasks with AI'; aiBtn.disabled = false;
+      aiBtn.textContent = '✦ Suggest steps with AI'; aiBtn.disabled = false;
     });
     inner.appendChild(aiWrap);
 
@@ -1457,7 +1313,7 @@
         const [y,m,d] = e.target.value.split('-').map(Number);
         const existing = g.completedAt ? new Date(g.completedAt) : new Date();
         g.completedAt = new Date(y, m-1, d, existing.getHours(), existing.getMinutes(), existing.getSeconds()).getTime();
-        save(); renderGoals();
+        g.doneDateKnown = true; save(); renderGoals();
       });
       moreBody.appendChild(compRow);
     }
@@ -1487,19 +1343,20 @@
     tierRow.appendChild(tierSel);
     moreBody.appendChild(tierRow);
 
-    const unlockLbl = document.createElement('div'); unlockLbl.className='section-lbl'; unlockLbl.textContent='Unlock Requirement'; moreBody.appendChild(unlockLbl);
+    const unlockLbl = document.createElement('div'); unlockLbl.className='section-lbl'; unlockLbl.textContent='Net Worth It Needs'; moreBody.appendChild(unlockLbl);
     const unlockRow = document.createElement('div'); unlockRow.className='inline-fields';
-    unlockRow.innerHTML = '<span>Required net worth $</span><input type="number" min="0" value="'+(g.requiredNetWorth??'')+'" placeholder="e.g. 10000">';
+    const needCcy = g.requiredNetWorthCcy || state.profile.netWorthCurrency || 'USD';
+    unlockRow.innerHTML = '<span>Net worth '+ccySymbol(needCcy)+'</span><input type="number" min="0" value="'+(g.requiredNetWorth??'')+'" placeholder="e.g. 10000">';
     const unlockInput = unlockRow.querySelector('input');
-    unlockInput.addEventListener('change', ()=>{ g.requiredNetWorth = unlockInput.value===''?null:parseFloat(unlockInput.value); touchGoal(g); save(); renderGoals(); });
+    unlockInput.addEventListener('change', ()=>{ g.requiredNetWorth = unlockInput.value===''?null:parseFloat(unlockInput.value); g.requiredNetWorthCcy = needCcy; touchGoal(g); save(); renderGoals(); });
     moreBody.appendChild(unlockRow);
-    if(g.requiredNetWorth != null && g.requiredNetWorth !== ''){
+    const need = goalNeed(g);
+    if(need){
       const unote = document.createElement('div');
-      const stillLocked = isGoalLocked(g);
-      unote.className = 'unlock-note' + (stillLocked ? '' : ' met');
-      unote.textContent = stillLocked
-        ? 'Locked — current net worth is $'+getNetWorthNum().toLocaleString()+', needs $'+Number(g.requiredNetWorth).toLocaleString()+'.'
-        : 'Unlocked — net worth requirement met.';
+      unote.className = 'unlock-note' + (need.left > 0 ? '' : ' met');
+      unote.textContent = need.left > 0
+        ? wallMoney(need.left, need.ccy)+' to go. Follows your net worth in Finance.'
+        : 'Your net worth covers it.';
       moreBody.appendChild(unote);
     }
 
@@ -1523,7 +1380,7 @@
     imgRow.querySelector('input[type=file]').addEventListener('change', (e)=>{
       const file = e.target.files[0]; if(!file) return;
       const prevUrl = g.imageUrl;
-      uploadCompressedImage(file, 640, 0.78, 'goals').then(url=>{
+      uploadCompressedImage(file, 1000, 0.78, 'goals').then(url=>{
         g.imageUrl = url; touchGoal(g); save(); renderGoals();
         deleteStorageImage(prevUrl);
       }).catch(err=> window.alert(err.message));
@@ -1542,8 +1399,8 @@
   }
 
   /* ==================== SHEETS ====================
-     Two on this tab — the goal detail (opened from a carousel card) and the goal list (opened from
-     the board's counters). createSheet() owns everything that makes one a sheet: the enter/exit
+     Three on this tab — the goal detail (opened from a card), the goal list, and the memory you keep
+     on finishing one (js/wall.js). createSheet() owns everything that makes one a sheet: the enter/exit
      transition, freezing the page behind it, backdrop/Escape dismissal, the focus trap and the
      swipe-down gesture. Callers only supply what goes inside and when to open it. */
 
@@ -1557,7 +1414,7 @@
   /* Scroll priority: while a sheet is open the page behind it is frozen, so every swipe belongs to
      the card. Without this, a touch that lands on the backdrop — or one that runs past the end of
      the card's own scroll — moves the goals tab underneath instead, which reads as the sheet
-     ignoring you. Counted, because two sheets share it. */
+     ignoring you. Counted, because the sheets share it. */
   let pageScrollLockY = 0, pageScrollLocks = 0;
   function lockPageScroll(){
     if(pageScrollLocks++ > 0) return;
@@ -1612,7 +1469,7 @@
       // released now, not after the exit animation: the restore is a synchronous scrollTo, so doing
       // it while the backdrop is still up keeps it invisible
       unlockPageScroll();
-      // preventScroll: the page is already back exactly where it was, and focusing a carousel card
+      // preventScroll: the page is already back exactly where it was, and focusing a card
       // would otherwise scroll it into view and undo that
       if(returnFocus && document.contains(returnFocus)) returnFocus.focus({preventScroll:true});
       returnFocus = null;
@@ -1745,20 +1602,18 @@
     return { open, close, card, isOpen: ()=> shown };
   }
 
-  /* ---------- goal detail sheet — tapping a "Working on" carousel card opens the whole goal here.
+  /* ---------- goal detail sheet — tapping a card on the wall opens the whole goal here.
      The body is buildGoalDetailInner(), i.e. exactly what the list shows when a goal is expanded,
      so every edit behaves the same in both places. ---------- */
   let openGoalModalId = null;
   const goalSheet = createSheet('goalModalOverlay', 'goalModalBody', {
     onClose: ()=>{
       openGoalModalId = null;
-      wcModalOpen = false;
     },
     onHidden: ()=>{ el('goalModalBody').innerHTML = ''; }
   });
   function openGoalModal(g){
     openGoalModalId = g.id;
-    wcModalOpen = true; // the strip keeps auto-scrolling behind the backdrop otherwise
     // before the render, which preserves whatever scroll position it finds: reopening within the
     // exit animation skips the teardown that would otherwise have reset it
     goalSheet.card.scrollTop = 0;
@@ -1792,7 +1647,7 @@
   });
 
   // filter pill labels double as the sheet's title, so the two can't disagree
-  const GOAL_FILTER_TITLES = { working:'Working on', unfinished:'Unfinished', completed:'Completed', locked:'Locked', all:'All goals' };
+  const GOAL_FILTER_TITLES = { letgo:'Let go', working:'Working on', unfinished:'Unfinished', completed:'Completed', locked:'Locked', all:'All goals' };
   function renderGoalListChrome(counts){
     el('goalListTitle').textContent = GOAL_FILTER_TITLES[goalFilter] || 'Goals';
     el('flWorking').textContent = counts.working;
@@ -1800,6 +1655,8 @@
     el('flDone').textContent = counts.completed;
     el('flLocked').textContent = counts.locked;
     el('flTotal').textContent = counts.all;
+    el('flLetgo').textContent = counts.letgo;
+    el('flLetgo').parentNode.hidden = !counts.letgo && goalFilter !== 'letgo';
     el('goalFilters').querySelectorAll('[data-filter]').forEach(b=>{
       b.classList.toggle('active', b.dataset.filter === goalFilter);
     });
@@ -1811,97 +1668,83 @@
     // covers deleting the goal from inside the modal — the delete handler just calls renderGoals()
     if(!g){ closeGoalModal(); return; }
     const prevScroll = body.scrollTop;
-    const pct = goalProgress(g);
-    const locked = isGoalLocked(g);
+    const pct = goalProgress(g), shelf = goalShelf(g), t = tierInfo(g.tier); // shelves: js/wall.js
+    const img = pct === 100 ? g.memoryUrl || g.imageUrl : g.imageUrl, poster = posterOf(g, false);
+    const need = shelf === 'done' ? null : goalNeed(g);
+    const kicker = [t.value ? t.label.replace(' Tier','') : '', { now:'Now', next:'Next', someday:'Someday', letgo:'Let go', done: memIsSmall(g) ? 'Small win' : 'Memory' }[shelf]].filter(Boolean).join(', ');
 
-    // same trimmed set as the list card — the dates live in the detail's timeline line below
-    let metaHtml = '';
-    const t = tierInfo(g.tier);
-    if(t.value) metaHtml += '<span class="tier-chip '+t.cls+'">'+escapeHtml(t.label)+'</span>';
-    if(goalNeedsAttention(g)) metaHtml += '<span class="chip attention-chip">Nothing logged today</span>';
-    if(locked) metaHtml += '<span class="lock-badge">🔒 Needs $'+Number(g.requiredNetWorth).toLocaleString()+' net worth</span>';
-    if(g.subtasks.length) metaHtml += '<span class="chip subtask-chip">'+escapeHtml(g.subtasks.filter(s=>s.done).length + '/' + g.subtasks.length + ' subtasks')+'</span>';
-    if(g.targetDate) metaHtml += '<span class="chip">'+escapeHtml('Due ' + fmtDate(new Date(g.targetDate).getTime()))+'</span>';
-
-    body.innerHTML = '<div class="goal-modal-banner'+(g.imageUrl?'':' empty')+'">'
-      +   (g.imageUrl ? '<img src="'+g.imageUrl+'" alt="">' : '')
+    let html = '<div class="gm-banner'+(img ? ' has-img' : '')+'">'
+      +   (img ? '<img src="'+wallAttr(img)+'" alt="">' : '')
       // the grab bar is CSS-hidden above the sheet breakpoint, where there's no swipe to advertise
       +   '<span class="goal-sheet-grip" aria-hidden="true"></span>'
+      +   (pct < 100 ? '<label class="gm-photo"><span>'+(g.imageUrl ? 'Change photo' : 'Add a photo')+'</span><input type="file" accept="image/*"></label>' : '')
       +   '<button class="goal-modal-close" type="button" title="Close" aria-label="Close goal">✕</button>'
-      + '</div>'
-      // Title row is the title and nothing else. The rename and star buttons used to flank it,
-      // which on a 340px sheet left the title about eleven characters before it wrapped; they sit
-      // with "Work on this" now, in one row of real controls.
-      + '<div class="goal-modal-head">'
-      +   '<div class="goal-modal-title-row">'
-      +     '<div class="goal-check '+(pct===100?'checked':'')+'" data-act="check" role="checkbox" tabindex="0" aria-checked="'+(pct===100?'true':'false')+'" aria-label="'+(locked?'Locked until the net worth requirement is met':'Mark goal complete')+'" title="'+(locked?'Locked until net worth requirement is met':'Mark complete')+'">'+(locked ? '🔒' : (pct===100?'✓':''))+'</div>'
-      +     '<div class="goal-modal-title" id="goalModalTitle">'+escapeHtml(g.title)+'</div>'
-      +   '</div>'
-      +   (metaHtml ? '<div class="goal-meta goal-modal-meta">'+metaHtml+'</div>' : '')
-      +   '<div class="goal-modal-prog">'
-      +     '<div class="mini-track"><div class="mini-fill" style="width:'+pct+'%"></div></div>'
-      +     '<span class="progress-pct">'+pct+'%</span>'
-      +   '</div>'
-      +   '<div class="goal-modal-actions">'
-      +     (pct<100 && !locked
-              ? '<button class="working-btn '+(g.workingOn?'active':'')+'" type="button" data-act="working" aria-pressed="'+(g.workingOn?'true':'false')+'">'+(g.workingOn?'▶ Working on':'Work on this')+'</button>'
-              : '')
-      +     '<button class="star-btn '+(g.starred?'active':'')+'" type="button" data-act="star" title="Star" aria-label="Star goal" aria-pressed="'+(g.starred?'true':'false')+'">'+(g.starred?'★':'☆')+'</button>'
-      +     '<button class="rename-btn" type="button" data-act="rename" title="Rename" aria-label="Rename goal">✎</button>'
-      +   '</div>'
-      + '</div>';
+      +   '<div class="gm-cap"><div class="gm-kicker">'+escapeHtml(kicker)+'</div>'
+      +     '<div class="goal-modal-title" id="goalModalTitle">'+escapeHtml(g.title)+'</div></div>'
+      + '</div><div class="goal-modal-head">';
+    if(pct === 100){
+      html += '<div class="gm-mem">' + (memDateKnown(g) ? '<div class="mem-date">'+fmtDate(g.completedAt)+'</div>' : '')
+        + (g.memoryLine ? '<p>'+escapeHtml(g.memoryLine)+'</p>' : '') + '</div>'
+        + '<div class="goal-modal-actions"><button class="btn btn-primary" type="button" data-act="memory">'+(g.memoryLine || g.memoryUrl ? 'Edit this memory' : 'Add a photo and a line')+'</button>'
+        + '<button class="btn btn-ghost" type="button" data-act="small">'+(memIsSmall(g) ? 'Move to Memories' : 'Move to Small wins')+'</button></div>'
+        + '<div class="gm-more"><button type="button" data-act="undone">Not done after all</button>';
+    } else {
+      const now = wallNowGoals(), last = now[WALL_NOW_MAX-1];
+      if(need) html += '<div class="gm-need"><div class="gm-need-row"><b>'+escapeHtml(needText(need))+'</b><span>of '+escapeHtml(wallMoney(need.need, need.ccy))+'</span></div>'
+        + '<div class="mini-track"><div class="mini-fill" style="width:'+Math.max(1, need.pct)+'%"></div></div>'
+        + '<p>Follows your net worth in Finance. You can start any time, even before the bar is full.</p></div>';
+      if(g.targetDate) html += '<div class="gm-due">'+escapeHtml(wallDue(g))+'</div>';
+      if(g.subtasks.length) html += '<div class="goal-modal-prog"><div class="mini-track"><div class="mini-fill" style="width:'+pct+'%"></div></div><span class="progress-pct">'+pct+'%</span></div>';
+      const move = shelf === 'now' ? ['next','Move to Next'] : shelf === 'letgo' ? ['someday','Bring it back'] : ['now','Move to Now'];
+      html += '<div class="goal-modal-actions"><button class="btn btn-ghost" type="button" data-shelf="'+move[0]+'">'+move[1]+'</button>'
+        + '<button class="btn btn-primary" type="button" data-act="done">I did this</button></div>'
+        + (move[0] === 'now' && last ? '<p class="gm-hint">Now is full, so “'+escapeHtml(last.title)+'” would move to Next.</p>' : '')
+        + '<div class="gm-more">'
+        + (shelf === 'someday' ? '<button type="button" data-shelf="next">Move to Next</button>' : '')
+        + (shelf === 'now' || shelf === 'next' ? '<button type="button" data-shelf="someday">Move to Someday</button>' : '')
+        + (shelf !== 'letgo' ? '<button type="button" data-shelf="letgo">Let it go</button>' : '');
+    }
+    body.innerHTML = html
+      + '<span class="gm-icons"><button class="star-btn '+(g.starred?'active':'')+'" type="button" data-act="star" title="Star" aria-label="Star goal" aria-pressed="'+(g.starred?'true':'false')+'">'+(g.starred?'★':'☆')+'</button>'
+      + '<button class="rename-btn" type="button" data-act="rename" title="Rename" aria-label="Rename goal">✎</button></span></div></div>';
+    const banner = body.querySelector('.gm-banner');
+    banner.style.setProperty('--p-bg', poster[0]); banner.style.setProperty('--p-ink', poster[1]);
 
-    // same in-place head refresh the goal list does, so adding a subtask doesn't rebuild the
-    // modal out from under the input the user is typing in
+    // adding a step only moves the bar, so the sheet isn't rebuilt out from under the field being typed in
     function refreshModalHead(){
       updateCompletionMeta(g);
-      const pct2 = goalProgress(g);
-      const checkEl = body.querySelector('[data-act="check"]');
-      if(checkEl && !isGoalLocked(g)){
-        checkEl.className = 'goal-check ' + (pct2===100?'checked':'');
-        checkEl.textContent = pct2===100?'✓':'';
-        checkEl.setAttribute('aria-checked', pct2===100 ? 'true' : 'false');
-      }
-      const fillEl = body.querySelector('.goal-modal-prog .mini-fill');
-      if(fillEl) fillEl.style.width = pct2+'%';
-      const pctEl = body.querySelector('.goal-modal-prog .progress-pct');
-      if(pctEl) pctEl.textContent = pct2+'%';
-      let subChip = body.querySelector('.goal-modal-meta .subtask-chip');
-      const chipText = g.subtasks.filter(s=>s.done).length + '/' + g.subtasks.length + ' subtasks';
-      if(subChip){ subChip.textContent = chipText; }
-      else if(g.subtasks.length){
-        subChip = document.createElement('span'); subChip.className='chip subtask-chip'; subChip.textContent = chipText;
-        // a goal with no chips at all renders no meta row, so the first subtask brings it along
-        let metaWrap = body.querySelector('.goal-modal-meta');
-        if(!metaWrap){
-          metaWrap = document.createElement('div'); metaWrap.className = 'goal-meta goal-modal-meta';
-          body.querySelector('.goal-modal-title-row').after(metaWrap);
-        }
-        metaWrap.prepend(subChip);
-      }
-      renderWorkingCarousel(); // the card behind the modal shows the same numbers
+      const pct2 = goalProgress(g), fill = body.querySelector('.goal-modal-prog .mini-fill');
+      if(fill){ fill.style.width = pct2+'%'; body.querySelector('.goal-modal-prog .progress-pct').textContent = pct2+'%'; }
+      renderWall(); // the card behind the sheet shows the same numbers
     }
 
     const focusRow = focusGoalRow(g); // time spent on it, and the way into the Focus room
     if(focusRow) body.appendChild(focusRow);
     body.appendChild(buildGoalDetailInner(g, refreshModalHead));
 
-    // set as a property, not interpolated into the markup — escapeHtml() leaves double quotes alone
-    if(g.color) body.querySelector('.goal-modal-banner').style.setProperty('--goal-accent', g.color);
-
-    body.querySelector('.goal-modal-close').addEventListener('click', closeGoalModal);
-    body.querySelector('[data-act="star"]').addEventListener('click', ()=>{ g.starred = !g.starred; touchGoal(g); save(); renderGoals(); });
-    const workingBtn = body.querySelector('[data-act="working"]');
-    if(workingBtn) workingBtn.addEventListener('click', ()=>{ markWorkingOn(g, !g.workingOn); touchGoal(g); save(); renderGoals(); });
-    const checkEl = body.querySelector('[data-act="check"]');
-    checkEl.addEventListener('click', ()=>{
-      if(isGoalLocked(g)) return; // locked goals can't be marked done until the net worth requirement is met
-      if(g.subtasks.length === 0){ g.manualDone = !g.manualDone; }
-      else { const allDone = g.subtasks.every(s=>s.done); g.subtasks.forEach(s=>{ if(s.done === allDone) setSubtaskDone(s, !allDone); }); }
-      touchGoal(g); save(); renderGoals();
+    const on = (sel, fn)=>{ const b = body.querySelector(sel); if(b) b.addEventListener('click', fn); };
+    on('.goal-modal-close', closeGoalModal);
+    on('[data-act="star"]', ()=>{ g.starred = !g.starred; touchGoal(g); save(); renderGoals(); });
+    on('[data-act="done"]', ()=> finishGoal(g));
+    on('[data-act="memory"]', ()=> openMemory(g.id, true));
+    on('[data-act="small"]', ()=>{ g.small = !memIsSmall(g); save(); renderGoals(); });
+    on('[data-act="undone"]', ()=>{ // back to the last step rather than to none of them
+      if(g.subtasks.length) setSubtaskDone(g.subtasks[g.subtasks.length-1], false); else g.manualDone = false;
+      g.doneDateKnown = false; touchGoal(g); save(); renderGoals();
     });
-    checkEl.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); checkEl.click(); } });
-    body.querySelector('[data-act="rename"]').addEventListener('click', ()=>{
+    body.querySelectorAll('[data-shelf]').forEach(b=> b.addEventListener('click', ()=> moveGoalTo(g, b.dataset.shelf)));
+    const file = body.querySelector('.gm-photo input');
+    if(file) file.addEventListener('change', ()=>{
+      if(!file.files[0]) return;
+      const said = body.querySelector('.gm-photo span'), old = g.imageUrl;
+      said.textContent = 'Saving…';
+      uploadCompressedImage(file.files[0], 1000, 0.78, 'goals').then(url=>{
+        const now = state.goals.find(x=> x.id === g.id);
+        if(!now){ deleteStorageImage(url); return; }
+        now.imageUrl = url; touchGoal(now); save(); renderGoals(); deleteStorageImage(old);
+      }).catch(err=>{ said.textContent = 'Try again'; window.alert(err.message); });
+    });
+    on('[data-act="rename"]', ()=>{
       const titleEl = body.querySelector('.goal-modal-title');
       if(titleEl.tagName === 'INPUT') return; // already renaming; a second field would drop what was typed
       const input = document.createElement('input');
@@ -1928,12 +1771,11 @@
     renderMantra();
     renderPinnedCountdown();
     updateGoalReminder();
-    renderWorkingCarousel();
 
     const list = el('goalList');
     const empty = el('emptyState');
 
-    let totalPct = 0, completedCount = 0;
+    let completedCount = 0;
     state.goals.forEach(g => {
       // field defaults for goals saved before each was added — this used to run over the visible
       // list only, which no longer runs at all while the list sheet is closed
@@ -1950,12 +1792,11 @@
       if(g.workingOnAt === undefined) g.workingOnAt = null;
       g.subtasks.forEach(s=>{ if(s.requiresId === undefined) s.requiresId = null; });
       updateCompletionMeta(g);
-      totalPct += goalProgress(g);
       if(goalProgress(g)===100) completedCount++;
     });
 
     // the list lives in a sheet now; while it's shut there is nothing to build. Everything below
-    // this block — the counters, the carousel, the heat map, exp — still runs every time.
+    // this block — the wall, the heat map, exp — still runs every time.
     const visible = goalListOpen ? visibleGoals() : [];
     if(goalListOpen){
       if(state.goals.length === 0){
@@ -1988,17 +1829,16 @@
          card but CSS-hidden until it's expanded; the progress bar became a 3px full-bleed rule
          along the bottom edge, which costs no row of its own. */
       const t = tierInfo(g.tier);
-      // exactly one, in order of what would make you act: blocked, then slipping, then in flight
+      // at most one, in order of what would make you act: slipping, then in flight
       let markHtml = '';
-      if(locked) markHtml = '<span class="goal-mark is-locked" title="Locked" aria-label="Locked">🔒</span>';
-      else if(goalNeedsAttention(g)) markHtml = '<span class="goal-mark is-risk" title="Nothing logged today" aria-label="Nothing logged today">●</span>';
+      if(goalNeedsAttention(g)) markHtml = '<span class="goal-mark is-risk" title="Nothing logged today" aria-label="Nothing logged today">●</span>';
       else if(g.workingOn && pct<100) markHtml = '<span class="goal-mark is-working" title="Working on" aria-label="Working on">▶</span>';
 
       let metaHtml = '';
       if(g.workingOn && pct<100 && !locked) metaHtml += '<span class="chip working-chip">▶ Working on</span>';
       if(goalNeedsAttention(g)) metaHtml += '<span class="chip attention-chip">Nothing logged today</span>';
-      if(locked) metaHtml += '<span class="lock-badge">🔒 Needs $'+Number(g.requiredNetWorth).toLocaleString()+' net worth</span>';
-      if(g.subtasks.length) metaHtml += '<span class="chip subtask-chip">'+escapeHtml(g.subtasks.filter(s=>s.done).length + '/' + g.subtasks.length + ' subtasks')+'</span>';
+      if(locked) metaHtml += '<span class="lock-badge">'+escapeHtml(needText(goalNeed(g)))+'</span>';
+      if(g.subtasks.length) metaHtml += '<span class="chip subtask-chip">'+escapeHtml(g.subtasks.filter(s=>s.done).length + '/' + g.subtasks.length + ' steps')+'</span>';
       if(g.targetDate) metaHtml += '<span class="chip">'+escapeHtml('Due ' + fmtDate(new Date(g.targetDate).getTime()))+'</span>';
 
       const head = document.createElement('div');
@@ -2010,7 +1850,7 @@
       head.setAttribute('aria-expanded', g.open ? 'true' : 'false');
       head.innerHTML = '<div class="goal-head-top">'
         +   '<span class="drag-handle" draggable="true" title="Drag to reorder" aria-hidden="true">⠿</span>'
-        +   '<div class="goal-check ' + (pct===100?'checked':'') + '" data-act="check" role="checkbox" tabindex="0" aria-checked="'+(pct===100?'true':'false')+'" aria-label="'+(locked?'Locked until the net worth requirement is met':'Mark goal complete')+'" title="'+(locked?'Locked until net worth requirement is met':'Mark complete')+'">' + (locked ? '🔒' : (pct===100?'✓':'')) + '</div>'
+        +   '<div class="goal-check ' + (pct===100?'checked':'') + '" data-act="check" role="checkbox" tabindex="0" aria-checked="'+(pct===100?'true':'false')+'" aria-label="Mark goal complete" title="Mark complete">' + (pct===100?'✓':'') + '</div>'
         +   (g.imageUrl ? '<img class="goal-thumb" src="'+g.imageUrl+'" alt="">' : '')
         +   '<div class="goal-title-wrap"><div class="goal-title">' + escapeHtml(g.title) + '</div></div>'
         // "Mythical" down to M, so the one long tier can't eat the title's width; its gold makes it
@@ -2025,7 +1865,7 @@
         +   '<div class="goal-actions">'
         +     '<button class="rename-btn" type="button" data-act="rename" title="Rename" aria-label="Rename goal">✎</button>'
         +     '<button class="star-btn ' + (g.starred?'active':'') + '" type="button" data-act="star" title="Star" aria-label="Star goal" aria-pressed="'+(g.starred?'true':'false')+'">' + (g.starred?'★':'☆') + '</button>'
-        +     (pct<100 && !locked ? '<button class="working-btn ' + (g.workingOn?'active':'') + '" type="button" data-act="working" title="Mark as actively working on this" aria-pressed="'+(g.workingOn?'true':'false')+'">' + (g.workingOn?'▶ Working on':'Work on this') + '</button>' : '')
+        +     (pct<100 ? '<button class="working-btn ' + (g.workingOn?'active':'') + '" type="button" data-act="working" title="Mark as actively working on this" aria-pressed="'+(g.workingOn?'true':'false')+'">' + (g.workingOn?'▶ Working on':'Work on this') + '</button>' : '')
         +   '</div>'
         + '</div>'
         // full-bleed under the row: progress without a row of its own
@@ -2064,9 +1904,8 @@
         if(act && act.dataset.act === 'working'){ e.stopPropagation(); markWorkingOn(g, !g.workingOn); touchGoal(g); save(); renderGoals(); return; }
         if(act && act.dataset.act === 'check'){
           e.stopPropagation();
-          if(isGoalLocked(g)) return; // locked goals can't be marked done until the net worth requirement is met
-          if(g.subtasks.length === 0){ g.manualDone = !g.manualDone; }
-          else { const allDone = g.subtasks.every(s=>s.done); g.subtasks.forEach(s=>{ if(s.done === allDone) setSubtaskDone(s, !allDone); }); }
+          if(goalProgress(g) < 100){ finishGoal(g); return; } // js/wall.js
+          g.manualDone = false; g.subtasks.forEach(s=> setSubtaskDone(s, false));
           touchGoal(g); save(); renderGoals(); return;
         }
         if(g.open) g.open = false;
@@ -2097,7 +1936,7 @@
         const pctEl = head.querySelector('.progress-pct');
         if(pctEl) pctEl.textContent = pct2+'%';
         let subChip = head.querySelector('.subtask-chip');
-        const chipText = g.subtasks.filter(s=>s.done).length + '/' + g.subtasks.length + ' subtasks';
+        const chipText = g.subtasks.filter(s=>s.done).length + '/' + g.subtasks.length + ' steps';
         if(subChip){ subChip.textContent = chipText; }
         else if(g.subtasks.length){
           subChip = document.createElement('span'); subChip.className='chip subtask-chip'; subChip.textContent = chipText;
@@ -2118,22 +1957,16 @@
       list.appendChild(card);
     });
 
-    const total = state.goals.length;
-    const overall = total ? Math.round(totalPct/total) : 0;
-    const lockedCount = state.goals.filter(g=>goalProgress(g)<100 && isGoalLocked(g)).length;
+    renderWall(); // js/wall.js, after the loop above has settled what is finished
+    const letgoCount = state.goals.filter(g=> g.letGoAt && goalProgress(g)<100).length;
+    const total = state.goals.length - letgoCount;
+    const lockedCount = state.goals.filter(g=>goalProgress(g)<100 && !g.letGoAt && isGoalLocked(g)).length;
     const workingCount = state.goals.filter(g=>g.workingOn && goalProgress(g)<100 && !isGoalLocked(g)).length;
     // "Unfinished" excludes locked goals — they aren't actionable until their net worth requirement is met —
     // and "working on" goals, which are counted under Working instead (the three sets are disjoint)
-    const counts = { all: total, completed: completedCount, locked: lockedCount, working: workingCount,
+    const counts = { all: total, completed: completedCount, locked: lockedCount, working: workingCount, letgo: letgoCount,
                      unfinished: total - completedCount - lockedCount - workingCount };
-    el('overallPct').textContent = overall+'%';
-    el('manaFill').style.width = overall+'%';
-    el('statTotal').textContent = counts.all;
-    el('statDone').textContent = counts.completed;
-    el('statOpen').textContent = counts.unfinished;
-    el('statLocked').textContent = counts.locked;
-    el('statWorking').textContent = counts.working;
-    renderGoalListChrome(counts); // the sheet's own filter row carries the same five numbers
+    renderGoalListChrome(counts);
     el('pfGoalsCompleted').textContent = completedCount;
     {
       const nwCcy = state.profile.netWorthCurrency || 'USD';
@@ -2171,12 +2004,6 @@
     if(openGoalModalId) renderGoalModal();
   }
 
-  // The board's counters are the way into the list. They used to toggle a filter over a list
-  // already on the page; now each one opens the sheet at its own filter, which is why they no
-  // longer carry a pressed state — the active filter is shown inside the sheet, on its pill row.
-  document.querySelectorAll('#view-goals .stat').forEach(s=>{
-    s.addEventListener('click', ()=> openGoalList(s.dataset.filter));
-  });
   el('starredFirstBtn').addEventListener('click', ()=>{
     starredFirst = !starredFirst;
     el('starredFirstBtn').classList.toggle('btn-primary', starredFirst);

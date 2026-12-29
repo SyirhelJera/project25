@@ -8,7 +8,7 @@ Project 25 is organized into tabs (left sidebar), each a self-contained tracker:
 
 | Tab | Purpose |
 |---|---|
-| **Goals** | A dashboard — the goals you're working on as a carousel (always whole cards, one step at a time: `--wc-n` in `styles.css` sets how many fit), a day-by-day completion heat map against the pinned countdown, and overall progress with five counters. Each counter opens the goal list in a sheet (filters, sorting, add field), and a carousel card opens that one goal in its own sheet. Goals carry subtasks, tiers (F/B/A/S/S+/Mythical), star/"working on" flags, target dates, per-goal color/image, AI-suggested subtasks, and a "locked until net worth X" mechanic. Drives the XP/level system. |
+| **Goals** | The wall: what you want to live, as photo cards on three shelves (Now, Next, Someday), and Memories for what you finished, each with a photo, a date and a line. A card opens the whole goal: steps with AI suggestions, tier (F/B/A/S/S+/Mythical), target date, colour, and how far your net worth is from what it needs. Sorting, filters and bulk editing live in a list sheet. Drives the XP/level system. See "The wall" below. |
 | **Habits** | Daily habit tracker with week/month grid views, streaks, a "streak restore" mechanic (3/month), optional linking to a checklist (completing the checklist auto-checks the habit), and protected-day exemptions (Settings) so a vacation/sick/event day doesn't break a streak. An expanded card also carries a stats strip (days done all-time, this month, this week, best streak, consistency, last done), and the list can be sorted by any of those — sorting is a view only, so the manual drag order is kept and restored by picking Manual order again (dragging is disabled while a sort is active). |
 | **Finance** | Six sub-tabs. *Accounts*: multi-currency accounts (savings/credit/lent/custom) with transfers between them, a net-worth-over-time trend chart, and a this-period earnings/spending-by-category breakdown. *Debts*: money you lent out and money you owe, one card per person (same look as an account card), repaid in full or in any number of small portions, with an optional link to a real account so the cash movement is logged there too. *Money Goals*: save $X by date, with logged contributions. *Wishlist*: things you want to buy — name, cost, and an optional picture per item, shown as a card grid, each with its own saved-so-far progress. *Subscriptions*: recurring costs with a monthly rollup. *Currency*: a converter with live or manual exchange rates. Feeds into net worth. |
 | **Fitness** | Weight log with a trend chart (BMI-zone shaded bands, moving average, zoomable), BMI/BMR/TDEE calculator (Mifflin-St Jeor), a calorie target derived from a target weight + pace, and a daily calorie-intake log whose **Calorie Budget Check** measures your real maintenance from intake vs. the scale — see [Calorie budget check](#calorie-budget-check), a **Food** pane that logs meals with calories and macros from one-tap presets or a search over three food databases — see [Food log](#food-log), and a **Sleep** pane: bed/wake times per night, average duration, sleep debt, bedtime consistency and an optional quality rating, charted against a nightly goal. A night is normally recorded from the quick-actions sleep toggle rather than typed, and the pane's **battery** charges as you sleep and drains across the day so you can see what a short night is costing you at 4pm — see [Sleep tracker](#sleep-tracker). |
@@ -19,7 +19,7 @@ Project 25 is organized into tabs (left sidebar), each a self-contained tracker:
 | **Time** | Three panes behind a toggle. *Clock*: a live analog dial mapped to the current 12-hour half, with an optional fasting eating-window ring and custom time blocks (Sleep, Work, Gym…) drawn as colored wedges; the sidebar carries a chip for the block you're in right now. *Countdowns*: days-remaining widgets for arbitrary dates; one can be pinned to show on the Goals page. *Calendar*: a read-only agenda of your real Google Calendar, grouped by day — see "Google Calendar" below. |
 | **Mantras** | Short phrases; one is shown (rerollable) on the Goals page each day. |
 | **Insights** | The one cross-tracker view — every other tab answers "how is *this* going", this one answers "how am I doing". It opens with the *week board* (this week ranked against every past week, see "Week board" below), then four sections of summary cards: *Today* (level/XP, habits done, dailies done, and a "needs you" count), *Trends* (net worth, weight, habit consistency and daily activity, each a headline figure with a ▲▼ delta and a 90-day sparkline), *Pipelines* (goal completion, money goals/debts/subscriptions, the job funnel, the next countdowns) and *Games* (Valorant RR — with a chip row to pick which tracked account the card reads, defaulting to whichever one the Valorant tab has selected — and TFT LP with progress toward your goal rank). Every card is a doorway: it summarises, then links into the tab that owns the data, where the real chart lives. Nothing here is a new number — each figure is read through the owning tab's own helper, so the two can never disagree. Read-only; it never writes to `state`. |
-| **Settings** | Theme (light/dark/iOS light/iOS dark), net worth display currency, protected days (vacation/sick/event — exempts Habits streaks and Checklists miss-streaks, and rings those days on the habit calendars and the Goals heat map in a configurable color), backup restore, and the **access log** — every device this dashboard has been opened on and roughly where from. See "Access log" below. |
+| **Settings** | Theme (light/dark/iOS light/iOS dark), net worth display currency, protected days (vacation/sick/event — exempts Habits streaks and Checklists miss-streaks, and rings those days on the habit calendars and the Checklists heat map in a configurable color), backup restore, and the **access log** — every device this dashboard has been opened on and roughly where from. See "Access log" below. |
 
 **Gamification layer:** completing goals and checklist items earns XP (weighted by goal tier), and so does logging in most other tabs (see [Staying power](#staying-power)). XP drives a level shown on the profile card. Net worth = a manually-entered figure + everything tracked in Finance. The Net Worth and Fitness Level rows each carry a ▲/▼ trend marker (`trendMarker()` in `js/core.js`) — net worth against the newest `netWorthHistory` point from an earlier day, fitness against the previous `weightLog` entry. Arrow direction and color are independent: rising net worth is a green ▲, but rising weight is a red ▲ and losing weight a green ▼.
 
@@ -30,7 +30,7 @@ Project 25 is organized into tabs (left sidebar), each a self-contained tracker:
 **No build step.** `index.html` loads Google Fonts, the Supabase JS SDK (CDN), `styles.css`, and then a fixed sequence of `<script>` tags from `js/` — load order matters because later files call functions/reference DOM refs defined in earlier ones:
 
 ```
-pin.js → core.js → merge.js → persistence.js → live.js → protecteddays.js → nav.js → goals.js → habits.js →
+pin.js → core.js → merge.js → persistence.js → live.js → protecteddays.js → nav.js → goals.js → wall.js → habits.js →
 countdowns.js → settings.js → subtaborder.js → backups.js → access.js → mantras.js → motivation.js → music.js →
 checklists.js → daypicture.js → scratch.js → finance.js → wishlist.js → jobs.js → fitness.js → food.js →
 valorant.js → clock.js → calendar.js → tft.js → weekboard.js → uselog.js → nextup.js →
@@ -45,7 +45,7 @@ All modules share one global `state` object (defined in `core.js`) and a handful
 - **`pin.js`** — the PIN gate (loads before everything else). Decides `owner` vs `guest` and exports `p25GateReady` / `p25IsOwner()` / `p25IsGuest()` / `p25Lock()`; see "PIN gate".
 - **`core.js`** — global `state` shape, currency constants, tiny DOM/date helper functions.
 - **`persistence.js`** — the `load()`/`save()` layer (see below); also owns the setup/offline/conflict banners.
-- **`protecteddays.js`** — the vacation/sick/event exemption list (Settings tab): `isDateProtected()`/`dateRangeOverlapsProtected()` are the boolean fast path consumed by `habits.js` (streaks) and `checklists.js` (miss-streaks); `protectedDayFor()`/`protectedDayLabel()` return the covering entry and its display name for UI that also has to *show* the exemption and say why — the habit week/month calendars and the goals heat map, which ring protected days in `var(--protected-day, var(--violet))`.
+- **`protecteddays.js`** — the vacation/sick/event exemption list (Settings tab): `isDateProtected()`/`dateRangeOverlapsProtected()` are the boolean fast path consumed by `habits.js` (streaks) and `checklists.js` (miss-streaks); `protectedDayFor()`/`protectedDayLabel()` return the covering entry and its display name for UI that also has to *show* the exemption and say why — the habit week/month calendars and the heat map, which ring protected days in `var(--protected-day, var(--violet))`.
 - **`main.js`** — `renderAll()`, theme switching, kicks off `load()`.
 - **`nav.js`** — tab switching, the phone's bottom bar and More menu (see "Phone bar"), mobile sticky-header shrink. (The hold-and-drag mobile tab switcher that used to live here is gone, and so is the quick-actions bar that later held its bottom-right corner.)
 - One file per feature area (`goals.js`, `habits.js`, `finance.js`, `fitness.js`, `food.js`, `valorant.js`, `tft.js`, `checklists.js`, `scratch.js`, `countdowns.js`, `calendar.js`, `mantras.js`, `backups.js`, `settings.js`, `access.js`, `protecteddays.js`) — each owns its own render function (e.g. `renderGoals()`) and wires its own DOM event listeners directly (no central router/dispatcher).
@@ -63,7 +63,7 @@ Every colour and font is a token at the top of `styles.css`, defined once per th
 - **Text on an accent fill is `--on-accent`, never `#fff`** (and `--on-solid` on a success/danger fill). The dark theme's accent is a pale sky blue, and white on it is 2.2:1.
 - **Depth is one light from above**, in the DEPTH block of `styles.css`. A card or button is *raised* (`background:var(--raised)`, a `var(--edge)` border, an `--elev-0`…`--elev-3` shadow), a field, track or empty cell is *sunk* (`--well`), and an accent or progress fill gets `--fill` / `--fill-run`. `--hero-glow` goes on the one card a tab is about. Shadows can't show on a black page, so in the dark themes the lit top edge and the glow behind the page do the work. `--fill` only darkens, because white text on the accent has no contrast to spare.
 - **Tabs have three shapes**: sub-tabs are underlined text (`.finance-subnav`), a switch between views of the same thing is a segmented control (`.unit-toggle`), and filters are chips.
-- **Each tab's page title follows its custom name** from Settings (`applyTabLooks()` in `js/settings.js`). Phones hide the title visually, since the open tab already shows its name in the bar, and `revealNavItem()` in `js/nav.js` scrolls that bar to the open tab.
+- **Each tab's page title follows its custom name** from Settings (`applyTabLooks()` in `js/settings.js`). Phones hide the title visually, since the open tab already shows its name in the bar (Goals keeps its own, as the head of the wall), and `revealNavItem()` in `js/nav.js` scrolls that bar to the open tab.
 
 ### Data model
 
@@ -80,6 +80,10 @@ state = {
                                        // imageUrl is a public Supabase Storage URL (uploaded via
                                        // uploadCompressedImage() in core.js), not an embedded
                                        // base64 image — keeps it off the app_data row entirely
+                                       // The wall's own fields, all optional and never defaulted (see
+                                       // "The wall"): nowAt, next, nextAt, letGoAt, askedAt,
+                                       // memoryUrl, memoryLine, doneDateKnown, small,
+                                       // requiredNetWorthCcy (absent = the display currency)
   habits: [ { id, name, completions:{date:true}, streakRestores:{monthKey:count}, ... } ],
                                        // calcStreak()/habitBrokenGapDate() (habits.js) treat any
                                        // date covered by state.protectedDays below as excused —
@@ -1192,6 +1196,24 @@ One smaller trap worth knowing: the calendar picker's chips are `.cal-chip`, del
 `#view-time .finance-subnav-btn` and strips `.active` off all of them, which would blank the chips on
 every sub-tab switch.
 
+### The wall
+
+The Goals tab (`js/wall.js`; `goals.js` still owns a goal, its sheet and the list). It used to be a dashboard of percentages and counters with the list hidden behind them. Pictures are the page now, and there is no overall percentage on purpose: a life list isn't something you finish.
+
+**Shelves are read, not stored.** `goalShelf()` works them out: *Now* is the first three goals with `workingOn` (put there by hand first, then by due date, then by progress), *Next* is the rest of those plus anything with `next`, *Someday* is every other open goal. So a fourth goal in Now pushes the last to Next, and it comes back when a place opens. Only a goal in Now can count as "nothing logged today".
+
+**A goal without a photo is a poster**: its title in big type on its own colour, or on one of eight that stays the same for that goal. Card colours are literals because each ground comes with its own ink.
+
+**Net worth is a distance, not a lock.** `goalNeed()` gives what is left and how far along you are. Nothing is blocked: you can start or finish one before the money is there. The number is read in the currency the app displays (`requiredNetWorthCcy` once edited). It used to be compared in dollars whatever you had typed. `isGoalLocked()` now only means "waiting on net worth, not started", which keeps it out of suggestions.
+
+**Finishing one opens a memory** (`goalFinished()`, `openMemory()`): a photo, the date, one line. Every way of reaching 100% by hand goes through it. Closing the sheet keeps what is in it however it is closed, and Undo is the only way out that doesn't. A level-up goes first (`closeLevelUp()` opens the memory after it). The memory's photo is `memoryUrl`, apart from the goal's own.
+
+**Memories** groups by year. A goal finished within an hour of being written down was done before the list existed, so it sits under *Before you kept dates* until you give it a date (`memDateKnown()`). *Small wins* are the F and B tiers without a photo or star, unless you moved one yourself (`small`). They keep their XP.
+
+**Letting go** (`letGoAt`) takes a goal off the wall and out of every suggestion (`isGoalParked()`) and deletes nothing: it is under *Let go* in the list, with *Bring it back*. The Sunday recap offers it for one goal a week, untouched for 21 days.
+
+The streak heat map that used to be on this tab is under the lists on Checklists, whose ticks it is drawn from.
+
 ### Week board
 
 A leaderboard for one player: this week against every past week (`js/weekboard.js`). It leads the opening popup, above Momentum, and the Insights tab. It is derived entirely from `state.dailyActivity`, so it needs no state key, no migration and no write.
@@ -1346,7 +1368,7 @@ What makes a visit easy to start, worth continuing, and worth coming back for. F
 
 **Between matches.** A Valorant match that ended in the last 15 minutes puts one daily of five minutes or less above the scoreboard (`valBreakHtml()`), one per match.
 
-**Sunday recap** (`js/recap.js`). Five cards on Sunday from 5 PM, after Momentum and before the calendar, or any time from Insights → Trophies. Closing it is its only write.
+**Sunday recap** (`js/recap.js`). Five or six cards on Sunday from 5 PM, after Momentum and before the calendar, or any time from Insights → Trophies. The sixth asks about one goal nobody has touched in three weeks (see "The wall"). Closing it and answering that are its only writes.
 
 **Use log** (`js/uselog.js`). Minutes with the page visible and touched in the last two, openings, and seconds from opening to first tick, per device per day. Like the access log it never saves on its own: the day waits in `localStorage` for your next edit.
 
@@ -1378,6 +1400,8 @@ At 760px and narrower the sidebar's tab list is hidden and `#phoneBar` sits alon
 `manifest.json` + `sw.js` make the app installable. The service worker precaches the static app shell (HTML/CSS/JS/icons/fonts/supabase-js) with a network-first strategy for same-origin/navigation requests (sent with `cache:'no-cache'`, because GitHub Pages lets browsers reuse a file for ten minutes and a reload right after a deploy would otherwise pair the new `index.html` with the old `styles.css`; for the same reason every `styles.css`/`js/*.js` address in `index.html` carries `?v=N`, which is bumped together with `SHELL_CACHE`, since the browser can answer from its own cache before the worker is asked) and cache-first for cross-origin static assets — but it deliberately **never** intercepts `*.supabase.co`, `api.henrikdev.xyz`, `valorant-api.com`, YouTube (`youtube.com`/`ytimg.com`, the session-music player), the IP-geolocation hosts behind the access log (`ipwho.is`/`ipapi.co`/`get.geojs.io`), or `127.0.0.1`/`localhost` (the Valorant Local Helper) requests, so those always hit the network live instead of serving a stale cached response (this is also why `persistence.js`'s own online/offline handling sees real network state). The loopback entry matters more than it looks: the helper's `GET /status` heartbeat is cross-origin, so without it the connection dot could keep reporting "connected" against a server that had already been stopped.
 
 **Which version am I on?** The bottom of Settings says, e.g. "Version 98 · latest" (`renderAppVersion()` in `js/settings.js`). The number is the `?v=N` the running page was loaded with, so the bump every deploy already needs is all it takes. On opening Settings it also reads the deployed `sw.js` for the newest number and, if that is higher, offers *Reload to update*. Offline it shows the number alone. The worker never answers a request for `sw.js` itself, or a cached copy would call an old page the latest.
+
+**Uploaded photos are kept on the device** (`photoFirst()` in `sw.js`, cache `p25-photos-v1`, the newest 400). The installed iPhone app starts with an empty browser cache, so it downloaded all of them on every open: 44 photos, 3 MB, about 1 GB a month out of the free plan's 5. A photo's address is never reused, so a kept copy can't be out of date, and `deleteStorageImage()` removes it. The cache name is written in both files.
 
 ## Setup
 
@@ -1477,6 +1501,7 @@ js/
   daypicture.js                     the photo that finished days uncover, and the level bar on Checklists
   uselog.js / nextup.js / quests.js / trophies.js / focusroom.js / recap.js / reminders.js
                                     what keeps a visit going — see "Staying power" and "Reminders"
+  wall.js                           the Goals tab: shelves, posters, memories, the Sunday question
   weekboard.js                      you vs. your past weeks — the opening popup's lead and the top of Insights (read-only)
   access.js                         Settings → Data → Access log: records this visit's device + rough location, renders the list
                                      one file per feature tab

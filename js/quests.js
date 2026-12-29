@@ -28,7 +28,7 @@
       can: ()=> state.jobs.some(j=> j.status === 'prospect'), done: ()=> state.jobs.some(j=> j.status !== 'prospect' && questOnDay(j.appliedAt)),
       text: ()=> 'Send one job application', go: ()=> insGoTo('jobs') },
     subtask: { group:'goal', tab:'goals',
-      refs: ()=> state.goals.filter(g=> goalProgress(g) < 100 && !isGoalLocked(g) && g.subtasks.some(s=> !s.done)).sort((a,b)=> (a.updatedAt||0) - (b.updatedAt||0)).slice(0, 1).map(g=> g.id),
+      refs: ()=> state.goals.filter(g=> goalProgress(g) < 100 && !isGoalParked(g) && g.subtasks.some(s=> !s.done)).sort((a,b)=> (a.updatedAt||0) - (b.updatedAt||0)).slice(0, 1).map(g=> g.id),
       can: ref =>{ const g = questGoal(ref); return !!g && g.subtasks.some(s=> !s.done); },
       done: ref =>{ const g = questGoal(ref); return !!g && g.subtasks.some(s=> s.done && questOnDay(s.doneAt)); },
       text: ref => 'Finish one step of ' + questGoal(ref).title, go: ref =>{ insGoTo('goals'); afterNavPaint(()=>{ const g = questGoal(ref); if(g) openGoalModal(g); }); } },

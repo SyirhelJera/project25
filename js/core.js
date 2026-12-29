@@ -368,5 +368,6 @@
     const idx = url.indexOf(marker);
     if(idx === -1) return;
     supa.storage.from(ICONS_BUCKET).remove([url.slice(idx + marker.length)]).catch(()=>{});
+    if(window.caches) caches.open('p25-photos-v1').then(c=> c.delete(url, { ignoreVary: true })).catch(()=>{}); // sw.js keeps a copy of every photo
   }
 

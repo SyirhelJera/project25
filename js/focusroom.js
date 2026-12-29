@@ -22,7 +22,7 @@
   /* ---------- the numbers ---------- */
   const focusMinutes = test => (state.focusLog||[]).reduce((s,b)=> s + (!test || test(b) ? b.min||0 : 0), 0);
   const fmtFocusMin = m => m < 60 ? Math.round(m) + 'm' : Math.floor(m/60) + 'h ' + String(Math.round(m%60)).padStart(2,'0') + 'm';
-  const focusOpenGoals = ()=> state.goals.filter(g=> goalProgress(g) < 100 && !isGoalLocked(g));
+  const focusOpenGoals = ()=> state.goals.filter(g=> goalProgress(g) < 100 && !isGoalParked(g));
   // the goal in progress that has waited longest, or null with none
   function focusGoalPick(){
     return focusOpenGoals().filter(g=> g.workingOn).sort((a,b)=> (a.updatedAt||0) - (b.updatedAt||0))[0] || null;

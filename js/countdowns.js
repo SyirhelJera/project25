@@ -145,7 +145,7 @@
       const card = document.createElement('div'); card.className='cd-card';
       card.innerHTML = '<div class="cd-num '+(diff<0?'past':'')+'">'+(diff<0 ? 'past' : diff)+'</div>'
         + '<div class="cd-info"><div class="cd-name">'+escapeHtml(c.label)+'</div><div class="cd-date">'+fmtDate(target.getTime())+(diff>=0 ? ' · ' + diff + ' days left' : '')+'</div></div>'
-        + '<button class="pin-cd-btn '+(c.pinned?'active':'')+'" title="'+(c.pinned?'Unpin from Goals page':'Pin to Goals page')+'">📌</button>'
+        + '<button class="pin-cd-btn '+(c.pinned?'active':'')+'" title="'+(c.pinned?'Unpin from Checklists':'Pin to Checklists')+'">📌</button>'
         + '<button class="rename-btn" title="Rename">✎</button>'
         + '<button class="del-goal">Delete</button>';
       card.querySelector('.pin-cd-btn').addEventListener('click', ()=>{

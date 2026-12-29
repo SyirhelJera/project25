@@ -97,6 +97,7 @@
     if(motivation !== liveMotivation){ liveMotivation = motivation; renderMotivation(); }
     fillSettingsFields();
     renderInsights();
+    renderEngagement();
   }
 
   /* ---------- is somebody in the middle of something? ----------

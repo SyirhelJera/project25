@@ -57,21 +57,40 @@
     const now = sfxCtx.currentTime;
     const peak = ducked ? 0.22 : 0.42;
     const decay = ducked ? 0.35 : 0.55;
-    [523.25, 659.25, 783.99].forEach((freq, i)=>{
+    const own = typeof cosmeticInUse === 'function' ? cosmeticInUse('chime') : null; // js/daypicture.js
+    (own ? own.notes : [523.25, 659.25, 783.99]).forEach((freq, i)=>{
       const t = now + i*0.09;
-      sfxTone(freq, t, peak, decay);
+      sfxTone(freq, t, peak, decay, own && own.wave);
       if(!ducked) sfxTone(freq*2, t, peak*0.4, decay*0.8, 'triangle');
     });
     // A final octave-up C6 to land on, only in the loud variant — an unmistakable "done" marker
     // for when the ear is picking it out of a song rather than out of silence.
-    if(!ducked) sfxTone(1046.5, now + 0.30, 0.34, 0.75);
+    if(!ducked && !own) sfxTone(1046.5, now + 0.30, 0.34, 0.75);
   }
 
   // Checking off a single item. Deliberately short and quiet — a keystroke, not an event — so
   // completing the whole checklist still clearly outranks it. Never ducks the music.
-  function playItemTick(){
+  function playItemTick(step){
     if(!sfxOutput()) return;
-    sfxTone(987.77, sfxCtx.currentTime, 0.09, 0.09, 'triangle'); // B5
+    const f = COMBO_SCALE[Math.min(COMBO_SCALE.length, Math.max(1, step||1)) - 1];
+    sfxTone(f, sfxCtx.currentTime, 0.12, 0.16, 'triangle');
+  }
+
+  /* ---------- the combo ----------
+     Each tick plays one note higher than the last, so working through a list climbs like a scale and
+     the chime that ends it lands as the end of a tune. Skipping a task doesn't reset it, and inside a
+     Play session time doesn't either: those tasks are meant to take minutes. By hand, five quiet
+     minutes start it again.
+     It is SOUND AND MOTION ONLY. Never pay XP for it: js/merge.js (mergeExp) and the iPhone widget's
+     SQL both count exactly CHECKLIST_ITEM_EXP per tick. */
+  const COMBO_SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760]; // C major pentatonic
+  const COMBO_IDLE_MS = 5*60*1000;
+  let tickCombo = 0, tickComboAt = 0;
+  function stepCombo(done){
+    if(!done){ tickCombo = Math.max(0, tickCombo-1); return tickCombo; }
+    if(!state.playSession && Date.now() - tickComboAt > COMBO_IDLE_MS) tickCombo = 0;
+    tickComboAt = Date.now();
+    return ++tickCombo;
   }
 
   function fireConfettiBurst(){
@@ -80,7 +99,8 @@
     canvas.width = window.innerWidth; canvas.height = window.innerHeight;
     document.body.appendChild(canvas);
     const ctx = canvas.getContext('2d');
-    const colors = ['#8B5CF6','#F97316','#22C55E','#EF4444','#F5A524','#38BDF8'];
+    const own = typeof cosmeticInUse === 'function' ? cosmeticInUse('confetti') : null; // js/daypicture.js
+    const colors = own ? own.colors : ['#8B5CF6','#F97316','#22C55E','#EF4444','#F5A524','#38BDF8'];
     const originX = canvas.width/2, originY = canvas.height*0.35;
     const particles = Array.from({length:90}, ()=>{
       const angle = Math.random()*Math.PI*2;
@@ -113,7 +133,7 @@
           ctx.translate(p.x, p.y);
           ctx.rotate(p.rotation);
           ctx.fillStyle = p.color;
-          ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size*0.6);
+          if(own) drawConfettiShape(ctx, own.shape, p.size); else ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size*0.6);
           ctx.restore();
         }
       });
@@ -321,7 +341,9 @@
     // Tick for this one item — but not when it was the item that finished the checklist, since
     // the caller fires celebrateChecklistComplete() for that and the chime should own the moment.
     // Only on check: un-ticking a box is a correction, not an achievement.
-    if(done && !c.items.every(i=>i.done)) playItemTick();
+    const step = stepCombo(done);
+    if(done) noteFirstTick(); // js/uselog.js
+    if(done && !c.items.every(i=>i.done)) playItemTick(step);
     syncChecklistHabitLink(c);
     save();
     return true;
@@ -383,13 +405,15 @@
   function openPlayOverlay(fromGesture){
     if(playTimerHandle) clearInterval(playTimerHandle);
     setPlayMinimized(false);
+    if(fromGesture) tickCombo = 0;
+    setPlayFlash('');
     el('playBody').style.display = '';
     el('playComplete').style.display = 'none';
     el('playCheckpoint').style.display = 'none';
     el('playMusicSettings').style.display = 'none';
     el('playOverlay').style.display = 'flex';
     renderPlayOverlay();
-    startSessionMusic(fromGesture);
+    if(!focusHoldsMusic()) startSessionMusic(fromGesture); // js/focusroom.js has the player
     playTimerHandle = setInterval(tickPlayTimer, 1000);
   }
 
@@ -413,6 +437,10 @@
       if((c.group||'').trim().toLowerCase() !== 'dailies') return;
       c.items.forEach(it=>{ if(!it.done && !isItemLocked(it)) queue.push({ checklistId: c.id, itemId: it.id }); });
     });
+    // the task picked last night goes first (js/nextup.js)
+    const first = typeof firstMoveToday === 'function' ? firstMoveToday() : null;
+    const at = first ? queue.findIndex(q=> q.itemId === first.itemId) : -1;
+    if(at > 0) queue.unshift(queue.splice(at, 1)[0]);
     return queue;
   }
 
@@ -512,6 +540,9 @@
     shuffleBtn.style.display = shuffleCt ? '' : 'none';
     shuffleBtn.title = 'Random task — this one goes back in the pool for later ('+shuffleCt+' other'+(shuffleCt===1?'':'s')+' to pick from)';
 
+    renderPlayBest(it);
+    el('playCombo').textContent = tickCombo > 1 ? '×'+tickCombo : '';
+
     // "checkpoint" bar — how far along the checklist the *current* task belongs to is, so a
     // combined Dailies session shows progress within that sub-checklist as you jump between them
     const clDoneCt = c.items.filter(i=>i.done).length;
@@ -544,8 +575,49 @@
       if(gate) switchPlayToGate(c, it, gate);
       return;
     }
+    const record = notePlayTime(it, elapsedSec);
     renderChecklists(); renderHabits(); updateExpUI();
-    advancePlaySession(c, it, { text: it.text, elapsedSec, checklistId: c.id });
+    advancePlaySession(c, it, { text: it.text, elapsedSec, record, checklistId: c.id });
+    setPlayFlash(record ? '⚡ New best: '+fmtPlayDuration(elapsedSec) : '');
+    const combo = el('playCombo');
+    combo.classList.remove('is-pop'); void combo.offsetWidth; combo.classList.add('is-pop');
+  }
+
+  /* ---------- your best time ----------
+     Every finished Play task is timed, and the fastest one is shown beside the timer to race. The
+     entries are kept (not just the best) so that opting a task out and back in loses nothing. Under
+     PLAY_TIME_MIN_SEC is tapping through a list, not doing it, and would set a record nobody could
+     beat. `it.untimed` opts one task out: reading and stretching shouldn't be rushed. */
+  const PLAY_TIME_MIN_SEC = 10, PLAY_TIMES_CAP = 500;
+  function bestPlayTime(it){
+    const secs = (state.playTimes||[]).filter(t=> t.itemId === it.id && t.sec >= PLAY_TIME_MIN_SEC).map(t=> t.sec);
+    return secs.length ? Math.min(...secs) : null;
+  }
+  // files the time; true when it beat an earlier one. The save is the caller's next one.
+  function notePlayTime(it, sec){
+    if(it.untimed || sec < PLAY_TIME_MIN_SEC) return false;
+    const best = bestPlayTime(it);
+    if(!Array.isArray(state.playTimes)) state.playTimes = [];
+    state.playTimes.push({ id: uid(), itemId: it.id, day: localDateStr(new Date()), sec });
+    if(state.playTimes.length > PLAY_TIMES_CAP) state.playTimes = state.playTimes.slice(-PLAY_TIMES_CAP);
+    return best !== null && sec < best;
+  }
+  function renderPlayBest(it){
+    const best = bestPlayTime(it), box = el('playBest');
+    box.innerHTML = it.untimed ? '<span>Not timed</span><button type="button">Time it</button>'
+      : best === null ? '' : '<span>Best '+fmtPlayDuration(best)+'</span><button type="button">Don’t time this</button>';
+  }
+  el('playBest').addEventListener('click', e=>{
+    const refs = resolvePlaySessionRefs();
+    if(!refs || !e.target.closest('button')) return;
+    if(refs.it.untimed) delete refs.it.untimed; else refs.it.untimed = true;
+    save(); renderPlayBest(refs.it);
+  });
+  let playFlashTimer = null;
+  function setPlayFlash(text){
+    clearTimeout(playFlashTimer);
+    el('playFlash').textContent = text;
+    if(text) playFlashTimer = setTimeout(()=>{ el('playFlash').textContent = ''; }, 3200);
   }
 
   // Moves the session onto the gate item, with its own fresh timer, and redraws the card: without
@@ -715,13 +787,14 @@
     el('playCard').classList.add('is-complete');
     celebrateChecklistComplete();
     renderPlayCompleteDay();
+    if(typeof renderNextUps === 'function') renderNextUps();
     const log = (summary && summary.log) || [];
     const totalSec = (summary && summary.totalSec) || 0;
     const insights = el('playCompleteInsights');
     if(!log.length){ insights.innerHTML = ''; return; }
     insights.innerHTML = '<div class="play-insight-total">Finished in '+fmtPlayDuration(totalSec)+'</div>'
       + '<div class="play-insight-list">'
-      + log.map(entry=>'<div class="play-insight-row"><span class="play-insight-task">'+escapeHtml(entry.text)+'</span><span class="play-insight-time'+(entry.failed?' play-insight-failed':entry.skipped?' play-insight-skipped':'')+'">'+(entry.failed?'🚫 Failed':entry.skipped?'⏭ Skipped':fmtPlayDuration(entry.elapsedSec))+'</span></div>').join('')
+      + log.map(entry=>'<div class="play-insight-row"><span class="play-insight-task">'+escapeHtml(entry.text)+'</span><span class="play-insight-time'+(entry.failed?' play-insight-failed':entry.skipped?' play-insight-skipped':'')+'">'+(entry.failed?'🚫 Failed':entry.skipped?'⏭ Skipped':(entry.record?'⚡ ':'')+fmtPlayDuration(entry.elapsedSec))+'</span></div>').join('')
       + '</div>';
   }
 
@@ -740,7 +813,7 @@
     const insights = el('playCheckpointInsights');
     insights.innerHTML = '<div class="play-insight-total">'+doneCt+' of '+entries.length+' tasks done · '+fmtPlayDuration(totalSec||0)+'</div>'
       + '<div class="play-insight-list">'
-      + entries.map(entry=>'<div class="play-insight-row"><span class="play-insight-task">'+escapeHtml(entry.text)+'</span><span class="play-insight-time'+(entry.failed?' play-insight-failed':entry.skipped?' play-insight-skipped':'')+'">'+(entry.failed?'🚫 Failed':entry.skipped?'⏭ Skipped':fmtPlayDuration(entry.elapsedSec))+'</span></div>').join('')
+      + entries.map(entry=>'<div class="play-insight-row"><span class="play-insight-task">'+escapeHtml(entry.text)+'</span><span class="play-insight-time'+(entry.failed?' play-insight-failed':entry.skipped?' play-insight-skipped':'')+'">'+(entry.failed?'🚫 Failed':entry.skipped?'⏭ Skipped':(entry.record?'⚡ ':'')+fmtPlayDuration(entry.elapsedSec))+'</span></div>').join('')
       + '</div>';
   }
 
@@ -767,8 +840,9 @@
     save();
     setPlayMinimized(false);
     // the music belongs to the session, not the page — it must not outlive the overlay
-    stopSessionMusic();
+    if(!focusHoldsMusic()) stopSessionMusic();
     el('playOverlay').style.display = 'none';
+    releasePopups('play', dialogOpen()); // the calendar popup a session was started ahead of
   }
 
   // On startup, reopen the overlay on whatever task was in progress when the app was last
@@ -902,6 +976,7 @@
     }
     // with a day picture chosen the headline is the next piece, and the count goes under it
     const pic = renderDayPicCard(done, total, !!next);
+    if(!next) nextTxt = ''; // js/nextup.js says what's next, under the picture
     if(pic && done===total) nextTxt = ''; // "See you tomorrow" is what made a finished day feel gone
     el('checklistTodayCount').textContent = pic ? pic.title : done===total ? 'All '+total+' dailies done' : done+' of '+total+' dailies done';
     el('checklistTodaySub').textContent = pic ? pic.count : '';
@@ -911,6 +986,7 @@
     const btn = el('checklistStartBtn');
     btn.style.display = next ? '' : 'none';
     btn.textContent = done ? 'Continue' : 'Start';
+    if(typeof renderNextUps === 'function') renderNextUps();
   }
   el('checklistStartBtn').addEventListener('click', ()=> startDailiesPlaySession());
 

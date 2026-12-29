@@ -5,7 +5,7 @@
    this worker deliberately leaves supabase.co requests alone so load()/save()
    see real network failures instead of a stale cached API response.
 ------------------------------------------------- */
-const SHELL_CACHE = 'p25-shell-v106';
+const SHELL_CACHE = 'p25-shell-v107';
 // Bumped to v2 alongside adding pinimg.com to LIVE_DATA_HOSTS below: the activate handler
 // deletes every cache not in CURRENT_CACHES, so renaming this is what reclaims the Pinterest
 // images an earlier build had already written into it.
@@ -54,6 +54,13 @@ const SHELL_ASSETS = [
   './js/tft.js',
   './js/board.js',
   './js/weekboard.js',
+  './js/uselog.js',
+  './js/nextup.js',
+  './js/quests.js',
+  './js/trophies.js',
+  './js/focusroom.js',
+  './js/recap.js',
+  './js/reminders.js',
   './js/insights.js',
   './js/main.js',
   './favicon.ico',
@@ -138,6 +145,24 @@ self.addEventListener('fetch', (event) => {
   // Cross-origin static assets (fonts, supabase-js CDN): cache-first, since
   // they're effectively immutable and this keeps things fast + reliable offline.
   event.respondWith(cacheFirst(req, RUNTIME_CACHE));
+});
+
+/* ---------- reminders ----------
+   Sent by supabase/functions/push-reminders, switched on in js/reminders.js. Every push must show a
+   notification: iOS drops the subscription of an app that receives one silently. */
+self.addEventListener('push', (event) => {
+  let m = {};
+  try { m = event.data.json(); } catch (e) { /* shown with the defaults below */ }
+  const show = self.registration.showNotification(m.title || 'Project 25', {
+    body: m.body || 'Your dailies are waiting.', tag: 'p25-day', icon: './icons/icon-192.png',
+  });
+  const count = Number.isInteger(m.left) && self.navigator.setAppBadge ? self.navigator.setAppBadge(m.left).catch(() => {}) : null;
+  event.waitUntil(Promise.all([show, count]));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((open) =>
+    open.length ? open[0].focus() : self.clients.openWindow('./index.html')));
 });
 
 async function networkFirst(req, cacheName, fallbackUrl) {

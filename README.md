@@ -23,7 +23,7 @@ Project 25 is organized into tabs (left sidebar), each a self-contained tracker:
 | **Insights** | The one cross-tracker view — every other tab answers "how is *this* going", this one answers "how am I doing". It opens with the *week board* (this week ranked against every past week, see "Week board" below), then four sections of summary cards: *Today* (level/XP, habits done, dailies done, and a "needs you" count), *Trends* (net worth, weight, habit consistency and daily activity, each a headline figure with a ▲▼ delta and a 90-day sparkline), *Pipelines* (goal completion, money goals/debts/subscriptions, the job funnel, the next countdowns) and *Games* (Valorant RR — with a chip row to pick which tracked account the card reads, defaulting to whichever one the Valorant tab has selected — and TFT LP with progress toward your goal rank). Every card is a doorway: it summarises, then links into the tab that owns the data, where the real chart lives. Nothing here is a new number — each figure is read through the owning tab's own helper, so the two can never disagree. Read-only; it never writes to `state`. |
 | **Settings** | Theme (light/dark/iOS light/iOS dark), net worth display currency, protected days (vacation/sick/event — exempts Habits streaks and Checklists miss-streaks, and rings those days on the habit calendars and the Goals heat map in a configurable color), backup restore, and the **access log** — every device this dashboard has been opened on and roughly where from. See "Access log" below. |
 
-**Gamification layer:** completing goals and checklist items earns XP (weighted by goal tier) that drives a level shown on the profile card. Net worth = a manually-entered figure + everything tracked in Finance. The Net Worth and Fitness Level rows each carry a ▲/▼ trend marker (`trendMarker()` in `js/core.js`) — net worth against the newest `netWorthHistory` point from an earlier day, fitness against the previous `weightLog` entry. Arrow direction and color are independent: rising net worth is a green ▲, but rising weight is a red ▲ and losing weight a green ▼.
+**Gamification layer:** completing goals and checklist items earns XP (weighted by goal tier), and so does logging in most other tabs (see [Staying power](#staying-power)). XP drives a level shown on the profile card. Net worth = a manually-entered figure + everything tracked in Finance. The Net Worth and Fitness Level rows each carry a ▲/▼ trend marker (`trendMarker()` in `js/core.js`) — net worth against the newest `netWorthHistory` point from an earlier day, fitness against the previous `weightLog` entry. Arrow direction and color are independent: rising net worth is a green ▲, but rising weight is a red ▲ and losing weight a green ▼.
 
 ## Architecture
 
@@ -35,7 +35,8 @@ Project 25 is organized into tabs (left sidebar), each a self-contained tracker:
 pin.js → core.js → merge.js → persistence.js → live.js → protecteddays.js → nav.js → goals.js → habits.js →
 countdowns.js → settings.js → subtaborder.js → backups.js → access.js → mantras.js → motivation.js → music.js →
 checklists.js → daypicture.js → notes.js → scratch.js → finance.js → wishlist.js → jobs.js → fitness.js → food.js →
-valorant.js → clock.js → calendar.js → tft.js → board.js → weekboard.js → insights.js → main.js
+valorant.js → clock.js → calendar.js → tft.js → board.js → weekboard.js → uselog.js → nextup.js →
+quests.js → trophies.js → focusroom.js → recap.js → reminders.js → insights.js → main.js
 ```
 
 `pin.js` is first and is the exception to the rule above — it depends on nothing, not even `el()`, because it is the PIN gate and no change to this order may be able to leave the door open (see "PIN gate"). Its `<script>` tag is also the only one not at the end of the body: it sits directly under the gate markup at the top. `tft.js` sits after `valorant.js` on purpose: it owns `showGameSubTab()`, which calls `renderValorant()` and `syncValLivePolling()`. The same list is precached by hand in `sw.js` — a name missing there installs fine and then boots offline with that tab's render function undefined, so the two must be edited together (and `SHELL_CACHE` bumped).
@@ -131,6 +132,8 @@ state = {
                                        // overlaps a protected day (see state.protectedDays below
                                        // and resetPeriodRange() in checklists.js)
   checklistExp: number,               // running XP total from checklist items (survives resets)
+  xpFrom, playTimes, quests, questDays, trophiesSeen, cosmetics, photoCards, focusLog, firstMove,
+  useLog, recapSeen,                   // see "Staying power"; shapes are in core.js
   dayPictures: [ {id,goalId,title,url,from,doneOn?} ],
                                        // oldest first; the last without doneOn is being uncovered.
                                        // Pieces aren't stored: see "Day picture"
@@ -585,7 +588,7 @@ Key mechanics in this layer:
 
 ### Supabase backend
 
-Six Edge Functions (`supabase/functions/`), called via `supabase.functions.invoke(...)` so secrets never reach the browser:
+Seven Edge Functions (`supabase/functions/`), called via `supabase.functions.invoke(...)` so secrets never reach the browser:
 
 - **`manage-backups`** — lets the client list/restore daily backups from a private Storage bucket (`backups`) without ever exposing the `service_role` key to the browser. Read-only from the client's perspective.
 - **`suggest-subtasks`** — proxies "suggest subtasks for this goal" to the Anthropic API (`claude-haiku-4-5`) using a server-side `ANTHROPIC_API_KEY` secret, with a shared daily call cap (`ai_usage` table, 30/day) and a 300-token cap per call.
@@ -1358,6 +1361,54 @@ The dailies reset every morning, and the Checklists tab used to show nothing els
 - **A day finished from the iPhone widget** never reached `dailyActivity` if the app stayed shut. `settleOutgoingDailies()` (`js/checklists.js`) files it from the ticks still on the lists just before the reset. It only raises a record, and it corrects the heat map and week board too.
 - **The photo is the goal's own URL**, so `deleteStorageImage()` leaves a file alone while a day picture uses it.
 
+### Staying power
+
+What makes a visit easy to start, worth continuing, and worth coming back for. Four rules hold all of it together.
+
+- **Nothing earned is ever taken back.** No piece closes, no level decays, no new streak that dies overnight. The day picture was built on that rule and everything here keeps it.
+- **Derived, not banked.** XP from other tabs, gold pieces, unlocks and trophies are all counted from records that already exist, so two devices can't disagree, undoing something undoes its reward, and `js/merge.js` has no new total to add up.
+- **A celebration belongs to the tap that earned it.** `rewardCheck()` (`js/trophies.js`) runs after a save made on this device and compares with what it last saw. `renderEngagement()`, called by `renderAll()` and `drawSharedLive()`, only re-takes that picture. It never saves.
+- **It has to do some good.** *Is it working?* in Insights puts perfect days first and time in the app second. Anything that raises the second while the first falls should go.
+
+**Starting.** The opening popup leads with a button that starts the dailies and says what they are worth (`openStartHtml()`, `js/nextup.js`). `holdPopups()` / `releasePopups()` in `js/goals.js` keep the calendar popup back until that session ends. A rank more than four dailies away isn't mentioned; the first task is named instead.
+
+**What's next** (`js/nextup.js`). Any element with `data-next-up` gets one suggestion and *Done for today*: the finish screen, today's card once the dailies are done, the day picture when a piece opens, a finished focus block, the recap. `nextUpFind()` takes the first that applies: a daily, a goal in progress not touched today, a goal one step from done, a weigh-in or food log you normally keep, a waiting job prospect, 25 minutes of focus. One you take is watched until it's done, then the next is offered where you are. *Done for today* asks for tomorrow's first task (`state.firstMove`), which goes to the front of `buildDailiesQueue()` that day. **Past the bedtime goal that question is all it offers.**
+
+**The combo** (`stepCombo()`, `js/checklists.js`) plays each tick a note higher than the last. Skipping doesn't reset it. **It pays no XP, on purpose**: `mergeExp()` and the iPhone widget's SQL both count exactly 1 per tick.
+
+**Best times** (`state.playTimes`, capped at 500). Every finished Play task is timed and its best is shown beside the timer. Under 10 seconds is tapping, not doing, and isn't filed. *Don't time this* sets `untimed` on the task.
+
+**Levels** cost 100 XP plus 15 for each level already gained (`levelInfo()` and its inverse `levelFloorExp()`: change them together). It was 25% more each time, which put two months between levels 10 and 11.
+
+**XP from every tab** (`activityByDay()`, `js/goals.js`), with a limit per day: weigh-in 2, a day with foods 2, money goal contribution 3, application sent 5 (three a day), goal step 3 (three a day), focus 1 per 5 minutes (24 a day), all three quests 10. Only from `state.xpFrom` on, the day this first ran, or years of old records would pay out at once. A goal step needs its `doneAt`, so every tick of one goes through `setSubtaskDone()`; an application needs `appliedAt`, set when a prospect becomes applied.
+
+**Gold pieces** (`js/daypicture.js`). Six of each picture's 30 pieces are gold, chosen from its `id`. Nothing marks one before it opens. The Nth one found, over all pictures, is worth `goldRewardAt(N)`: an accent colour, a chime or a confetti style to switch on in the picture's sheet, and every third one a photo from Motivation, never from a collection behind a PIN. An accent is written over the theme's four accent tokens on `<body>`, so a new one needs a light and a dark set that pass 4.5:1.
+
+**Quests** (`js/quests.js`). Three a day, seeded by the date, from kinds you actually use. They complete by doing the thing. `recordQuestDay()` files the day from `save()`. One swap a day.
+
+**Trophies** (`js/trophies.js`). Twenty-nine, on Insights, led by the three closest. `state.trophiesSeen` keeps the day each was won, or `'earlier'`, and keeps it on the shelf.
+
+**Focus room** (`js/focusroom.js`). One goal, 25, 50 or 90 minutes, the goal's photo sharpening as they pass, then a five-minute break with one short daily. The running block lives in this device's `localStorage`, the finished one in `state.focusLog`; the block's id is the record's, so a block that ran out while the app was shut is filed once. *Hide* turns the room into a pill. `#playMusic` is moved into the room while a block runs and back afterwards, always before the player is created, since moving an iframe reloads it.
+
+**Between matches.** A Valorant match that ended in the last 15 minutes puts one daily of five minutes or less above the scoreboard (`valBreakHtml()`), one per match.
+
+**Sunday recap** (`js/recap.js`). Five cards on Sunday from 5 PM, after Momentum and before the calendar, or any time from Insights → Trophies. Closing it is its only write.
+
+**Use log** (`js/uselog.js`). Minutes with the page visible and touched in the last two, openings, and seconds from opening to first tick, per device per day. Like the access log it never saves on its own: the day waits in `localStorage` for your next edit.
+
+### Reminders
+
+Settings → Tracking → **Reminders**: at most two notifications a day, plus the number of dailies left on the app's icon. The morning one names the piece the day opens and the first task. The evening one is sent only while three or fewer dailies are left. Nothing on protected days, past the bedtime goal, or once the day is done. They show on a locked screen, so they only ever name a task.
+
+`supabase/functions/push-reminders` sends them, because the app is closed when it matters: `message.mjs` decides (**its rules are copies of the app's**, so change both), `webpush.mjs` encrypts and signs with WebCrypto alone. `node scripts/reminders-check.mjs` tests both. Subscriptions are in `public.push_subscriptions`, which has row level security and no policy, so no browser can read it; the shared row would have given them to anyone with the link. Turning reminders on is open to anyone who can reach the function, as the rest of the backend is, so it takes ten devices at most and posts only to the four real push services.
+
+An iPhone needs iOS 16.4 and the app added to the Home Screen. **Setup, once:**
+
+1. `node scripts/push-keys.mjs you@example.com`, then run the `supabase secrets set …` line it prints.
+2. `supabase functions deploy push-reminders`
+3. Run the three `vault.create_secret` lines at the bottom of `supabase/setup-push-reminders.sql` with your own values, then the rest of the file.
+4. Turn it on in Settings on each device, and press *Send a test*.
+
 ### Phone bar
 
 At 760px and narrower the sidebar's tab list is hidden and `#phoneBar` sits along the bottom edge: four tabs and **More**, which opens `#moreSheet` with every other tab, named and grouped. The four are chosen in Settings → Navigation → *Phone bar* (`state.barTabs`); one that is hidden from the navbar is replaced by the next tab in line. Badges are dots on the bar and numbers under More, where More's own dot says to look, and a tab opened from More shows its page heading, since nothing else on screen names it.
@@ -1471,6 +1522,8 @@ js/
   checklists.js / notes.js / countdowns.js / mantras.js / backups.js / settings.js
   insights.js
   daypicture.js                     the photo that finished days uncover, and the level bar on Checklists
+  uselog.js / nextup.js / quests.js / trophies.js / focusroom.js / recap.js / reminders.js
+                                    what keeps a visit going — see "Staying power" and "Reminders"
   weekboard.js                      you vs. your past weeks — the opening popup's lead and the top of Insights (read-only)
   access.js                         Settings → Data → Access log: records this visit's device + rough location, renders the list
                                      one file per feature tab
@@ -1480,9 +1533,12 @@ supabase/functions/
   upload-fitness-photo/             uploads a Fitness progress photo to Google Drive
   upload-resume/                    uploads a Jobs-tab resume PDF to Google Drive ("Uploaded Resumes" folder)
   google-calendar/                  read-only Google Calendar agenda for the Time tab (server-side OAuth refresh token)
+  push-reminders/                   the app's two daily notifications, on a schedule (see "Reminders")
   pinterest-feed/                   merges a Pinterest profile's public pins — pidgets JSON first, RSS as fallback, profile + every board (for Motivation's Pinterest collections); also discovers board slugs and resolves mp4 URLs for video pins
 scripts/serve.mjs                   `node scripts/serve.mjs` → serves the app at http://localhost:8025 (loopback, no install); needed for session music, which YouTube won't embed into a file:// page
 scripts/check.mjs                   `node scripts/check.mjs` → checks the hand-synced lists, ids and version number agree
+scripts/reminders-check.mjs         `node scripts/reminders-check.mjs` → tests what reminders say and how they are encrypted
+scripts/push-keys.mjs               run once → the secrets the push-reminders function needs
 scripts/google-calendar-token.mjs   run LOCALLY once → the calendar.readonly refresh token (loopback OAuth, no install)
 scripts/backup-supabase.sh          daily snapshot → Supabase Storage
 scripts/valorant-lib.mjs            shared, dependency-free helpers (sessions, Supabase writes, the storefront + owned-skins fetch)
@@ -1519,6 +1575,7 @@ scripts/.valorant-widget-cache/     gitignored — downloaded skin art for the w
 scripts/.valorant-widget.log        gitignored — widget errors, appended (WinForms swallows them otherwise)
 supabase/setup-valorant-notify.sql  run once — adds the read-only RPC the wishlist-match notification uses
 supabase/setup-valorant-inventory.sql  run once — adds the RPCs the "Check Owned Skins" button uses
+supabase/setup-push-reminders.sql   run once — the subscriptions table and the schedule behind Reminders
 supabase/setup-checklist-item-done.sql  run once — adds the RPC the iPhone "25 Dailies" widget ticks one checklist item with
 .github/workflows/backup-supabase.yml   cron trigger for the backup script
 ```

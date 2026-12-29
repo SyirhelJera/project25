@@ -127,6 +127,12 @@ test('a TFT game imported on both devices is one game', () => {
   const m = merge({ tft: { entries: [] } }, (o) => { o.tft.entries.push({ id: 'o1', srcKey: 'g', lp: 1 }); }, (t) => { t.tft.entries.push({ id: 't1', srcKey: 'g', lp: 1 }, { id: 't2', srcKey: 'h', lp: 2 }); });
   eq(m.doc.tft.entries.map((e) => e.srcKey), ['g', 'h']); eq(m.clashes, []);
 });
+test('engagement records: both devices kept, and nobody is asked', () => {
+  const m = merge({ xpFrom: '2026-01-01', focusLog: [], playTimes: [], quests: null, trophiesSeen: {}, cosmetics: { accent: '' }, useLog: { d: { a: { ms: 1 } } } },
+    (o) => { o.focusLog.push({ id: 'f1', min: 25 }); o.quests = { day: 'd', picks: [{ kind: 'weigh', ref: '' }] }; o.trophiesSeen.x = 'earlier'; o.cosmetics.accent = 'rose'; o.useLog.d.a.ms = 5; },
+    (t) => { t.focusLog.push({ id: 'f2', min: 50 }); t.quests = { day: 'd', picks: [{ kind: 'save', ref: 'm' }] }; t.trophiesSeen.x = 'd'; t.cosmetics.accent = 'plum'; t.useLog.d.b = { ms: 9 }; });
+  eq(m.doc.focusLog.map((x) => x.id).sort(), ['f1', 'f2']); eq(m.doc.useLog.d, { a: { ms: 5 }, b: { ms: 9 } }); eq(m.clashes, []);
+});
 test('VOD taps on both devices add up', () => {
   const m = merge({ valorant: { vod: { mistakes: [{ id: 'm', days: { d: 2 } }] } } }, (o) => { o.valorant.vod.mistakes[0].days.d = 3; }, (t) => { t.valorant.vod.mistakes[0].days.d = 3; t.valorant.vod.mistakes.push({ id: 'n', days: {} }); });
   eq(m.doc.valorant.vod.mistakes[0].days.d, 4);

@@ -6998,6 +6998,174 @@
   .circ-chart-wrap{width:100%;}
   .circ-chart-wrap svg{display:block;width:100%;height:auto;}
 
+  /* ==================== STAYING POWER ====================
+     What's next, quests, trophies, gold pieces, the Focus room and the recap. README, same name. */
+
+  /* the finish of a tick: the combo beside the count, and a new best over the next task */
+  .play-combo{display:inline-block;min-width:2ch;color:var(--violet-dark);font-size:13px;font-variant-numeric:tabular-nums;}
+  .play-combo.is-pop{animation:comboPop .3s cubic-bezier(.2,1.6,.4,1);}
+  @keyframes comboPop{from{transform:scale(1.7);}to{transform:none;}}
+  .play-flash{min-height:20px;margin:-10px 0 6px;font-size:13px;font-weight:700;color:var(--success);}
+  .play-best{display:flex;justify-content:center;align-items:center;gap:10px;min-height:20px;margin:-18px 0 20px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;}
+  .play-best button,.quest-swap{border:none;background:none;padding:6px 0;font:inherit;font-size:13px;font-weight:600;color:var(--subtle);text-decoration:underline;text-underline-offset:3px;cursor:pointer;}
+  .play-overlay.minimized .play-best,.play-overlay.minimized .play-flash{display:none;}
+
+  .open-first{margin:0 0 8px;font-size:14px;color:var(--muted);}
+  .open-first b{color:var(--text);}
+  .open-start{width:100%;min-height:48px;margin-bottom:14px;font-size:15px;}
+  .mom-pop-card>.open-start{flex:none;}
+
+  .next-up:empty{display:none;}
+  .next-up{margin-top:16px;padding-top:14px;border-top:1px solid var(--border);text-align:left;}
+  .next-up-lbl{font-size:13px;color:var(--muted);}
+  .next-up-title{display:block;margin-top:2px;font-family:var(--font-display);font-size:17px;font-weight:700;line-height:1.3;color:var(--text);overflow-wrap:anywhere;}
+  .next-up-sub{margin-top:2px;font-size:13px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere;}
+  .next-up-acts{display:flex;gap:8px;margin-top:12px;}
+  .next-up-acts .btn,.chk-today .next-up .btn{flex:1 1 0;min-height:44px;padding:0 12px;}
+  .next-up-choices{display:grid;gap:8px;margin-top:10px;}
+  .next-up-choices .btn{min-height:44px;padding:8px 14px;justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere;}
+  .recap .next-up{margin-top:auto;padding-top:12px;}
+
+  .quests{background:var(--raised);border:1px solid var(--edge);border-radius:14px;box-shadow:var(--elev-1);padding:14px 16px 6px;margin-bottom:14px;}
+  .quests-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;}
+  .quests-head b{font-size:15px;font-weight:700;color:var(--text);}
+  .quests-head span{font-size:13px;color:var(--muted);text-align:right;}
+  .quests ul{list-style:none;margin:6px 0 0;padding:0;}
+  .quests li{display:flex;align-items:center;gap:10px;}
+  .quests li+li{border-top:1px solid var(--border);}
+  .quest-go{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:46px;padding:8px 0;border:none;background:none;font:inherit;font-size:14px;font-weight:500;text-align:left;color:var(--text);cursor:pointer;overflow-wrap:anywhere;}
+  .quest-go span{min-width:0;}
+  .quest-go .chk-ring{flex:none;}
+  .quest-go:disabled{cursor:default;color:var(--muted);}
+  .quest-go:focus-visible,.quest-swap:focus-visible,.gold-chip:focus-visible,.focus-lens button:focus-visible{outline:2px solid var(--violet);outline-offset:2px;border-radius:8px;}
+  .quest-swap{flex:none;min-height:44px;}
+  .quest-swap:disabled{text-decoration:none;cursor:default;}
+
+  /* gold pieces: a ring round an open one, never a hint on a closed one */
+  .day-pic-covers i.is-open.is-gold{visibility:visible;background:none;box-shadow:inset 0 0 0 2px var(--gold);}
+  .gold-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-top:12px;padding:10px 12px;border-radius:10px;border:1px solid var(--gold);background:color-mix(in srgb,var(--gold) 12%,var(--surface));text-align:left;font-size:13px;line-height:1.4;color:var(--text);}
+  .gold-line span{flex:1 1 150px;}
+  .gold-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+  .gold-chip{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 14px;border-radius:12px;border:1px solid var(--border);background:var(--surface);font:inherit;font-size:13px;color:var(--text);cursor:pointer;}
+  .gold-chip span{color:var(--muted);}
+  .gold-chip i{width:14px;height:14px;border-radius:50%;}
+  .gold-chip[aria-pressed="true"]{border-color:var(--violet);background:var(--violet-pale);}
+  .gold-chip[aria-pressed="true"] span{color:var(--violet-dark);font-weight:600;}
+  .lvl-strip-note{margin:0 0 8px;font-size:13px;line-height:1.4;color:var(--muted);}
+
+  .trophies{background:var(--raised);border:1px solid var(--edge);border-radius:var(--fin-r-card);box-shadow:var(--elev-1);padding:15px;}
+  .trophies-head{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;color:var(--text);}
+  .trophy-near{margin-top:12px;font-size:13px;color:var(--muted);}
+  .trophy-near span b{margin-right:8px;font-size:14px;color:var(--text);}
+  .trophy-near>i{display:block;height:6px;margin-top:6px;border-radius:999px;background:var(--surface-alt);overflow:hidden;}
+  .trophy-near>i>i{display:block;height:100%;border-radius:999px;background:var(--gold);}
+  .trophy-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:14px 10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border);}
+  .trophy{text-align:center;font-size:13px;line-height:1.35;color:var(--text);}
+  .trophy span{display:block;font-size:24px;line-height:1.3;}
+  .trophy b,.trophy small{display:block;}
+  .trophy small{font-size:12px;color:var(--muted);}
+
+  /* what you just earned. Over the sheets and the Play card, under the level-up popup (1400) */
+  .earn-stack{position:fixed;z-index:1300;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);width:min(400px,calc(100vw - 28px));pointer-events:none;}
+  .earn-card{pointer-events:auto;display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--raised);box-shadow:0 0 0 1px var(--edge),var(--elev-3);animation:earnIn .28s cubic-bezier(.16,1,.3,1) both;cursor:pointer;}
+  @keyframes earnIn{from{opacity:0;transform:translateY(-14px);}to{opacity:1;transform:none;}}
+  .earn-ico{flex:none;width:28px;text-align:center;font-size:20px;color:var(--success);}
+  .earn-txt{flex:1;min-width:0;}
+  .earn-txt b{display:block;font-size:14px;font-weight:700;line-height:1.35;color:var(--text);overflow-wrap:anywhere;}
+  .earn-txt small{display:block;font-size:13px;color:var(--muted);}
+  .earn-card .btn{flex:none;}
+
+  /* ---- Focus room (js/focusroom.js) ----
+     Always dark, whatever the theme: it is a photo with text over it. Under the Play card and the
+     sheets (1000), so a level-up or a dialog can still come over the top. */
+  .focus-enter{width:100%;min-height:44px;margin-top:14px;}
+  @media (min-width:761px){ .focus-enter{width:auto;} }
+  #focusTopBtn{display:none;}
+  .focus-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;font-size:13px;color:var(--muted);}
+  .goal-modal-card .focus-row{padding:0 15px;}
+  .focus-row b{color:var(--text);}
+  .focus-row .btn{flex:none;}
+  body.focus-open{overflow:hidden;}
+  .focus-overlay{position:fixed;inset:0;z-index:990;overflow:hidden;background:#0A1116;color:#EEF3F6;
+    --text:#EEF3F6;--muted:#C2CED6;--subtle:#C2CED6;--border:rgba(255,255,255,.22);--surface-alt:rgba(255,255,255,.16);--surface:rgba(18,27,33,.72);--violet-dark:#EEF3F6;--gold:#FBBF24;--danger:#FFB4AE;--well:none;}
+  .focus-bg{position:absolute;inset:0;}
+  .focus-bg img{width:100%;height:100%;object-fit:cover;transform:scale(1.08);transition:filter 1s linear;}
+  .focus-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,12,16,.62),rgba(6,12,16,.72) 45%,rgba(6,12,16,.86));}
+  .focus-in{position:relative;box-sizing:border-box;height:100%;overflow-y:auto;display:flex;flex-direction:column;width:min(460px,100%);margin:0 auto;
+    padding:max(16px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));}
+  .focus-top{display:flex;align-items:center;justify-content:space-between;font-size:14px;}
+  .focus-overlay .btn-ghost{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.26);color:#EEF3F6;box-shadow:none;}
+  .focus-body{margin:auto 0;padding:24px 0;text-align:center;}
+  .focus-goal{font-family:var(--font-display);font-size:24px;font-weight:700;line-height:1.25;overflow-wrap:anywhere;}
+  .focus-step{margin:8px 0 0;font-size:15px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere;}
+  .focus-time{margin:22px 0 18px;font-family:var(--font-display);font-size:clamp(64px,22vw,104px);font-weight:700;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;}
+  .focus-bar{height:6px;border-radius:999px;background:rgba(255,255,255,.2);overflow:hidden;}
+  .focus-bar i{display:block;height:100%;width:0;border-radius:999px;background:var(--gold);}
+  .focus-xp{margin-top:10px;font-size:14px;color:var(--muted);}
+  .focus-acts{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:24px;}
+  .focus-acts .btn{min-height:46px;padding:0 20px;}
+  .focus-start{width:100%;font-size:16px;}
+  .focus-pick span{display:block;margin-bottom:8px;font-size:15px;}
+  .focus-pick select{width:100%;min-height:48px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.26);background:#17222A;color:#EEF3F6;font:inherit;font-size:16px;}
+  .focus-lens{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px;}
+  .focus-lens button{min-height:72px;border-radius:14px;border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.08);color:#EEF3F6;font:inherit;font-size:13px;cursor:pointer;}
+  .focus-lens b{display:block;font-family:var(--font-display);font-size:24px;}
+  .focus-lens button[aria-pressed="true"]{border-color:#FBBF24;background:rgba(251,191,36,.18);}
+  .focus-daily{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.1);text-align:left;font-size:14px;}
+  .focus-mantra{margin:0;font-size:17px;line-height:1.5;}
+  #focusMusicSlot .play-music{margin-top:0;}
+  .focus-overlay .next-up{padding:14px;border:0;border-radius:14px;background:rgba(10,17,22,.6);}
+  /* hidden: a pill with the time, and the app back */
+  .focus-overlay.is-min{inset:auto;right:16px;bottom:calc(16px + var(--bar-h));width:auto;border-radius:999px;cursor:pointer;box-shadow:var(--elev-3);}
+  .focus-overlay.is-min .focus-in{width:auto;padding:0;overflow:visible;}
+  .focus-overlay.is-min :is(.focus-bg,.focus-top,.focus-goal,.focus-step,.focus-bar,.focus-xp,.focus-acts,.focus-daily,.focus-mantra,.next-up,.play-music-bar,.play-music-settings){display:none;}
+  .focus-overlay.is-min .focus-body{margin:0;padding:12px 18px;}
+  .focus-overlay.is-min .focus-time{margin:0;font-size:20px;letter-spacing:0;}
+  .focus-overlay.is-min .play-music{padding:0;border:0;}
+
+  .recap{height:min(430px,calc(100dvh - 48px));}
+  .recap-strip{flex:1;min-height:0;display:flex;margin:12px -18px 0;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;outline:none;}
+  .recap-strip::-webkit-scrollbar{display:none;}
+  .recap-card{flex:0 0 100%;box-sizing:border-box;scroll-snap-align:center;display:flex;flex-direction:column;overflow-y:auto;padding:0 18px;}
+  .recap-lbl{margin-top:10px;font-size:14px;font-weight:600;color:var(--muted);}
+  .recap-big{margin-top:6px;font-family:var(--font-display);font-size:48px;font-weight:800;line-height:1.05;letter-spacing:-.03em;color:var(--violet);overflow-wrap:anywhere;}
+  .recap-card p{margin:10px 0 0;font-size:15px;line-height:1.5;color:var(--text);}
+  .recap-days{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;height:130px;margin-top:auto;}
+  .recap-days span{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;min-height:0;font-size:12px;color:var(--muted);}
+  .recap-days i{width:100%;border-radius:5px;background:var(--violet);}
+  .recap-days i.is-full{background:var(--gold);}
+  .recap-foot{flex:none;display:flex;align-items:center;justify-content:space-between;min-height:36px;margin-top:14px;}
+  .recap-dots{display:flex;gap:6px;}
+  .recap-dots i{width:7px;height:7px;border-radius:50%;background:var(--faint);}
+  .recap-dots i.is-on{background:var(--violet);}
+
+  .val-break{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-bottom:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--edge);background:var(--raised);box-shadow:var(--elev-1);font-size:14px;color:var(--text);}
+  .val-break span{flex:1 1 170px;overflow-wrap:anywhere;}
+  .remind-note:empty{display:none;}
+  .remind-note{margin:10px 0 0;}
+
+  /* the phone's top bar: Focus takes Play's place once there is nothing left to play */
+  @media (max-width:760px), (orientation:landscape) and (max-height:500px) and (min-width:560px) and (pointer:coarse){
+    #focusTopBtn{display:inline-flex;padding:6px 12px;font-size:13px;font-variant-numeric:tabular-nums;}
+    .play-overlay.minimized{bottom:calc(16px + var(--bar-h));}
+    body:has(#focusOverlay.is-min:not([style*="none"])) .play-overlay.minimized{bottom:calc(74px + var(--bar-h));}
+  }
+  @media (orientation:landscape) and (max-height:520px) and (min-width:560px){
+    .play-best{grid-column:2;grid-row:5;margin:0;flex-direction:column;gap:0;}
+    .play-flash{margin:-4px 0 2px;}
+    .focus-in{width:min(620px,100%);}
+    .focus-body{padding:8px 0;}
+    .focus-time{margin:10px 0;font-size:56px;}
+    .focus-acts{margin-top:12px;}
+    .focus-lens button{min-height:52px;}
+    .recap-big{font-size:34px;}
+    .recap-days{height:84px;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .play-combo.is-pop,.earn-card{animation:none;}
+    .focus-bg img{transition:none;}
+  }
+
   /* ==================== PHONE ON ITS SIDE ====================
      Wide, and only ~390px tall. It is past the 760px breakpoint, so it used to get the desktop
      sidebar: a quarter of the width, with most of the tabs off the bottom of it. Here the logo,
@@ -7014,7 +7182,7 @@
     .brand-name,.scratch-brand .brand-name{display:none;}
     .nav-right-group{top:auto;bottom:max(10px,calc(env(safe-area-inset-bottom) - 6px));left:var(--rail-pad);right:0;transform:none;justify-content:center;}
     .nav-clock-status{display:none !important;}
-    #playDailiesBtn{padding:6px 9px;font-size:12px;}
+    #playDailiesBtn,#focusTopBtn{padding:6px 9px;font-size:12px;}
     .phone-bar{left:var(--rail-pad);right:auto;top:50px;bottom:54px;width:68px;height:auto;padding:0;border:0;background:none;flex-direction:column;}
     .pb-item{flex:1 1 0;width:100%;max-width:none;min-height:0;gap:2px;font-size:10px;}
     .pb-ico svg{width:21px;height:21px;}

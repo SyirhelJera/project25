@@ -25,7 +25,8 @@
   }
 
   // Written by the app, not typed by anyone: whichever value wins is recomputed or refetched.
-  const MERGE_AUTO_ROOTS = ['access','dailyActivity','habitDayTasks','lastLevelSeen','playSession','focus','games','valorant','tft'];
+  const MERGE_AUTO_ROOTS = ['access','dailyActivity','habitDayTasks','lastLevelSeen','playSession','focus','games','valorant','tft',
+    'xpFrom','quests','questDays','trophiesSeen','cosmetics','photoCards','firstMove','useLog','recapSeen','levelCurve'];
   const MERGE_AUTO_KEYS = /^(open|collapsed|activeId|last[A-Z]\w*|\w+At)$/;
   const MERGE_MAX_KEYS = /^(\w+At|missStreak|skipCount|failCount|undoCount|visits|lastResetKey)$/;
   function mergeIsAuto(path){

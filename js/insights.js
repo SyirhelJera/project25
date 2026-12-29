@@ -527,8 +527,9 @@
     if(!body) return;
 
     const html = insSection('This week', [weekBoardCardHtml()], 'ins-week')   // js/weekboard.js
+      + insSection('Trophies', [trophyShelfHtml()], 'ins-week')          // js/trophies.js
       + insSection('Today', insTodayTiles(), 'ins-today')
-      + insSection('Trends', [insNetWorthCard(), insWeightCard(), insHabitConsistencyCard(), insDailyActivityCard()], 'ins-grid')
+      + insSection('Trends', [insNetWorthCard(), insWeightCard(), insHabitConsistencyCard(), insDailyActivityCard(), insUseCard()], 'ins-grid')
       + insSection('Pipelines', [insGoalsCard(), insMoneyCard(), insJobsCard(), insCountdownsCard()], 'ins-grid')
       + insSection('Games', [insValorantCard(), insTftCard()], 'ins-grid');
 
@@ -573,6 +574,7 @@
       const chip = target.closest('[data-ins-val-acct]');
       if(chip){ insPickValAccount(chip.dataset.insValAcct); return true; }
       if(target.closest('[data-wb-all]')){ toggleWeekBoardAll(); return true; }
+      if(target.closest('[data-recap-open]')){ openRecap(); return true; }
       const go = target.closest('[data-ins-go]');
       if(!go) return false;
       insGoTo(go.dataset.insGo, go.dataset.insSub || '');

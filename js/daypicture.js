@@ -43,6 +43,118 @@
     return order;
   }
 
+  /* ---------- gold pieces ----------
+     Six of a picture's 30 pieces are gold. Which ones comes from the picture's id, like the order
+     above, so every device agrees and nothing is stored; nothing on screen marks one before it opens.
+     The Nth gold piece opened, over every picture, is worth goldRewardAt(N): an accent colour, a
+     chime or a confetti style to switch on, and every third one a photo to keep. Derived from the
+     pieces, so the rule above holds here too: a missed day never takes a reward away. */
+  const GOLD_PER_PIC = 6;
+  const dayPicGoldCells = p => new Set(dayPicOrder(p.id + ':gold').slice(0, GOLD_PER_PIC));
+  function dayPicGoldOpen(p){
+    const gold = dayPicGoldCells(p);
+    return dayPicOrder(p.id).slice(0, dayPicOpenCount(p)).filter(i=> gold.has(i));
+  }
+  const goldCount = ()=> (state.dayPictures || []).reduce((n,p)=> n + dayPicGoldOpen(p).length, 0);
+
+  // accent: [accent, its strong ink, its pale wash, the ink on top of it], for light and dark themes.
+  // Checked at 4.5:1 or better: strong ink on the pale wash and on cards, and the last on the first.
+  const GOLD_REWARDS = [
+    { id:'ember',  type:'accent', name:'Ember',  light:['#B0400D','#7E2E08','#FBE6DB','#FFFFFF'], dark:['#FFA071','#FFC7AA','#47261A','#2A0F04'] },
+    { id:'forest', type:'accent', name:'Forest', light:['#1B6B45','#114A2F','#DDF1E6','#FFFFFF'], dark:['#6FD3A0','#A8E8C6','#153A2A','#04220F'] },
+    { id:'plum',   type:'accent', name:'Plum',   light:['#7A3AA8','#572879','#EFE2F8','#FFFFFF'], dark:['#C69AF0','#DFC5F8','#35214A','#1E0B30'] },
+    { id:'rose',   type:'accent', name:'Rose',   light:['#B12A5B','#7F1B40','#FBE1EA','#FFFFFF'], dark:['#F58DB0','#FBC0D3','#46202F','#33081A'] },
+    { id:'bells',   type:'chime', name:'Bells',    wave:'sine',     notes:[783.99, 1174.66, 1567.98, 2349.32] },
+    { id:'marimba', type:'chime', name:'Marimba',  wave:'triangle', notes:[392, 523.25, 392, 659.25, 783.99] },
+    { id:'arcade',  type:'chime', name:'Arcade',   wave:'square',   notes:[659.25, 783.99, 1318.51, 1046.5, 1174.66, 1567.98] },
+    { id:'dusk',    type:'chime', name:'Dusk',     wave:'sine',     notes:[440, 523.25, 659.25, 987.77] },
+    { id:'goldrain',type:'confetti', name:'Gold rain',  shape:'circle',  colors:['#F5A524','#FBBF24','#FDE68A','#B7791F'] },
+    { id:'stars',   type:'confetti', name:'Stars',      shape:'star',    colors:['#FDE68A','#A5D8FF','#FFFFFF','#C4B5FD'] },
+    { id:'petals',  type:'confetti', name:'Petals',     shape:'petal',   colors:['#F9A8D4','#FBCFE8','#F472B6','#FDA4AF'] },
+    { id:'embers',  type:'confetti', name:'Fireworks',  shape:'streak',  colors:['#F97316','#EF4444','#FACC15','#FFFFFF'] }
+  ];
+  const GOLD_TYPE_LABEL = { accent:'accent colour', chime:'finish chime', confetti:'confetti' };
+  function goldRewardAt(n){
+    if(n % 3 === 2) return { id:'gold-'+n, type:'photo', name:'A photo to keep' };
+    const k = n - Math.floor((n+1)/3), first = (state.dayPictures||[])[0];
+    const order = dayPicOrder((first ? first.id : '') + ':rewards').filter(i=> i < GOLD_REWARDS.length);
+    return k < order.length ? GOLD_REWARDS[order[k]] : { id:'gold-'+n, type:'photo', name:'A photo to keep' };
+  }
+  const goldUnlocked = ()=> Array.from({ length: goldCount() }, (_, n)=> goldRewardAt(n));
+  // the unlock switched on for one type, or null for the app's own; an un-ticked day can lock it again
+  function cosmeticInUse(type){
+    const id = (state.cosmetics || {})[type];
+    return id ? goldUnlocked().find(r=> r.id === id && r.type === type) || null : null;
+  }
+  function applyAccentReward(){
+    const r = cosmeticInUse('accent'), dark = /dark/.test(state.theme || 'light');
+    ['--violet','--violet-dark','--violet-pale','--on-accent'].forEach((v, i)=>{
+      if(r) document.body.style.setProperty(v, (dark ? r.dark : r.light)[i]);
+      else document.body.style.removeProperty(v);
+    });
+  }
+  function drawConfettiShape(ctx, shape, s){
+    ctx.beginPath();
+    if(shape === 'circle') ctx.arc(0, 0, s*0.45, 0, Math.PI*2);
+    else if(shape === 'petal') ctx.ellipse(0, 0, s*0.7, s*0.32, 0, 0, Math.PI*2);
+    else if(shape === 'streak') ctx.rect(-s, -1.2, s*2, 2.4);
+    else for(let i = 0; i < 10; i++){ // star
+      const r = i % 2 ? s*0.32 : s*0.75, a = i*Math.PI/5 - Math.PI/2;
+      ctx.lineTo(Math.cos(a)*r, Math.sin(a)*r);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+  /* The photos gold pieces are worth, picked when you are there to see it. Never from a collection
+     behind a PIN. The link is copied, because a Pinterest collection replaces its photos daily. */
+  function claimGoldPhotos(){
+    const have = new Set((state.photoCards||[]).map(c=> c.id));
+    const missing = goldUnlocked().filter(r=> r.type === 'photo' && !have.has(r.id));
+    if(!missing.length || !appCanWrite() || state.motivation.pin) return;
+    const used = new Set((state.photoCards||[]).map(c=> c.url));
+    const pool = state.motivation.categories.filter(c=> !c.pin).flatMap(c=> c.images)
+      .filter(i=> i && i.url && !i.videoUrl && !used.has(i.url));
+    let took = false;
+    missing.forEach(r=>{
+      if(!pool.length) return;
+      const [img] = pool.splice(Math.floor(Math.random()*pool.length), 1);
+      state.photoCards.push({ id: r.id, url: img.url, day: localDateStr(new Date()) }); took = true;
+    });
+    if(took) save();
+  }
+  // the newest piece, when it is a gold one: what it unlocked, and the button that switches it on
+  function goldLineHtml(p){
+    const open = dayPicOpenCount(p), cell = dayPicOrder(p.id)[open-1];
+    if(!open || !dayPicGoldCells(p).has(cell)) return '';
+    const r = goldRewardAt(goldCount()-1);
+    if(r.type === 'photo'){
+      const card = (state.photoCards||[]).find(c=> c.id === r.id);
+      return '<div class="gold-line"><b>Gold piece</b><span>' + (card ? 'A photo to keep is waiting in the picture’s sheet.' : 'It saves a photo from Motivation, once you have some there.') + '</span></div>';
+    }
+    return '<div class="gold-line"><b>Gold piece</b><span>You unlocked ' + r.name + ', a new ' + GOLD_TYPE_LABEL[r.type] + '.</span>'
+      + '<button type="button" class="btn btn-ghost btn-sm" data-cosmetic="' + r.id + '">Use it</button></div>';
+  }
+  function goldShelfHtml(){
+    const got = goldUnlocked(), looks = got.filter(r=> r.type !== 'photo');
+    const ids = new Set(got.map(r=> r.id)), photos = (state.photoCards||[]).filter(c=> ids.has(c.id));
+    return '<h3 class="day-pic-sub">Gold pieces</h3>'
+      + '<p class="day-pic-line">' + (got.length ? got.length + ' found so far. ' : '') + 'Six of every picture’s pieces are gold. You only find out when one opens.</p>'
+      + (looks.length ? '<div class="gold-chips">' + looks.map(r=>{
+          const on = state.cosmetics[r.type] === r.id;
+          return '<button type="button" class="gold-chip" data-cosmetic="' + r.id + '" aria-pressed="' + on + '">'
+            + (r.type === 'accent' ? '<i style="background:' + (/dark/.test(state.theme||'') ? r.dark : r.light)[0] + '"></i>' : '')
+            + '<b>' + r.name + '</b><span>' + (on ? 'In use' : GOLD_TYPE_LABEL[r.type]) + '</span></button>';
+        }).join('') + '</div>' : '')
+      + (photos.length ? '<div class="day-pic-grid" id="goldPhotos"></div>' : '');
+  }
+  function toggleCosmetic(id){
+    const r = GOLD_REWARDS.find(x=> x.id === id);
+    if(!r || !goldUnlocked().some(x=> x.id === id)) return;
+    state.cosmetics[r.type] = state.cosmetics[r.type] === id ? '' : id;
+    applyAccentReward(); save();
+    if(state.cosmetics[r.type] && r.type === 'chime') playCelebrateChime();
+    if(state.cosmetics[r.type] && r.type === 'confetti') fireConfettiBurst();
+  }
+
   /* Draws a picture into `host`. Skipped when nothing about it changed, since the Checklists tab
      redraws on every tick and a rebuilt <img> flickers. `reveal` lifts the newest cover on screen. */
   function drawDayPic(host, p, reveal){
@@ -50,9 +162,9 @@
     if(host.dataset.sig === sig && !reveal) return;
     host.dataset.sig = sig;
     const order = dayPicOrder(p.id), shown = new Set(order.slice(0, open));
-    const newest = open ? order[open-1] : -1;
+    const newest = open ? order[open-1] : -1, gold = dayPicGoldCells(p);
     host.innerHTML = '<img alt="" decoding="async"><span class="day-pic-covers" aria-hidden="true">'
-      + order.map((_, i)=> '<i class="' + (shown.has(i) ? (reveal && i === newest ? 'is-lifting' : 'is-open') : '') + '"></i>').join('')
+      + order.map((_, i)=> '<i class="' + (shown.has(i) ? (reveal && i === newest ? 'is-lifting' : 'is-open') + (gold.has(i) ? ' is-gold' : '') : '') + '"></i>').join('')
       + '</span>';
     host.classList.toggle('is-whole', open >= DAY_PIC_PIECES);
     host.classList.remove('is-broken');
@@ -64,14 +176,16 @@
   /* ---------- level, where the ticking happens ---------- */
   function levelStripHtml(){
     const { level, into, need } = currentLevelInfo();
-    const today = dailiesOverallProgress().done * CHECKLIST_ITEM_EXP;
+    const today = dailiesOverallProgress().done * CHECKLIST_ITEM_EXP + activityDayExp(activityByDay()[localDateStr(new Date())]);
     const pct = v => Math.max(0, Math.min(100, v/need*100)).toFixed(1);
     return '<div class="lvl-strip-row"><b>Level ' + level + '</b>'
       + (today ? '<span class="lvl-strip-today">+' + today + ' XP today</span>' : '')
       + '<span class="lvl-strip-left">' + Math.max(0, need-into) + ' XP to Level ' + (level+1) + '</span></div>'
       + '<div class="exp-track lvl-strip-track"><div class="exp-fill" style="width:' + pct(into) + '%"></div></div>';
   }
-  function renderLevelStrips(){ document.querySelectorAll('[data-level-strip]').forEach(x=>{ x.innerHTML = levelStripHtml(); }); }
+  function renderLevelStrips(){ document.querySelectorAll('[data-level-strip]').forEach(x=>{
+    x.innerHTML = (levelCurveNote && x.closest('#checklistToday') ? '<p class="lvl-strip-note">Levels cost less XP now, so yours may have jumped. Nothing was lost.</p>' : '') + levelStripHtml();
+  }); }
 
   /* ---------- the card on the Checklists tab ----------
      Returns what the card's headline should say, or null while there is no picture to talk about. */
@@ -111,7 +225,9 @@
     const host = el('playCompletePic');
     host.style.display = p ? '' : 'none';
     el('playComplete').classList.toggle('has-pic', !!p);
+    if(p) claimGoldPhotos();
     if(p) drawDayPic(host, p, true);
+    el('playGold').innerHTML = p ? goldLineHtml(p) : '';
     renderLevelStrips();
   }
 
@@ -121,6 +237,7 @@
   function openDayPicSheet(mode, reveal){
     if(dayPicOverlay.style.display === 'none') dayPicReturnFocus = document.activeElement;
     dayPicOverlay.style.display = 'flex';
+    claimGoldPhotos();
     if(mode === 'pick' || !dayPicCurrent()) drawDayPicPicker(); else drawDayPicView(reveal);
     dayPicOverlay.querySelector('.struggle-overlay-card').scrollTop = 0;
     el('dayPicClose').focus({ preventScroll:true });
@@ -139,11 +256,19 @@
       + '<p class="day-pic-line">' + (whole ? 'All ' + DAY_PIC_PIECES + ' pieces. You finished this one.'
           : (reveal ? 'Piece ' + n + ' is yours. ' : n + ' of ' + DAY_PIC_PIECES + ' pieces open. ')
             + (DAY_PIC_PIECES-n) + (DAY_PIC_PIECES-n === 1 ? ' more finished day' : ' more finished days') + ' to go.') + '</p>'
+      + (reveal ? goldLineHtml(p) : '')
       + '<div class="lvl-strip" data-level-strip></div>'
+      + (reveal ? '<div class="next-up" data-next-up="picture"></div>' : '')
       + '<button type="button" class="btn ' + (whole ? 'btn-primary' : 'btn-ghost') + ' day-pic-change" data-daypic="pick">' + (whole ? 'Choose the next picture' : 'Change picture') + '</button>'
+      + goldShelfHtml()
       + (album.length ? '<h3 class="day-pic-sub">Finished</h3><div class="day-pic-grid" id="dayPicAlbum"></div>' : '');
     drawDayPic(el('dayPicLarge'), p, reveal);
     renderLevelStrips();
+    if(reveal) renderNextUps();
+    if(el('goldPhotos')){
+      const ids = new Set(goldUnlocked().map(r=> r.id));
+      state.photoCards.filter(c=> ids.has(c.id)).reverse().forEach(c=> el('goldPhotos').appendChild(dayPicTile(c.url, fmtDate(parseLocalDateStr(c.day).getTime()), '')));
+    }
     if(album.length) album.reverse().forEach(x=> el('dayPicAlbum').appendChild(dayPicTile(x.url, x.title, x.doneOn ? fmtDate(parseLocalDateStr(x.doneOn).getTime()) : '')));
   }
   function dayPicTile(url, title, note, goalId){
@@ -206,3 +331,16 @@
     document.querySelector('.nav-item[data-tab="goals"]').click();
   });
   document.addEventListener('keydown', e=>{ if(e.key === 'Escape') closeDayPicSheet(); });
+  // the chips here and the one on the finish screen
+  document.addEventListener('click', e=>{
+    const b = e.target.closest('[data-cosmetic]');
+    if(!b) return;
+    toggleCosmetic(b.dataset.cosmetic);
+    if(b.closest('.gold-line')){ b.textContent = 'In use'; b.disabled = true; }
+    else if(dayPicCurrent()){
+      const card = dayPicOverlay.querySelector('.struggle-overlay-card'), at = card.scrollTop;
+      drawDayPicView(false); card.scrollTop = at;
+      const again = el('dayPicBody').querySelector('[data-cosmetic="' + b.dataset.cosmetic + '"]');
+      if(again) again.focus({ preventScroll:true });
+    }
+  });

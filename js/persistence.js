@@ -820,6 +820,27 @@
     if(state.mosaicColors.dayStyle !== 'number') state.mosaicColors.dayStyle = 'fill';
     state.dailyActivity = parsed.dailyActivity || {};
     state.dayPictures = Array.isArray(parsed.dayPictures) ? parsed.dayPictures.filter(p=> p && p.id && p.url && p.from) : [];
+    /* Engagement features (README, "Staying power"). xpFrom is stamped the first time this build
+       opens the data, so years of old weigh-ins don't all pay out XP at once. */
+    {
+      const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+      const list = v => Array.isArray(v) ? v.filter(x=> x && x.id) : [];
+      const isDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+      state.xpFrom = isDay(parsed.xpFrom) ? parsed.xpFrom : localDateStr(new Date());
+      state.playTimes = list(parsed.playTimes);
+      state.quests = parsed.quests && isDay(parsed.quests.day) && Array.isArray(parsed.quests.picks) ? parsed.quests : null;
+      state.questDays = obj(parsed.questDays);
+      state.trophiesSeen = obj(parsed.trophiesSeen);
+      state.cosmetics = Object.assign({ accent:'', chime:'', confetti:'' }, obj(parsed.cosmetics));
+      state.photoCards = list(parsed.photoCards);
+      state.focusLog = list(parsed.focusLog);
+      state.firstMove = parsed.firstMove && isDay(parsed.firstMove.day) ? parsed.firstMove : null;
+      state.useLog = obj(parsed.useLog);
+      state.recapSeen = isDay(parsed.recapSeen) ? parsed.recapSeen : '';
+      // the levels got cheaper once; say so once, to someone who already had XP
+      levelCurveNote = parsed.levelCurve !== 2 && (parsed.checklistExp||0) > 0;
+      state.levelCurve = 2;
+    }
     state.habitDayTasks = parsed.habitDayTasks || {};
     state.protectedDays = parsed.protectedDays || [];
     state.protectedDays.forEach(p=>{
@@ -958,12 +979,16 @@
   // to finish would then fail its own conditional update and falsely report a conflict with
   // "another device", when really it only raced itself. Chaining every call onto savePromise
   // guarantees each save sees the previous one's result before it starts.
+  let levelCurveNote = false; // this visit only: the level strip says once that levels cost less now
   let savePromise = Promise.resolve();
   let savesQueued = 0;
   function save(force){
     rollDayOver(); // before anything below is filed under today's date
     recomputeDailyActivity();
     if(typeof recordHabitDayTasks === 'function') recordHabitDayTasks();
+    if(typeof recordQuestDay === 'function') recordQuestDay();
+    if(typeof stampUseLog === 'function') stampUseLog();
+    if(typeof rewardCheckSoon === 'function') rewardCheckSoon();
     snapshotNetWorth();
     // Behind a save that is still being sent, doSave() can't mirror this edit until that one ends,
     // and the page may be closed first. An idle queue gets there within this tick on its own.
@@ -1073,7 +1098,7 @@
   // Any open dialog except the two boot popups, which only read.
   function dialogOpen(){
     return Array.from(document.querySelectorAll('[role="dialog"],[role="alertdialog"],.struggle-overlay,.play-overlay'))
-      .some(d => !d.closest('.pop-card') && d.id !== 'scratchOverlay' && d.getClientRects().length > 0);
+      .some(d => !d.closest('.pop-card') && d.id !== 'scratchOverlay' && d.id !== 'focusOverlay' && d.getClientRects().length > 0);
   }
 
   /* ---------- a page that stays open ----------
@@ -1238,6 +1263,7 @@
     Object.keys(liveRows).forEach(drawClash); // one left unanswered on an earlier visit
     startLive();
     resumePlaySessionIfAny();
+    if(typeof resumeFocusIfAny === 'function') resumeFocusIfAny();
     hideLoadScreen();
   }
 

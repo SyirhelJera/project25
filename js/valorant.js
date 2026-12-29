@@ -4206,7 +4206,7 @@
     const lobby = snap.lobby || {};
     const ended = snap.phase === 'ended';
     const final = ended && snap.final && snap.final.state === 'done' ? snap.final : null;
-    let html = '';
+    let html = ended ? valBreakHtml(snap) : '';
 
     // ---- summary strip
     html += '<div class="val-live-summary">';
@@ -4316,6 +4316,41 @@
     wrap.innerHTML = html;
     applyValTileTitles(wrap);
   }
+
+  /* ---- between matches ----
+     The wait for the next queue is time already spent looking at this panel, so a match that has just
+     ended offers one daily short enough to fit in it. One per match, none once the dailies are done,
+     and none for a match that ended a while ago: opening the panel later isn't a queue. */
+  const VAL_BREAK_MAX_MIN = 5, VAL_BREAK_WINDOW_MS = 15*60*1000;
+  const valBreak = { match:'', item:'', state:'' }; // this visit only; state: '' | 'done' | 'skipped'
+  function valBreakHtml(snap){
+    if(!appCanWrite() || !snap.endedAt || Date.now() - snap.endedAt > VAL_BREAK_WINDOW_MS) return '';
+    const key = String(snap.matchId || snap.endedAt);
+    if(valBreak.match !== key) Object.assign(valBreak, { match: key, item:'', state:'' });
+    if(valBreak.state === 'skipped') return '';
+    if(valBreak.state === 'done') return '<div class="val-break" role="status"><span><b>Done.</b> Back to the next one.</span></div>';
+    const find = id =>{ const c = state.checklists.find(x=> x.items.some(i=> i.id === id)); return c ? { c, it: c.items.find(i=> i.id === id) } : null; };
+    let pick = find(valBreak.item);
+    if(!pick || !playItemOpen(pick.c, pick.it)) // keep the same one between polls while it is still open
+      pick = buildDailiesQueue().map(q=> find(q.itemId)).find(x=> (x.it.durationMin||5) <= VAL_BREAK_MAX_MIN && playItemOpen(x.c, x.it)) || null;
+    if(!pick) return '';
+    valBreak.item = pick.it.id;
+    return '<div class="val-break"><span>Queue break: <b>' + escapeHtml(pick.it.text) + '</b>, ' + (pick.it.durationMin||5) + ' min</span>'
+      + '<button type="button" class="btn btn-primary btn-sm" data-val-break="done">Done</button>'
+      + '<button type="button" class="btn btn-ghost btn-sm" data-val-break="skipped">Not now</button></div>';
+  }
+  el('valSubtabLive').addEventListener('click', e=>{
+    const b = e.target.closest('[data-val-break]');
+    if(!b) return;
+    const c = state.checklists.find(x=> x.items.some(i=> i.id === valBreak.item));
+    if(b.dataset.valBreak === 'done' && c){
+      if(!setItemDone(c, c.items.find(i=> i.id === valBreak.item), true)) return;
+      if(c.items.every(i=> i.done)) celebrateChecklistComplete();
+      renderChecklists(); renderHabits(); updateExpUI();
+    }
+    valBreak.state = b.dataset.valBreak;
+    renderValLive();
+  });
 
   /* ---- listeners: delegated to #valSubtabLive, which renderValLive() never replaces ---- */
   el('valSubtabLive').addEventListener('click', e=>{

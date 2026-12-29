@@ -168,6 +168,7 @@
   let jobsSavePromise = Promise.resolve();
   let jobsSavesQueued = 0;
   function saveJobs(force){
+    if(typeof rewardCheckSoon === 'function') rewardCheckSoon(); // js/trophies.js
     // behind a save still being sent, mirror now: the page may close first (see save())
     if(jobsSavesQueued && jobsLoadedOk && appCanWrite()) mirrorUnsynced(JOBS_ROW_ID, OFFLINE_JOBS_CACHE_KEY, JSON.parse(liveOutgoing(JOBS_ROW_ID).text), lastKnownJobsUpdatedAt);
     jobsSavesQueued++;
@@ -792,7 +793,12 @@
 
     body.querySelectorAll('.job-status-set-btn').forEach(btn=>{
       btn.addEventListener('click', ()=>{
+        const was = j.status;
         j.status = btn.dataset.status;
+        // appliedDate is typed and starts as the day it was added; this is when it really went out,
+        // which is what the job quest and its XP go by (activityByDay(), js/goals.js)
+        if(was === 'prospect' && j.status === 'applied' && !j.appliedAt) j.appliedAt = Date.now();
+        if(j.status === 'prospect') delete j.appliedAt;
         touchJob(j); saveJobs(); renderJobs();
       });
     });

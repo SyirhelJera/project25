@@ -16,6 +16,7 @@
     // is async so it never delays first paint or hideLoadScreen()
     // Momentum first, then the calendar — maybeShowMomentumPopup() opens the gate the calendar's
     // show call waits behind (afterMomentumPopup() in js/goals.js)
+    if(typeof maybeShowRecap === 'function') maybeShowRecap(); // holds the calendar behind it, js/recap.js
     maybeShowMomentumPopup();
     maybeShowCalendarBubble();
     // logs this visit's device and (asynchronously) its rough location — see js/access.js. Same
@@ -23,6 +24,7 @@
     // no-op, so a backup restore re-rendering everything can't log the same session twice.
     recordAppAccess();
     renderInsights(); // no-op unless the Insights tab is the one on screen (see its guard)
+    renderEngagement(); // js/trophies.js
   }
 
   function applyTheme(){
@@ -32,6 +34,7 @@
     });
     applyMosaicColors();
     applyProtectedDayColor();
+    if(typeof applyAccentReward === 'function') applyAccentReward(); // an unlocked accent, js/daypicture.js
   }
 
   // pushes the user's custom mosaic dot colors (if any) into CSS custom properties on <body>;

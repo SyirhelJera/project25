@@ -197,7 +197,8 @@
   }
 
   // The popup's version: where you are, what moves you, and the rows either side of you.
-  function weekBoardPopupHtml(){
+  // `start` is the button that begins today's dailies (openStartHtml(), js/nextup.js), under the line it pays off
+  function weekBoardPopupHtml(start){
     const b = weekBoard();
     if(!b) return '';
     const me = b.rows.findIndex(r=> r.me);
@@ -206,7 +207,7 @@
     return '<section class="wb wb-pop" aria-labelledby="wbPopTitle">'
       + '<div class="wb-head"><span class="wb-title" id="wbPopTitle">You vs. your past weeks</span>'
       +   '<button type="button" class="wb-link" data-wb-open>Full board</button></div>'
-      + wbHeadlineHtml(b)
+      + wbHeadlineHtml(b) + (start || '')
       + wbListHtml(b.rows, keep)
       + '</section>';
   }

@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=106">
+<link rel="stylesheet" href="styles.css?v=107">
 </head>
 <body>
 
@@ -65,7 +65,7 @@
     </label>
   </div>
 </div>
-<script src="js/pin.js?v=106"></script>
+<script src="js/pin.js?v=107"></script>
 
 <div id="loadScreen" class="load-screen">
   <div class="load-plane-scene">
@@ -83,6 +83,8 @@
       <div class="nav-clock-status" id="navClockStatus" style="display:none;" title=""></div>
       <div class="nav-clock-status" id="navBlockStatus" style="display:none;" title=""></div>
       <button class="btn btn-primary" id="playDailiesBtn" style="display:none;">▶ Play</button>
+      <!-- takes Play's place on a phone once the dailies are done (js/focusroom.js) -->
+      <button class="btn btn-ghost" id="focusTopBtn" type="button" style="display:none;">Focus</button>
     </div>
   </div>
 
@@ -177,6 +179,7 @@
         <div class="working-carousel" id="workingCarousel"></div>
         <div class="wc-dots" id="workingDots" aria-hidden="true"></div>
       </div>
+      <button class="btn btn-ghost focus-enter" id="focusEnterBtn" type="button">Open the Focus room</button>
       <p class="g-hero-empty" id="workingCarouselEmpty" style="display:none;">Nothing in flight yet — open a goal from the counters below and tap <b>Work on this</b> to pin it up here.</p>
     </section>
 
@@ -1650,7 +1653,9 @@
       <button class="day-pic" id="dayPic" type="button" style="display:none;"></button>
       <button class="btn btn-ghost day-pic-pick" id="dayPicPick" type="button" style="display:none;"></button>
       <div class="lvl-strip" data-level-strip></div>
+      <div class="next-up" data-next-up="today"></div>
     </section>
+    <section class="quests" id="questCard" style="display:none;" aria-label="Today's quests"></section>
     <!-- one line: the full list lives in #strugglingTasksOverlay, opened by this -->
     <button class="struggle-line" id="strugglingTasksPanel" type="button" style="display:none;"><span id="strugglingTasksCount"></span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
     <div class="list-tools">
@@ -1693,7 +1698,7 @@
   <div id="playOverlay" class="play-overlay" style="display:none;">
     <div class="play-card" id="playCard">
       <div class="play-checklist-name" id="playChecklistName"></div>
-      <div class="play-progress" id="playProgress"></div>
+      <div class="play-progress"><span id="playProgress"></span> <b class="play-combo" id="playCombo" title="Tasks ticked in a row"></b></div>
       <div class="play-progress-bars" id="playProgressBars">
         <div class="play-progress-bar-row">
           <span class="play-progress-bar-lbl">This checklist</span>
@@ -1706,11 +1711,13 @@
           <span class="play-progress-bar-pct" id="playOverallProgressPct">0%</span>
         </div>
       </div>
+      <div class="play-flash" id="playFlash" role="status"></div>
       <div id="playBody">
         <div class="play-task-source" id="playTaskSource" style="display:none;"></div>
         <div class="play-task-text" id="playTaskText"></div>
         <button type="button" class="play-shuffle-btn" id="playShuffleBtn" style="display:none;">🎲 Random task</button>
         <div class="play-timer" id="playTimer">05:00</div>
+        <div class="play-best" id="playBest"></div>
         <div class="play-actions">
           <button class="play-action-btn play-btn-x" id="playXBtn" title="Exit — did not accomplish">✕</button>
           <button class="play-action-btn play-btn-skip" id="playSkipBtn" title="Skip — come back to this later">⏭</button>
@@ -1755,8 +1762,11 @@
       <div class="play-complete" id="playComplete" style="display:none;">
         <div class="play-complete-msg" id="playCompleteMsg">🎉 Checklist complete!</div>
         <div class="day-pic" id="playCompletePic" style="display:none;"></div>
+        <div id="playGold"></div>
         <div class="lvl-strip" data-level-strip></div>
         <div class="play-complete-insights" id="playCompleteInsights"></div>
+        <!-- never just Close: js/nextup.js offers one good next thing, and hides this button -->
+        <div class="next-up" data-next-up="play"></div>
         <button class="btn btn-primary" id="playCompleteCloseBtn">Close</button>
       </div>
       <!-- shown mid-session (combined Dailies sessions only) when the queue moves from one
@@ -2438,6 +2448,11 @@
     <!-- ---- Tracking ---- -->
     <div class="settab" id="settab-tracking" style="display:none;">
       <div class="set-card">
+        <div class="set-card-h">Reminders</div>
+        <div class="set-card-sub">At most two a day: one in the morning, and one in the evening if three or fewer dailies are left. They show on a locked screen, so they only ever name a task.</div>
+        <div id="remindBody"></div>
+      </div>
+      <div class="set-card">
         <div class="set-card-h">Protected days</div>
         <div class="set-card-sub">Vacation, sick, or event days here won't count against habit streaks or checklist miss-streaks. Applies to every habit and checklist automatically.</div>
         <div class="set-note-ok" id="protectedDayTodayNote" style="display:none;"></div>
@@ -3011,11 +3026,19 @@
 <!-- MOMENTUM POPUP — led by the week board (js/weekboard.js). Shown once per page load, before the calendar reminder, over the same dim
      layer (maybeShowMomentumPopup() in js/goals.js). Body-level for the #calBubbleStack reason. -->
 <div id="momPopup" class="mom-pop" style="display:none;"></div>
+<!-- the Sunday recap: after Momentum, before the calendar (js/recap.js) -->
+<div id="recapPopup" class="mom-pop" style="display:none;"></div>
 <div id="calBubbleStack" class="cal-bubble-stack" role="status" aria-live="polite"></div>
+
+<!-- small "you earned this" cards, js/trophies.js -->
+<div id="earnStack" class="earn-stack" role="status" aria-live="polite"></div>
+
+<!-- FOCUS ROOM — js/focusroom.js fills it -->
+<div id="focusOverlay" class="focus-overlay" style="display:none;" role="dialog" aria-modal="true" aria-label="Focus room"></div>
 
 <!-- LEVEL UP — celebration popup, filled and opened by showLevelUp() in js/goals.js when total
      exp crosses into a new level. Lives at body level, not inside a view, because exp comes from
-     two tabs (finishing a goal, ticking a checklist item) and it also has to sit ABOVE an open
+     most tabs (finishing a goal, ticking a checklist item, logging) and it also has to sit ABOVE an open
      goal sheet — which is where a goal usually gets its last subtask checked off. -->
 <div id="levelUpOverlay" class="levelup-overlay" style="display:none;" role="alertdialog" aria-modal="true" aria-labelledby="levelUpHeading">
   <div class="levelup-card" id="levelUpCard">
@@ -3033,47 +3056,56 @@
   </div>
 </div>
 
-<script src="js/core.js?v=106"></script>
-<script src="js/merge.js?v=106"></script>
-<script src="js/persistence.js?v=106"></script>
-<script src="js/live.js?v=106"></script>
-<script src="js/protecteddays.js?v=106"></script>
-<script src="js/nav.js?v=106"></script>
-<script src="js/goals.js?v=106"></script>
-<script src="js/habits.js?v=106"></script>
-<script src="js/countdowns.js?v=106"></script>
-<script src="js/settings.js?v=106"></script>
-<script src="js/subtaborder.js?v=106"></script>
-<script src="js/backups.js?v=106"></script>
-<script src="js/access.js?v=106"></script>
-<script src="js/mantras.js?v=106"></script>
-<script src="js/motivation.js?v=106"></script>
-<script src="js/music.js?v=106"></script>
-<script src="js/checklists.js?v=106"></script>
-<script src="js/daypicture.js?v=106"></script>
-<script src="js/notes.js?v=106"></script>
+<script src="js/core.js?v=107"></script>
+<script src="js/merge.js?v=107"></script>
+<script src="js/persistence.js?v=107"></script>
+<script src="js/live.js?v=107"></script>
+<script src="js/protecteddays.js?v=107"></script>
+<script src="js/nav.js?v=107"></script>
+<script src="js/goals.js?v=107"></script>
+<script src="js/habits.js?v=107"></script>
+<script src="js/countdowns.js?v=107"></script>
+<script src="js/settings.js?v=107"></script>
+<script src="js/subtaborder.js?v=107"></script>
+<script src="js/backups.js?v=107"></script>
+<script src="js/access.js?v=107"></script>
+<script src="js/mantras.js?v=107"></script>
+<script src="js/motivation.js?v=107"></script>
+<script src="js/music.js?v=107"></script>
+<script src="js/checklists.js?v=107"></script>
+<script src="js/daypicture.js?v=107"></script>
+<script src="js/notes.js?v=107"></script>
 <!-- the app's other free-text surface, and its fourth storage resource; not a tab, so
      nothing in renderAll() or the nav ever touches it -->
-<script src="js/scratch.js?v=106"></script>
-<script src="js/finance.js?v=106"></script>
-<script src="js/wishlist.js?v=106"></script>
-<script src="js/jobs.js?v=106"></script>
-<script src="js/fitness.js?v=106"></script>
+<script src="js/scratch.js?v=107"></script>
+<script src="js/finance.js?v=107"></script>
+<script src="js/wishlist.js?v=107"></script>
+<script src="js/jobs.js?v=107"></script>
+<script src="js/fitness.js?v=107"></script>
 <!-- the Fitness tab's Food pane; after fitness.js, whose helpers it uses -->
-<script src="js/food.js?v=106"></script>
-<script src="js/valorant.js?v=106"></script>
-<script src="js/clock.js?v=106"></script>
+<script src="js/food.js?v=107"></script>
+<script src="js/valorant.js?v=107"></script>
+<script src="js/clock.js?v=107"></script>
 <!-- the Time tab's third pane, kept next to clock.js; showTimeSubTab() in countdowns.js reveals it -->
-<script src="js/calendar.js?v=106"></script>
+<script src="js/calendar.js?v=107"></script>
 <!-- after valorant.js: showGameSubTab() calls renderValorant() and syncValLivePolling() -->
-<script src="js/tft.js?v=106"></script>
+<script src="js/tft.js?v=107"></script>
 <!-- after notes.js: the History pane renders saved answers through renderMarkdown() -->
-<script src="js/board.js?v=106"></script>
+<script src="js/board.js?v=107"></script>
 <!-- after every feature file: it reads their helpers (totalExp, calcStreak, moneyGoalSaved,
      tftSortedEntries, …) rather than re-deriving any number of its own -->
-<script src="js/weekboard.js?v=106"></script>
-<script src="js/insights.js?v=106"></script>
-<script src="js/main.js?v=106"></script>
+<script src="js/weekboard.js?v=107"></script>
+<!-- what keeps a session going: the next thing to do, quests, trophies, the Focus room, the Sunday
+     recap and reminders. They read the files above and are read by insights.js -->
+<script src="js/uselog.js?v=107"></script>
+<script src="js/nextup.js?v=107"></script>
+<script src="js/quests.js?v=107"></script>
+<script src="js/trophies.js?v=107"></script>
+<script src="js/focusroom.js?v=107"></script>
+<script src="js/recap.js?v=107"></script>
+<script src="js/reminders.js?v=107"></script>
+<script src="js/insights.js?v=107"></script>
+<script src="js/main.js?v=107"></script>
 <script>
   if('serviceWorker' in navigator){
     window.addEventListener('load', () => {

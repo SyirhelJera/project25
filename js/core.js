@@ -153,6 +153,19 @@
     // per-day tally of "dailies"-group checklist completion: { "YYYY-MM-DD": { done, total } } —
     // drives the mosaic's GitHub-style intensity coloring; see recomputeDailyActivity()
     dailyActivity: {},
+    // What the engagement features remember (README, "Staying power"). Only what can't be worked out
+    // from other records is here: XP, trophies, gold pieces and unlocks are all derived.
+    xpFrom: '',        // the day XP started counting logs in other tabs; older records never pay out
+    playTimes: [],     // { id, itemId, day, sec } finished Play tasks, newest last (js/checklists.js)
+    quests: null,      // { day, picks:[{kind,ref}], swapped } today's three (js/quests.js)
+    questDays: {},     // { "YYYY-MM-DD": 1 } days all three were done
+    trophiesSeen: {},  // { trophyId: "YYYY-MM-DD" } when each was won, which is also what keeps it
+    cosmetics: { accent:'', chime:'', confetti:'' }, // unlocks in use (js/daypicture.js)
+    photoCards: [],    // { id, url, day } photos a gold piece gave
+    focusLog: [],      // { id, goalId, day, min } finished focus blocks (js/focusroom.js)
+    firstMove: null,   // { day, itemId, text } the task picked the night before (js/nextup.js)
+    useLog: {},        // { day: { deviceId: { ms, opens, first } } } (js/uselog.js)
+    recapSeen: '',     // Monday key of the last week whose recap was shown (js/recap.js)
     dayPictures: [], // { id, goalId, title, url, from:'YYYY-MM-DD', doneOn? } — js/daypicture.js
     // per-day snapshot of each habit's linked-checklist tasks: { "YYYY-MM-DD": { habitId:
     // [{t:text, d:0|1}] } } — only today's key is ever written, so past days are frozen; drives

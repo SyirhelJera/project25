@@ -179,11 +179,53 @@
   const CHECKLIST_ITEM_EXP = 1;
   function totalExp(){
     const goalExp = state.goals.filter(g=>goalProgress(g)===100).reduce((sum,g)=> sum + (TIER_EXP[g.tier||'']||5), 0);
-    return goalExp + (state.checklistExp||0);
+    return goalExp + (state.checklistExp||0) + activityExp();
   }
+
+  /* XP from the other tabs. COUNTED from their records, never banked: deleting a weigh-in takes its
+     2 XP back, two devices can't disagree, and there is no second running total for js/merge.js to
+     add up. Only records from state.xpFrom on pay, and each kind has a daily limit so that logging
+     ten of something is worth no more than logging it honestly. */
+  const LOG_EXP = { weigh:2, meals:2, save:3, job:5, subtask:3, focus:1, quests:10 };
+  const LOG_EXP_CAP = { weigh:1, meals:1, save:1, job:3, subtask:3, focus:24, quests:1 }; // times a day
+  function activityByDay(){
+    const from = state.xpFrom || localDateStr(new Date()), days = {};
+    const add = (kind, day, n)=>{
+      if(!day || day < from) return;
+      const d = days[day] || (days[day] = {});
+      d[kind] = Math.min(LOG_EXP_CAP[kind], (d[kind]||0) + (n === undefined ? 1 : n));
+    };
+    const dayOf = ts => ts ? localDateStr(new Date(ts)) : '';
+    const fit = state.fitness || {};
+    (fit.weightLog||[]).forEach(e=> add('weigh', e.date));
+    (fit.foodLog||[]).forEach(e=> add('meals', e.date));
+    ((state.finance||{}).moneyGoals||[]).forEach(m=> (m.contributions||[]).forEach(c=>{ if(parseFloat(c.amount) > 0) add('save', dayOf(c.createdAt)); }));
+    (state.jobs||[]).forEach(j=>{ if(j.status !== 'prospect') add('job', dayOf(j.appliedAt)); });
+    state.goals.forEach(g=> (g.subtasks||[]).forEach(s=>{ if(s.done) add('subtask', dayOf(s.doneAt)); }));
+    const focus = {}; // whole 5-minute steps of the day, not of each block
+    (state.focusLog||[]).forEach(b=>{ focus[b.day] = (focus[b.day]||0) + (b.min||0); });
+    Object.keys(focus).forEach(day=> add('focus', day, Math.floor(focus[day]/5)));
+    Object.keys(state.questDays||{}).forEach(day=> add('quests', day));
+    return days;
+  }
+  const activityDayExp = d => Object.keys(d||{}).reduce((s,k)=> s + d[k]*LOG_EXP[k], 0);
+  function activityExp(){
+    const days = activityByDay();
+    return Object.keys(days).reduce((s,k)=> s + activityDayExp(days[k]), 0);
+  }
+  // when a subtask was ticked is what pays its XP and completes a quest, so every tick goes through here
+  function setSubtaskDone(s, done){
+    s.done = done;
+    if(done) s.doneAt = Date.now(); else delete s.doneAt;
+  }
+
+  /* 100 XP for the first level and 15 more for each one after. It used to be 25% more, which put
+     level 10 two months from level 11 on a full day of dailies: the bar stopped moving just as the
+     habit formed. levelFloorExp() below is this loop's inverse, so change the two together. */
+  const LEVEL_FIRST = 100, LEVEL_STEP = 15;
   function levelInfo(exp){
-    let level = 1, need = 100, floor = 0;
-    while(exp >= floor + need){ floor += need; level++; need = Math.round(need*1.25); }
+    let level = 1, need = LEVEL_FIRST, floor = 0;
+    while(exp >= floor + need){ floor += need; level++; need += LEVEL_STEP; }
     return { level, into: exp-floor, need };
   }
 
@@ -211,7 +253,7 @@
      Math.floor() needs no epsilon. Nothing here is stored — the same goals always give the same
      number, on every device.
      Everything user-facing (profile chip, Insights tile, the level-up popup) reads
-     this; levelInfo() and levelFloorExp() stay the pure inverse pair for the 100 / x1.25 curve, so
+     this; levelInfo() and levelFloorExp() stay the pure inverse pair for the 100 + 15 a level curve, so
      don't fold the bonus into either of them. `base` is the raw curve level the bar belongs to, for
      the callers that walk the curve itself. */
   function currentLevelInfo(){
@@ -247,7 +289,7 @@
   }
 
   /* ---------- level-up celebration ----------
-     Exp comes from two places (finishing a goal, ticking a checklist item) and both already funnel
+     Exp comes from goals, checklist ticks and logs in other tabs (totalExp()), and all of it funnels
      through updateExpUI(), so the crossing is detected here rather than at either call site — a
      third exp source would light this up for free.
 
@@ -328,12 +370,10 @@
     const at = levelInfo(levelFloorExp(cur.base + 1));
     showLevelUp(cur.level, cur.level + 1, at.into, at.need);
   }
-  // The exp total a level begins at — the inverse of levelInfo()'s loop, and the only other place
-  // the 100 / x1.25 curve is written down. Keep the two in step.
+  // The exp total a level begins at — the inverse of levelInfo()'s loop. Keep the two in step.
   function levelFloorExp(level){
-    let exp = 0, need = 100;
-    for(let l = 1; l < level; l++){ exp += need; need = Math.round(need*1.25); }
-    return exp;
+    const n = level - 1;
+    return n*LEVEL_FIRST + LEVEL_STEP*n*(n-1)/2;
   }
 
   function closeLevelUp(){
@@ -716,10 +756,25 @@
        · It never shows without something to say: no week board AND no momentum (no pinned countdown,
          one already past, or nothing counted yet) and the calendar simply goes first. */
   let momPopupDone = false;
+  let recapDue = false; // set by js/recap.js when this week's recap goes after this popup
   let momPopupOpen = false;
   const momPopupQueue = [];
   function afterMomentumPopup(fn){
-    if(momPopupOpen) momPopupQueue.push(fn); else fn();
+    if(momPopupOpen || popupHolds.size) momPopupQueue.push(fn); else fn();
+  }
+  /* Something else that goes before the queue: the Sunday recap (js/recap.js), and a Play session
+     started from this popup, which the calendar must not cut into. `drop` empties the queue instead
+     of running it, for when you have moved on to something the popup would land on top of. */
+  const popupHolds = new Set();
+  function holdPopups(key){ popupHolds.add(key); }
+  function releasePopups(key, drop){
+    if(!popupHolds.delete(key)) return;
+    if(drop){ momPopupQueue.length = 0; return; }
+    flushPopupQueue();
+  }
+  function flushPopupQueue(){
+    if(momPopupOpen || popupHolds.size) return;
+    momPopupQueue.splice(0).forEach(fn=>{ try{ fn(); }catch(err){ console.error(err); } });
   }
   // the ✕ both of these popups share (js/calendar.js draws the other). An SVG, not the character:
   // a glyph sits wherever its font puts it, and never quite in the middle of a circle.
@@ -733,17 +788,18 @@
     const mom = diff >= 0 ? momentumHtml(c, 'gMomPop') : '';
     // the typeof guard is the stale-shell case, as in noteLevelChange()'s helpers: a cached
     // index.html that doesn't load js/weekboard.js must still get its Momentum popup
-    const week = typeof weekBoardPopupHtml === 'function' ? weekBoardPopupHtml() : '';
-    if(!mom && !week) return;
+    const start = typeof openStartHtml === 'function' ? openStartHtml() : ''; // js/nextup.js
+    const week = typeof weekBoardPopupHtml === 'function' ? weekBoardPopupHtml(start) : '';
+    if(!mom && !week && !start){ if(recapDue && typeof openRecap === 'function') openRecap(); return; }
     pop.innerHTML = '<div class="pop-card mom-pop-card" role="dialog" aria-modal="true" aria-labelledby="momPopTitle">'
       + '<div class="pop-head"><div><div class="pop-title" id="momPopTitle"></div>'
       +   (mom ? '<div class="mom-pop-days">' + (diff === 0 ? 'Today' : diff === 1 ? '1 day left' : diff + ' days left') + '</div>' : '') + '</div>'
       +   '<button type="button" class="pop-close" aria-label="Close">' + POP_CLOSE_ICON + '</button>'
       + '</div>'
-      + week + mom
+      + (week || start) + mom
       + '</div>';
     // set rather than interpolated: the label is user text, and escapeHtml() leaves quotes alone
-    el('momPopTitle').textContent = mom ? (c.label || 'Countdown') : 'This week';
+    el('momPopTitle').textContent = mom ? (c.label || 'Countdown') : week ? 'This week' : 'Today';
     pop.style.display = '';
     momPopupOpen = true;
     const scrim = el('calBubbleScrim'); if(scrim) scrim.classList.add('is-on');
@@ -764,7 +820,8 @@
     // tick, and two centred cards cross-fading over each other reads as a glitch
     if(pop){ pop.style.display = 'none'; pop.innerHTML = ''; }
     const scrim = el('calBubbleScrim'); if(scrim) scrim.classList.remove('is-on');
-    momPopupQueue.splice(0).forEach(fn=>{ try{ fn(); }catch(err){ console.error(err); } });
+    if(recapDue && typeof openRecap === 'function') openRecap();
+    else flushPopupQueue();
   }
   function onMomPopupOutside(e){
     if(e.target && e.target.closest && e.target.closest('.mom-pop-card')) return;
@@ -773,6 +830,7 @@
   function onMomPopupKey(e){ if(e.key === 'Escape') closeMomentumPopup(); }
   el('momPopup').addEventListener('click', e=>{
     if(e.target.closest('.pop-close')) closeMomentumPopup();
+    else if(e.target.closest('[data-open-start]')){ holdPopups('play'); closeMomentumPopup(); startDailiesPlaySession(); }
     // the week board's way through to the whole table, which leads the Insights tab
     else if(e.target.closest('[data-wb-open]')){ closeMomentumPopup(); insGoTo('insights'); }
   });
@@ -1274,7 +1332,7 @@
           const req = g.subtasks.find(x=>x.id===s.requiresId);
           if(req && !req.done) return; // prerequisite subtask not done yet
         }
-        s.done=!s.done; touchGoal(g); save(); renderGoals();
+        setSubtaskDone(s, !s.done); touchGoal(g); save(); renderGoals();
       });
       row.querySelector('.sub-prereq').addEventListener('change', e=>{
         s.requiresId = e.target.value || null; touchGoal(g); save(); renderGoals();
@@ -1824,6 +1882,8 @@
       renderWorkingCarousel(); // the card behind the modal shows the same numbers
     }
 
+    const focusRow = focusGoalRow(g); // time spent on it, and the way into the Focus room
+    if(focusRow) body.appendChild(focusRow);
     body.appendChild(buildGoalDetailInner(g, refreshModalHead));
 
     // set as a property, not interpolated into the markup — escapeHtml() leaves double quotes alone
@@ -1837,7 +1897,7 @@
     checkEl.addEventListener('click', ()=>{
       if(isGoalLocked(g)) return; // locked goals can't be marked done until the net worth requirement is met
       if(g.subtasks.length === 0){ g.manualDone = !g.manualDone; }
-      else { const allDone = g.subtasks.every(s=>s.done); g.subtasks.forEach(s => s.done = !allDone); }
+      else { const allDone = g.subtasks.every(s=>s.done); g.subtasks.forEach(s=>{ if(s.done === allDone) setSubtaskDone(s, !allDone); }); }
       touchGoal(g); save(); renderGoals();
     });
     checkEl.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); checkEl.click(); } });
@@ -2006,7 +2066,7 @@
           e.stopPropagation();
           if(isGoalLocked(g)) return; // locked goals can't be marked done until the net worth requirement is met
           if(g.subtasks.length === 0){ g.manualDone = !g.manualDone; }
-          else { const allDone = g.subtasks.every(s=>s.done); g.subtasks.forEach(s => s.done = !allDone); }
+          else { const allDone = g.subtasks.every(s=>s.done); g.subtasks.forEach(s=>{ if(s.done === allDone) setSubtaskDone(s, !allDone); }); }
           touchGoal(g); save(); renderGoals(); return;
         }
         if(g.open) g.open = false;

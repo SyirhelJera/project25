@@ -652,7 +652,7 @@
     {key:'other', name:'Other',          met:4.0, emoji:'⚡'}
   ];
   // Looked up from the stored name on read rather than saved onto the record — the same
-  // never-goes-stale trick as noteTags() and scratchPageTitle(): re-labelling a type here relabels
+  // never-goes-stale trick as scratchPageTitle(): re-labelling a type here relabels
   // every day that ever used it, and a record written before this existed still gets a mark.
   function activityEmoji(name){
     const hit = FITNESS_ACTIVITIES.find(a=>a.name===name);
@@ -967,8 +967,7 @@
       + '</div>'
       + '<div class="wcal-ed-note">'+weightDayNote(ds, kgVal, kcalVal)+'</div>';
 
-    // assigned rather than interpolated into value="": escapeHtml() doesn't escape double quotes,
-    // the same rule the Notes title field follows
+    // assigned rather than interpolated into value="": escapeHtml() doesn't escape double quotes
     const wIn = wrap.querySelector('.wcal-ed-w'), kIn = wrap.querySelector('.wcal-ed-k');
     wIn.value = kgVal ? roundWeight(kgToDisplay(kgVal.kg)) : '';
     kIn.value = kcalVal != null ? kcalVal : '';

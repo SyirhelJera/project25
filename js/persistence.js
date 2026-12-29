@@ -17,11 +17,12 @@
           b) Paste your Project URL and anon public key below.
 
      Three rows are used in this table: id='shared' (this file — every tab's data, one JSON blob),
-     id='jobs' (the Jobs tab — see js/jobs.js) and id='notes' (the Notes outliner — see js/notes.js).
-     Those two save/load independently so a growing application list or notes tree isn't re-uploaded
+     id='jobs' (the Jobs tab — see js/jobs.js) and id='scratch' (the scratch page — see js/scratch.js).
+     Those two save/load independently so a growing application list or page stack isn't re-uploaded
      on every unrelated edit, and so their own frequent writes don't re-upload everything else. No
      extra SQL is needed for the additional rows: the policy above already covers any id, and the
-     app creates each row itself on first save.
+     app creates each row itself on first save. An id='notes' row may still be there from the Notes
+     tab, removed in Dec 2026: nothing here reads or writes it, and it is what those notes are.
   ---------------------------------- */
   const SUPABASE_URL = 'https://gsmzeqybnacjtxtrpuil.supabase.co';
   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdzbXplcXlibmFjanR4dHJwdWlsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ1NDI3OTIsImV4cCI6MjEwMDExODc5Mn0.99hVBDa3ZWFxj4rRQFfBW28MCgsaWHT7PTJFZJqca8I';
@@ -93,7 +94,7 @@
      An edit that never reached the server (offline, or the page closed while it was being sent)
      used to live only in the mirror above, and the next online load replaced that mirror with the
      server's copy: the edit was gone, after a banner had promised it would sync. So each of the
-     four stores (this row, jobs, notes, scratch) leaves a small mark beside its mirror until the
+     three stores (this row, jobs, scratch) leaves a small mark beside its mirror until the
      server confirms the write, and load() looks for that mark before it trusts the server's copy.
 
        p25-unsynced-<row>  { rev, base, sent:[iso…], last, at }
@@ -143,7 +144,7 @@
     if(mark && mark.rev === rev) forgetUnsynced(row);
   }
 
-  /* The one conditional write behind all four stores. Throws when the server can't be reached.
+  /* The one conditional write behind all three stores. Throws when the server can't be reached.
      Zero rows matched normally means someone else saved in between, but a reply lost on the way
      back looks identical: the row then carries a stamp this page wrote itself. That case is
      retried on top of it instead of accusing "another device". */
@@ -239,7 +240,7 @@
     host.parentNode.insertBefore(b, host);
   }
 
-  /* ---------- reading the four rows ----------
+  /* ---------- reading the rows together ----------
      supabase-js retries a failed read for about seven seconds, and the rows used to be read one
      after another: offline, that was half a minute of load screen in front of a copy already on the
      device. load() now starts all of them together, which also makes an ordinary start one round
@@ -857,44 +858,10 @@
     if(!Array.isArray(state.access.log)) state.access.log = [];
     state.access.enabled = state.access.enabled !== false;
     state.access.geo = state.access.geo !== false;
-    /* Board of Advisers (js/board.js). The seed is keyed off the whole `board` object being
-       ABSENT, never off advisers being empty — firing every adviser is a thing you're allowed to
-       do, and re-seeding the five defaults on the next reload would silently undo it. */
-    state.board = parsed.board || defaultBoardState();
-    if(!Array.isArray(state.board.advisers)) state.board.advisers = [];
-    state.board.advisers.forEach(a=>{
-      if(a.id===undefined) a.id = uid();
-      if(a.presetKey===undefined) a.presetKey = '';   // '' = hand-written, never offered in the hire sheet
-      if(a.emoji===undefined) a.emoji = '💬';
-      if(a.name===undefined) a.name = 'Adviser';
-      if(a.lens===undefined) a.lens = '';
-      if(a.color===undefined) a.color = '';
-      if(a.hired===undefined) a.hired = true;
-      if(a.createdAt===undefined) a.createdAt = Date.now();
-    });
-    // trimmed on the way IN as well as on save: a blob written by an older/looser build, or one
-    // hand-edited in a backup, shouldn't be able to reintroduce an unbounded history
-    state.board.sessions = (Array.isArray(state.board.sessions) ? state.board.sessions : []).slice(0, BOARD_SESSION_CAP);
-    state.board.sessions.forEach(s=>{
-      if(s.id===undefined) s.id = uid();
-      if(s.createdAt===undefined) s.createdAt = Date.now();
-      if(s.question===undefined) s.question = '';
-      if(!Array.isArray(s.adviserIds)) s.adviserIds = [];
-      if(!Array.isArray(s.attach)) s.attach = [];
-      if(s.prompt===undefined) s.prompt = '';
-      if(s.response===undefined) s.response = '';
-    });
-    if(!state.board.prefs || typeof state.board.prefs !== 'object') state.board.prefs = {};
-    if(!state.board.prefs.attach || typeof state.board.prefs.attach !== 'object') state.board.prefs.attach = {};
-    // an empty rules string means "never set" rather than "deliberately blank" — a board with no
-    // output contract produces a wall of prose, so fall back to the default rather than honour it
-    if(!state.board.prefs.rules) state.board.prefs.rules = BOARD_DEFAULT_RULES;
-    if(!state.board.prefs.tool) state.board.prefs.tool = 'chatgpt';
-    // NOTE: state.notes is deliberately NOT hydrated here — like Jobs, the Notes outliner has its
-    // own dedicated storage resource. It's the app's other unbounded-growth key (free-text bodies,
-    // and every keystroke debounce-saves), so keeping it in this blob would re-upload the whole
-    // outline on every unrelated edit AND re-upload every other tab's data on every keystroke.
-    // Its hydration + field defaults live in applyLoadedNotesState() in js/notes.js.
+    // The Board of Advisers tab was removed in Dec 2026. Nothing reads this key any more; it is
+    // carried through untouched, as state.self is above, because it holds the saved consults and
+    // hand-written advisers, and a save replaces the whole row.
+    if(parsed.board) state.board = parsed.board;
     {
       const m = parsed.motivation || {};
       const pin = (typeof m.pin === 'string') ? m.pin : '';
@@ -1000,16 +967,16 @@
     savePromise = savePromise.then(()=> doSave(force)).finally(()=>{ savesQueued--; });
     return savePromise;
   }
-  /* Everything the shared row holds. Jobs, Notes and the scratch page each live in their own storage
-     resource (see saveJobs() in js/jobs.js, saveNotes() in js/notes.js and saveScratch() in
-     js/scratch.js), so none of the three may be part of it. Rest-destructuring rather than a
+  /* Everything the shared row holds. Jobs and the scratch page each live in their own storage
+     resource (see saveJobs() in js/jobs.js and saveScratch() in js/scratch.js), so neither may be
+     part of it. Rest-destructuring rather than a
      hand-maintained key list is deliberate: every OTHER top-level key of state carries forward
      automatically, including any added later, with nothing to remember to update here. A write
      REPLACES the whole jsonb column (it isn't a merge), so anything accidentally omitted from this
      object is destroyed on the next save of any tab — jobSiteAccounts in particular looks
      Jobs-adjacent but must stay included. */
   function sharedDoc(){
-    const { jobs, notes, scratch, ...mainState } = state;
+    const { jobs, scratch, ...mainState } = state;
     return mainState;
   }
   // force=true skips the conflict check and overwrites unconditionally — only used when the user
@@ -1144,19 +1111,17 @@
       repaintForNewDay();
     }finally{ catchingUp = false; }
   }
-  // Same for the three rows with their own storage.
+  // Same for the two rows with their own storage.
   async function refreshSplitRows(){
     if(usingClaudeStorage || !supa || !appCanWrite()) return;
     const stale = [
       { row: JOBS_ROW_ID,    known: ()=> lastKnownJobsUpdatedAt },
-      { row: NOTES_ROW_ID,   known: ()=> lastKnownNotesUpdatedAt },
       { row: SCRATCH_ROW_ID, known: ()=> lastKnownScratchUpdatedAt }
     ];
     try{
       const { data, error } = await supa.from('app_data').select('id, updated_at').in('id', stale.map(s=> s.row));
       if(error || !data) return;
       if(!ownsUnsynced(JOBS_ROW_ID)) hideJobsOfflineBanner();
-      if(!ownsUnsynced(NOTES_ROW_ID)) hideNotesOfflineBanner();
       if(!ownsUnsynced(SCRATCH_ROW_ID) && !scratchOpen) hideScratchOfflineBanner();
       for(const s of stale){
         const remote = data.find(r=> r.id === s.row);
@@ -1176,7 +1141,6 @@
     if(!loadedOk || !supa || navigator.onLine === false) return;
     if(localUnsaved && !savesQueued && !conflictShown && !saveDebounceTimer) save();
     if(ownsUnsynced(JOBS_ROW_ID) && !jobsSavesQueued && !jobsConflictShown) saveJobs();
-    if(ownsUnsynced(NOTES_ROW_ID) && !notesSavesQueued && !notesConflictShown) saveNotes();
     if(ownsUnsynced(SCRATCH_ROW_ID) && !scratchSavesQueued && !scratchConflictShown) saveScratch();
   }, 30000);
 
@@ -1188,7 +1152,6 @@
           let parsedMain = null;
           if(res && res.value){ parsedMain = JSON.parse(res.value); applyLoadedState(parsedMain); }
           await loadJobsData(parsedMain);
-          await loadNotesData(parsedMain);
           await loadScratchData();
           loadedOk = true;
           cacheStateLocally();
@@ -1198,14 +1161,12 @@
           const msg = (e && e.message) || String(e);
           if(/not found|no such key|does not exist/i.test(msg)){
             await loadJobsData(null);
-            await loadNotesData(null);
             await loadScratchData();
             loadedOk = true;
           } else {
             console.error('load failed', e);
             fallbackToLocalCache();
             await loadJobsData(null);
-            await loadNotesData(null);
             await loadScratchData();
           }
         }
@@ -1215,20 +1176,18 @@
           // supabase-js itself didn't load, which is what a first visit offline looks like
           fallbackToLocalCache();
           await loadJobsData(null);
-          await loadNotesData(null);
           await loadScratchData();
         }
         if(ready){
           // maybeSingle() already returns { data: null, error: null } when the row simply doesn't
           // exist yet — it does NOT throw for that case. So any error here is a genuine failure
           // (network, permissions, missing table, ...) and must never be treated as "nothing saved yet".
-          prefetchRows([SHARED_ROW_ID, JOBS_ROW_ID, NOTES_ROW_ID].concat(scratchAllowed() ? SCRATCH_ROW_ID : [])); // a guest never fetches that one
+          prefetchRows([SHARED_ROW_ID, JOBS_ROW_ID].concat(scratchAllowed() ? SCRATCH_ROW_ID : [])); // a guest never fetches that one
           const { data, error } = await fetchRow(SHARED_ROW_ID);
           if(error){
             console.error('load failed', error);
             fallbackToLocalCache();
             await loadJobsData(null);
-            await loadNotesData(null);
             await loadScratchData();
           } else {
             let parsedMain = null;
@@ -1239,9 +1198,8 @@
             lastKnownUpdatedAt = data ? data.updated_at : null;
             localUnsaved = !!mine;
             liveLoaded(SHARED_ROW_ID, serverText, !!mine);
-            // parsedMain, never `mine`: these two look for a pre-split copy in the SERVER's row
+            // parsedMain, never `mine`: this looks for a pre-split copy in the SERVER's row
             await loadJobsData(parsedMain);
-            await loadNotesData(parsedMain);
             await loadScratchData();
             loadedOk = true;
             if(mine) save(); else cacheStateLocally();
@@ -1254,7 +1212,6 @@
       console.error('load failed', e);
       fallbackToLocalCache();
       await loadJobsData(null);
-      await loadNotesData(null);
       await loadScratchData();
     }
     fillSettingsFields();

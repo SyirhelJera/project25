@@ -1720,7 +1720,7 @@
     }
     sel.value = voices.some(v=>v.voiceURI === mantraVoiceURI) ? mantraVoiceURI : '';
 
-    // The key field is live, so never write into it while it holds the caret (the notes.js rule).
+    // The key field is live, so never write into it while it holds the caret.
     const keyInput = el('mantraElevenKey');
     if(document.activeElement !== keyInput) keyInput.value = elevenKey;
 
@@ -1807,8 +1807,8 @@
      Two rules hold the whole thing up:
        - An embed src is built ONLY from `videoId`, which parseMotivationVideoUrl() has already
          matched against a strict character class. The raw URL is never interpolated into markup,
-         so an attribute can't be broken out of — the same discipline MD_SAFE_URL carries in
-         js/notes.js, and it matters here because this rides the shared unauthenticated row.
+         so an attribute can't be broken out of. It
+         matters because this rides the shared unauthenticated row.
        - Exactly one iframe is alive at a time, and leaving the pane REMOVES it. An iframe merely
          hidden keeps playing: you'd be on another tab and still hear it.
 

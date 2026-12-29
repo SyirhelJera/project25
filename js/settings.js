@@ -169,7 +169,7 @@
       const lab = it.querySelector('.nav-label');
       if(lab){ const t = tabLabelFor(key); if(lab.textContent !== t) lab.textContent = t; }
       // the page heading follows a renamed tab, and goes back to its own wording when the custom
-      // name is cleared ("Board of Advisers" is longer than its nav label, so it is remembered)
+      // name is cleared (a heading can be longer than its nav label, so it is remembered)
       const h1 = document.querySelector('#view-' + key + ' > .view-title');
       if(h1){
         if(h1.dataset.label === undefined) h1.dataset.label = h1.textContent;
@@ -346,8 +346,8 @@
      no OK/Cancel pair, matching the rest of Settings, and the sidebar behind the sheet is the
      preview that matters. Two things it is careful about:
        · the name and emoji fields are live inputs, so their handlers must never re-render the
-         sheet body — that would rebuild the field mid-keystroke and drop the caret, the same rule
-         the Notes title input has. refreshTabCustomize() therefore repaints only the preview and
+         sheet body — that would rebuild the field mid-keystroke and drop the caret.
+         refreshTabCustomize() therefore repaints only the preview and
          the selected-state rings, never the inputs.
        · typing debounces the write. save() re-serialises and re-uploads the whole shared blob, so
          a rename types straight into state and lets a timer do the upload; every other control
@@ -451,7 +451,7 @@
       + '</div>';
 
     // user text goes in by .value, never interpolated into a value="" attribute — escapeHtml()
-    // doesn't escape double quotes (the notes.js rule)
+    // doesn't escape double quotes
     const ic = (state.tabIcons || {})[key] || {};
     el('tabCustName').value = (state.tabNames || {})[key] || '';
     el('tabCustEmoji').value = ic.type === 'emoji' ? (ic.value || '') : '';

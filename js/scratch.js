@@ -1,6 +1,5 @@
   /* ================= SCRATCH — the napkin =================
-     A small stack of free-form pages. No files, no tree, no typed titles. The Notes tab is the
-     organized outliner; this is deliberately its opposite, for the thought you want out of your
+     A small stack of free-form pages. No files, no tree, no typed titles: it is for the thought you want out of your
      head in two seconds and don't want to file anywhere.
 
      The way IN is an easter egg and is meant to stay one: the only door is a click on the sidebar
@@ -19,21 +18,21 @@
      three things this page is for beyond plain text: tickboxes, links and pasted images. That buys
      a real obligation — see the sanitizer below. Content is HTML, held per page in state.scratch.pages.
 
-     Storage: its OWN resource (row id 'scratch'), the same split Jobs and Notes have, for the
-     sharper version of their reason — the pages debounce-save per keystroke,
+     Storage: its OWN resource (row id 'scratch'), the same split Jobs has, for the
+     sharper version of its reason — the pages debounce-save per keystroke,
      so in the shared blob every paragraph typed would re-upload every goal, habit, finance record
      and Valorant store in the app. See the persistence block below.
      ======================================================== */
 
   /* ---------- scratch persistence ----------
-     Mirrors js/notes.js 1:1 rather than being a simplified "best effort" version, keeping the same
+     Mirrors js/jobs.js rather than being a simplified "best effort" version, keeping the same
      safety properties: a loadedOk-style gate so a failed load can never trigger an overwrite,
      optimistic-concurrency conflict detection, an offline localStorage mirror, and a serialized
      save chain so overlapping saves can't race each other.
 
-     Supabase mode: a fourth row in the same app_data table, id='scratch' — no schema or RLS change
+     Supabase mode: its own row in the same app_data table, id='scratch' — no schema or RLS change
      needed (the existing "anyone can read/write" policy covers any id, and the row is created by
-     this file's own .upsert() on first edit). Claude-storage mode: a fourth window.storage key.
+     this file's own .upsert() on first edit). Claude-storage mode: its own window.storage key.
   ---------------------------------------- */
   /* ---------- owner-only ----------
      The scratch page is the one thing behind the guest PIN (js/pin.js). It is guarded in three
@@ -66,8 +65,7 @@
      against an allowlist rather than filtered: an unknown element is UNWRAPPED (its text survives,
      the tag doesn't) and no attribute is carried over unless it's named below and re-validated.
      That is what keeps a hostile `<img onerror>` or `<a href="javascript:">` from ever reaching the
-     live DOM, and it's the same posture as notes.js:renderMarkdown() — that one escapes first and
-     emits only its own tags; this one parses inertly and emits only its own tags.
+     live DOM: it parses inertly and emits only its own tags.
 
      Parsing goes through DOMParser, NOT innerHTML on a detached div: DOMParser documents are inert,
      so nothing loads, nothing executes and no error handler fires while we're inspecting it.
@@ -1118,8 +1116,7 @@
      scratchExec(): execCommand is what keeps the browser's own Ctrl+Z working, and hand-rolled
      Range surgery silently breaks it).
 
-     So it's repaired instead of prevented, the same self-healing-invariant call repairNoteTree()
-     makes in notes.js. What makes that possible rather than guesswork: when a browser splits a
+     So it's repaired instead of prevented, a self-healing invariant. What makes that possible rather than guesswork: when a browser splits a
      block it CLONES the element, attributes and all, so both halves come out carrying the same
      data-sid — and a sid is a random token handed out exactly once per section, so two ADJACENT
      sections sharing one is not something that can arise any other way. Merging them back is then
@@ -1389,8 +1386,8 @@
     return doc.body.textContent || '';
   }
 
-  /* A page's name is just its first line, derived on read — the same trick noteTags() uses, and for
-     the same reason: nothing to maintain and nothing that can go stale when the text changes.
+  /* A page's name is just its first line, derived on read:
+     nothing to maintain and nothing that can go stale when the text changes.
      It has to walk the top-level children rather than split textContent on "\n", because
      textContent concatenates block elements with no separator ("<div>a</div><div>b</div>" is "ab"). */
   function scratchPageTitle(p){
@@ -1422,8 +1419,8 @@
   }
 
   // Hydration + lazy field defaults. New fields on the scratch page go HERE, not in
-  // persistence.js:applyLoadedState() — same exception to the usual convention that Jobs and
-  // Notes have. Also the inbound sanitizer boundary, and where both older shapes are upgraded.
+  // persistence.js:applyLoadedState() — same exception to the usual convention that Jobs
+  // has. Also the inbound sanitizer boundary, and where both older shapes are upgraded.
   function applyLoadedScratchState(parsed){
     const raw = parsed && parsed.scratch;
     let pages = [], activeId = '', at = 0;
@@ -1467,10 +1464,9 @@
     return String(t || '').split(/\r?\n/).map(line => '<div>' + (escapeHtml(line) || '<br>') + '</div>').join('');
   }
 
-  /* The wire format. No omit-defaults compaction, unlike serializeNotes(): that function's ~45%
-     win comes from per-record key overhead across many small records, and a handful of pages is
-     nowhere near that scale. This exists to honour the same rule — nothing else may serialize
-     state.scratch, always go through here — and to be the outbound sanitizer boundary.
+  /* The wire format. No omit-defaults compaction: a handful of pages is too few records for the
+     key overhead to matter. Nothing else may serialize state.scratch, always go through here: it
+     is also the outbound sanitizer boundary.
      activeId rides along so reopening lands you back on the page you left. */
   function serializeScratch(){
     ensureScratchPages();
@@ -1521,7 +1517,7 @@
     if(scratchLoadedOk && ownsUnsynced(SCRATCH_ROW_ID)) saveScratch();
   });
 
-  /* Scratch-scoped banners, for the same reason Jobs and Notes have their own: the global
+  /* Scratch-scoped banners, for the same reason Jobs has its own: the global
      #conflictBanner / #offlineBanner are wired to whole-page-reload semantics for the shared blob,
      which is the wrong response to a conflict on a resource that saves independently. These render
      INSIDE the overlay, since that's the only place this page is ever visible. */
@@ -1530,8 +1526,8 @@
     scratchConflictShown = true;
     const b = el('scratchConflictBanner');
     if(!b) return;
-    // Stash what's on screen BEFORE offering to replace it. Unlike the Notes equivalent, "load
-    // theirs" here discards the entire page rather than one record's last few keystrokes — so the
+    // Stash what's on screen BEFORE offering to replace it. "Load
+    // theirs" here discards the entire page rather than one record's last few keystrokes, so the
     // discarded draft has to stay one click away.
     // the WHOLE stack, not one page: "load theirs" replaces every page, so the snapshot must too
     scratchPreConflictSnap = JSON.parse(JSON.stringify(serializeScratch()));
@@ -1589,8 +1585,7 @@
   /* The footer's saved-indicator is written from in here, at the decision points themselves,
      rather than derived from this function's promise — it resolves identically whether the write
      landed, hit a conflict, or threw into the catch below, so the promise cannot tell the truth.
-     Legitimate here in a way it wouldn't be in notes.js: that file separates a render layer from a
-     save layer, whereas this one owns both halves of a single screen. */
+     This file owns both the render and the save half of a single screen, so that is fair here. */
   async function doSaveScratch(force){
     /* Belt and braces. A guest can't reach the scratch page at all (scratchAllowed() blocks the
        entrance, and loadScratchData() never fetches the row, so scratchLoadedOk stays false and the
@@ -1624,7 +1619,7 @@
     }
   }
 
-  // Same 1.5s as notes.js, and for the same reason: this is written in continuous prose and every
+  // 1.5s rather than debouncedSave()'s 700ms: this is written in continuous prose and every
   // fired timer is a full re-upload of the page.
   let scratchSaveDebounceTimer = null;
   function debouncedSaveScratch(delay){
@@ -1639,13 +1634,13 @@
 
   /* Loads the dedicated scratch resource.
 
-     NO parsedMainState parameter, unlike loadJobsData()/loadNotesData(). Theirs exists to rescue a
+     NO parsedMainState parameter, unlike loadJobsData(). That one exists to rescue a
      pre-split copy that an earlier shipped build wrote into the shared blob — doSave()'s
-     destructure now strips those keys, and a jsonb write REPLACES the column, so that copy is
+     destructure now strips that key, and a jsonb write REPLACES the column, so that copy is
      destroyed by the next save from any tab and load is the only chance to save it. state.scratch
      has never lived anywhere but its own row, in any build, so there is nothing to rescue. Don't
      add a migration branch here to "match the others": it could never fire, and CLAUDE.md's rule
-     against removing those standing migrations would then keep the dead code alive forever. */
+     against removing that standing migration would then keep the dead code alive forever. */
   async function loadScratchData(){
     /* Not the owner: don't fetch, don't seed, don't touch the offline mirror. scratchLoadedOk stays
        false, which also means no save from this session can ever overwrite the row. */
@@ -1706,7 +1701,7 @@
   }
 
   /* Only reached once the dedicated resource is positively confirmed absent. Unlike
-     seedOrInitNotesState() there is no seed write and this isn't async: with no rescued data to
+     jobs.js there is no seed write and this isn't async: with no rescued data to
      protect there is nothing to persist yet, and the row is created by the first real edit's
      unconditional upsert (lastKnownScratchUpdatedAt is still null, so that branch is taken).
      Unlocking the gate here is correct and required — we've just positively established what the
@@ -1754,7 +1749,7 @@
   }
 
   /* The ONLY place the surface's innerHTML is assigned. No-ops when it already matches, so it can
-     never fight the caret — same rule as the Notes title input: the field is live, and rewriting it
+     never fight the caret: the field is live, and rewriting it
      mid-keystroke would collapse the selection and throw the cursor to the end. `force` is for the
      paths that deliberately replace what's on screen: a page switch, a load, conflict recovery. */
   function syncScratchSurface(force){
@@ -4190,8 +4185,8 @@
     sel.addRange(range);
   }
 
-  // "[] " / "[x] " at the start of a line becomes a tickbox — the same shorthand the Notes bodies
-  // use for markdown, so there's nothing new to learn. Returns true if it consumed the keystroke.
+  // "[] " / "[x] " at the start of a line becomes a tickbox — markdown's own
+  // shorthand, so there's nothing new to learn. Returns true if it consumed the keystroke.
   function maybeScratchTickShorthand(){
     const sel = window.getSelection();
     if(!sel || !sel.rangeCount) return false;
@@ -4399,7 +4394,7 @@
     scratchOpen = true;
     overlay.style.display = 'flex';
     /* Pin the legacy output mode for this session. It's a document-wide flag and nothing else in
-       the app touches it (js/board.js only ever runs 'copy'), but a browser's default differs by
+       the app touches it, but a browser's default differs by
        engine and version — and if it were ever left ON, fontSize would start writing
        "-webkit-xxx-large" spans instead of the <font size> buckets styles.css restyles. */
     scratchExec('styleWithCSS', 'false');

@@ -7,7 +7,7 @@
      below, the same ruling as the Live Match panel in valorant.js: doSave()'s rest-destructure
      carries any top-level state key into the shared blob, and that blob is re-serialized and
      re-uploaded IN FULL on every save from every tab. A fortnight of events re-sent on every
-     unrelated habit tick is exactly what the Jobs/Notes/Scratch split exists to prevent — for data
+     unrelated habit tick is exactly what the Jobs/Scratch split exists to prevent — for data
      that is stale within the hour and one refresh away. `state.calendar` therefore holds
      PREFERENCES ONLY (which calendars, how far ahead, the bubble's horizon, how many cards),
      which is small enough to ride in the shared blob like every other setting.
@@ -637,7 +637,7 @@
     // deep-links into the Time tab. A real <a>, mirroring the agenda row's own ↗ — it buys
     // middle-click, "open in new tab" and Enter for free. A countdown is local and carries
     // htmlLink:'', so its tile stays a plain div; the https test is what stops a malformed link
-    // becoming a javascript: href, the same rule renderMarkdown() applies in notes.js.
+    // becoming a javascript: href.
     const href = (!isCd && typeof ev.htmlLink === 'string' && /^https:\/\//i.test(ev.htmlLink)) ? ev.htmlLink : '';
     const tile = mk(href ? 'a' : 'div', 'cal-bubble-icon' + (href ? ' is-link' : ''));
     if(href){

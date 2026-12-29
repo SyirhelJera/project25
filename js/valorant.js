@@ -5711,7 +5711,7 @@
       + '</div>';
     }).join('');
     // names are ASSIGNED (textContent / .value), never interpolated into a value="..." attribute —
-    // escapeHtml() does not escape double quotes (the notes.js title-input rule)
+    // escapeHtml() does not escape double quotes
     Array.prototype.forEach.call(el('valVodList').children, (row, i)=>{
       const view = row.querySelector('[data-vodname] .val-vod-nametxt');
       if(view) view.textContent = shown[i].m.name;
@@ -5815,7 +5815,7 @@
     }
   });
   // renaming keeps the row's id and therefore its history; it never re-renders on input, or the
-  // field would be rebuilt mid-keystroke and drop the caret (the notes.js rule) — the re-render
+  // field would be rebuilt mid-keystroke and drop the caret — the re-render
   // that re-measures the sliding text happens once, on the way out
   el('valSubtabVod').addEventListener('input', e=>{
     const input = e.target.closest('[data-vodedit]');

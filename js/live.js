@@ -3,7 +3,7 @@
      edits are merged (js/merge.js) instead of one being refused. README, "Live updates".
 
      How a change travels: a trigger in the database (supabase/setup-live-sync.sql) announces every
-     write to the four rows on the Realtime channel "p25-live", naming the parts that changed. Each
+     write to the app's rows on the Realtime channel "p25-live", naming the parts that changed. Each
      open device then reads only those parts. No announcement (SQL not run, socket blocked) means
      no live updates, and everything else still works: catchUp() and save() both end up here.
 
@@ -60,17 +60,6 @@
       queue: fn=> (jobsSavePromise = jobsSavePromise.then(liveSafe(fn))),
       save: ()=> saveJobs()
     },
-    notes: {
-      cacheKey: ()=> OFFLINE_NOTES_CACHE_KEY, banner: 'notesConflictBanner',
-      stamp: ()=> lastKnownNotesUpdatedAt, setStamp: v=>{ lastKnownNotesUpdatedAt = v; },
-      ready: ()=> notesLoadedOk, busy: ()=> !!notesSaveDebounceTimer,
-      doc: ()=> ({ notes: serializeNotes() }),
-      adopt: doc=>{ const old = state.notes; applyLoadedNotesState(doc); state.notes = mergeGraft(old, state.notes); },
-      cache: ()=> cacheNotesStateLocally(),
-      draw: ()=> renderNotes(),
-      queue: fn=> (notesSavePromise = notesSavePromise.then(liveSafe(fn))),
-      save: ()=> saveNotes()
-    },
     // its adopt() draws the page itself; while the page is open the update waits until it is closed
     scratch: {
       cacheKey: ()=> OFFLINE_SCRATCH_CACHE_KEY, banner: 'scratchConflictBanner',
@@ -91,7 +80,7 @@
   function drawSharedLive(){
     applyTabOrder(); applySubtabOrder(); applyTabIcons(); applyTabVisibility(); applyTabLooks(); applyTheme();
     renderGoals(); renderHabits(); renderCountdowns(); renderMantras(); renderChecklists();
-    renderFinance(); renderFitness(); renderValorant(); renderTft(); renderClock(); renderWishlist(); renderBoard();
+    renderFinance(); renderFitness(); renderValorant(); renderTft(); renderClock(); renderWishlist();
     renderJobs(); // its pill colours and site accounts live in this row
     const motivation = JSON.stringify(state.motivation);
     if(motivation !== liveMotivation){ liveMotivation = motivation; renderMotivation(); }
@@ -177,7 +166,7 @@
     const m = liveMerge(row, JSON.parse(d.base), JSON.parse(own), JSON.parse(d.server));
     return { text: JSON.stringify(m.doc), own, clashes: m.clashes };
   }
-  // The one write behind all four stores: mirror, send, and on "someone else saved" merge and retry.
+  // The one write behind all three stores: mirror, send, and on "someone else saved" merge and retry.
   // { conflict:true } is left for when there is nothing to merge from. Throws when offline.
   async function liveSave(row, force){
     const r = liveRows[row];

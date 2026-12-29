@@ -390,7 +390,7 @@
   window.p25IsOwner = function(){ return currentRole === 'owner'; };
   window.p25IsGuest = function(){ return currentRole !== 'owner'; }; // unknown fails closed — rule 2
   /* THE READ-ONLY POLICY, and the single definition of it. A guest may read everything (bar the
-     scratch page) and change nothing: no save to any of the four storage resources, no upload to
+     scratch page) and change nothing: no save to any of the three storage resources, no upload to
      Storage, no Edge Function that writes or spends, no command to the local helper. It happens to
      equal p25IsOwner() today, and it is still a separate name on purpose — the ~20 write paths
      that call it are asking "may this session write?", not "who is this?", so the rule has one

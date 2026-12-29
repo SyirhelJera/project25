@@ -45,9 +45,9 @@
 
   async function doRestore(){
     if(!pendingRestore) return;
-    /* Read-only session (js/pin.js). The most destructive button in the app — it replaces all four
+    /* Read-only session (js/pin.js). The most destructive button in the app — it replaces all three
        storage resources with an older snapshot — so it is refused before the Edge Function is even
-       called, not merely left to fail at the four save() calls further down. Reported in the same
+       called, not merely left to fail at the three save() calls further down. Reported in the same
        slot the confirmation was asked in. */
     if(!appCanWrite()){
       el('restoreSlot').innerHTML = '<div class="confirm-banner"><span>This session is read-only — backups can’t be restored.</span></div>';
@@ -60,36 +60,34 @@
       const { data, error } = await supa.functions.invoke('manage-backups', { body: { action: 'restore', file } });
       if(error) throw error;
       if(data && data.error) throw new Error(data.error);
-      applyLoadedState(data.data); // every tab except Jobs, Notes and the scratch page, exactly as before
-      // Jobs, Notes and the scratch page live in their own storage resources, so each has to be
+      applyLoadedState(data.data); // every tab except Jobs and the scratch page, exactly as before
+      // Jobs and the scratch page live in their own storage resources, so each has to be
       // restored alongside the shared blob rather than falling out of applyLoadedState(). Prefer the backup's
       // dedicated row; fall back to a copy still embedded in the shared blob for backups taken
       // before that tab was split out. Same precedence as the standing migrations in
-      // jobs.js:loadJobsData() / notes.js:loadNotesData().
+      // jobs.js:loadJobsData().
       const jobsSeed = (data.jobsData && Array.isArray(data.jobsData.jobs)) ? data.jobsData.jobs
                      : (data.data && Array.isArray(data.data.jobs)) ? data.data.jobs
                      : [];
       applyLoadedJobsState({ jobs: jobsSeed });
-      const notesSeed = (data.notesData && Array.isArray(data.notesData.notes)) ? data.notesData.notes
-                      : (data.data && Array.isArray(data.data.notes)) ? data.data.notes
-                      : [];
-      applyLoadedNotesState({ notes: notesSeed });
-      // No fallback to a copy embedded in the shared blob, unlike jobsSeed/notesSeed above: the
+      // A backup may also hold a "notes" row, from the Notes tab removed in Dec 2026. It is left in
+      // the file: the live row is never written any more, so there is nothing to put back.
+      // No fallback to a copy embedded in the shared blob, unlike jobsSeed above: the
       // scratch page has only ever lived in its own row, so a backup that lacks it simply predates
       // the feature and an empty page is the correct result — there is no older location to look in.
       // Reached by the owner only — the read-only guard at the top of this function turns a guest
       // away before any of it runs, so there is no second scratch-specific check to make here.
       applyLoadedScratchState(data.scratchData || null);
       pendingRestore = null;
-      // force: restoring is a deliberate, user-confirmed overwrite of all four resources.
-      // allSettled rather than all/sequential-await because save()/saveJobs()/saveNotes()/saveScratch() never
+      // force: restoring is a deliberate, user-confirmed overwrite of all three resources.
+      // allSettled rather than all/sequential-await because save()/saveJobs()/saveScratch() never
       // reject even on remote failure (they fall back to their own offline banner + retry-on-
       // reconnect) — so this can't meaningfully distinguish partial failure, and treating one as
       // fatal would wrongly report "Restore failed. Nothing was changed." when the data was in
       // fact applied and cached.
-      await Promise.allSettled([ save(true), saveJobs(true), saveNotes(true), saveScratch(true) ]);
+      await Promise.allSettled([ save(true), saveJobs(true), saveScratch(true) ]);
       // the saves above can't say so themselves, but an edit still marked unsynced hasn't landed
-      const allSent = ![SHARED_ROW_ID, JOBS_ROW_ID, NOTES_ROW_ID, SCRATCH_ROW_ID].some(ownsUnsynced);
+      const allSent = ![SHARED_ROW_ID, JOBS_ROW_ID, SCRATCH_ROW_ID].some(ownsUnsynced);
       el('restoreSlot').innerHTML = '<div class="confirm-banner"><span>Restored '+escapeHtml(file.replace(/\.json$/,''))
         + (allSent ? '.' : ' on this device. It hasn’t reached the server yet, so keep this page open while it retries.') + '</span></div>';
       renderAll();

@@ -57,7 +57,7 @@
   function enterTab(tab, wasAlreadyOpen){
       if(tab==='goals'){ goalFilter = 'working'; renderGoals(); }
       // Settings always opens on Appearance. Its five categories are five views of one concern
-      // (like Finance and Board below, unlike the Games tab's persisted game choice), so there's
+      // (like Finance below, unlike the Games tab's persisted game choice), so there's
       // nothing to remember and no new state key to default.
       if(tab==='settings'){ showSettingsSubTab('appearance'); renderSettings(); renderValLocalPanel(); renderProtectedDays(); renderAppVersion(); }
       // Time holds both Clock and Countdowns — always land on Clock; showTimeSubTab() renders
@@ -73,11 +73,6 @@
       // default landing pane — see index.html's #motivationContent comment.
       if(tab==='motivation'){ if(!wasAlreadyOpen) openToPinnedMotivationCategory(); showMotivationSubTab('slideshow'); renderMotivation(); maybeSyncPinterestCategories(); }
       if(tab==='checklists') renderChecklists();
-      if(tab==='notes') renderNotes();
-      // Board always opens on Ask. Unlike the Games tab's persisted choice, its three panes are
-      // three views of one job — composing a consult — so the roster and history are places you
-      // visit and come back from, not a mode you'd want the tab to remember.
-      if(tab==='board') showBoardSubTab('ask');
       // showFinanceSubTab() BEFORE the renders, and the two renders rather than renderFinance():
       // that helper draws all six panes, five of which the sub-tab reset has just hidden, and each
       // of those panes already re-renders itself when its own sub-tab is revealed. Only the
@@ -128,7 +123,7 @@
   })();
 
   /* ---------- phone: bottom bar + More ----------
-     Fourteen tabs didn't fit a phone as one sideways strip: six were on screen and only the open
+     The tabs didn't fit a phone as one sideways strip: six were on screen and only the open
      one had a name. So #navList is hidden there and #phoneBar shows four tabs and More, which
      opens #moreSheet with the rest.
 
@@ -139,7 +134,7 @@
   const PHONE_BAR_DEFAULT = ['motivation','goals','habits','checklists'];
   const MORE_GROUPS = [
     ['Track', ['insights','goals','habits','finance','fitness','jobs']],
-    ['Plan and think', ['motivation','checklists','time','notes','mantras','board']],
+    ['Plan and think', ['motivation','checklists','time','mantras']],
     ['Other', []] // whatever no group above claims, so a new tab can't go missing
   ];
   const MORE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';

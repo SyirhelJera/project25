@@ -1104,11 +1104,6 @@
     .play-btn-skip:hover{background:var(--gold);color:#fff;}
     .play-btn-failed:hover{background:var(--danger);color:var(--on-solid);}
     .play-btn-check:hover{filter:brightness(1.08);}
-    /* a 6-button cluster on every row makes a long outline unreadable, so the row actions only
-       appear on hover — guarded to real pointers, since on touch they'd then never appear at all */
-    .notes-row .notes-actions{opacity:0;transition:opacity .12s;}
-    .notes-row:hover .notes-actions,.notes-row:focus-within .notes-actions{opacity:1;}
-    .notes-row:hover{background-color:var(--surface-alt);}
   }
   .play-complete-msg{font-size:18px;font-weight:700;color:var(--text);margin-bottom:20px;}
   .play-complete-insights{text-align:left;border-top:1px solid var(--border);padding-top:14px;margin-bottom:20px;}
@@ -2122,109 +2117,6 @@
   .reset-chk-btn:hover{color:var(--danger);}
   .checklist-card.done .checklist-name{color:var(--muted);}
 
-  /* notes — the outliner tree (js/notes.js). Rows are a flat list; nesting is purely visual,
-     driven by the --depth custom property set inline on each row. */
-  .notes-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;}
-  .notes-search-wrap{position:relative;flex:1;min-width:150px;}
-  .notes-search-wrap input{width:100%;background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px 28px 8px 11px;font-size:13px;outline:none;font-family:var(--font-ui);}
-  .notes-search-wrap input:focus{border-color:var(--violet);}
-  .notes-search-clear{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--subtle);cursor:pointer;font-size:16px;line-height:1;padding:0 4px;}
-  .notes-search-clear:hover{color:var(--danger);}
-  .notes-pinned-strip{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:12px;padding:9px 11px;background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;}
-  .notes-pinned-lbl{font-size:11px;font-weight:600;color:var(--subtle);}
-  .notes-pin-chip{display:inline-flex;align-items:center;gap:5px;background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:3px 5px 3px 9px;font-size:12px;color:var(--text);cursor:pointer;max-width:220px;}
-  .notes-pin-chip:hover{border-color:var(--violet);}
-  .notes-pin-chip-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .notes-pin-chip-x{background:none;border:none;color:var(--faint);cursor:pointer;font-size:14px;line-height:1;padding:0 2px;}
-  .notes-pin-chip-x:hover{color:var(--danger);}
-
-  /* One repeating-linear-gradient, clipped by background-size to exactly --depth columns, draws
-     the indent guide lines — no extra DOM per level, and it tracks the theme's border color. */
-  /* the row itself is the drag source (no handle) — grab anywhere that isn't the text field or a
-     button, which the inner cursor overrides below carve back out */
-  .notes-row{position:relative;display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:8px;cursor:grab;padding-left:calc(var(--depth) * 20px + 8px);background-repeat:no-repeat;background-position:15px 0;background-size:calc(var(--depth) * 20px) 100%;background-image:repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px 20px);}
-  .notes-row:active{cursor:grabbing;}
-  .notes-row .notes-title-input{cursor:text;}
-  .notes-row button{cursor:pointer;}
-  .notes-row.dragging{opacity:.4;}
-  .notes-row.notes-row-ctx .notes-title-input,.notes-row.notes-row-ctx .notes-title-hl{color:var(--subtle);}
-  .notes-row.flash{background-color:var(--violet-pale);}
-  .notes-row.drop-into{outline:2px dashed var(--violet);outline-offset:-2px;}
-  .notes-row.drop-before{box-shadow:inset 0 2px 0 var(--violet);}
-  .notes-row.drop-after{box-shadow:inset 0 -2px 0 var(--violet);}
-  .notes-bullet{flex:none;width:20px;text-align:center;color:var(--subtle);font-size:15px;line-height:1;}
-  .notes-chevron{flex:none;width:20px;background:none;border:none;color:var(--muted);cursor:pointer;font-size:11px;padding:0;line-height:1;}
-  .notes-chevron:hover{color:var(--violet-dark);}
-  .notes-title-wrap{position:relative;flex:1;min-width:0;display:flex;}
-  .notes-title-input{width:100%;background:none;border:none;border-bottom:1px solid transparent;color:var(--text);font-size:14px;font-family:var(--font-ui);padding:3px 2px;outline:none;}
-  .notes-title-input::placeholder{color:var(--subtle);font-style:italic;}
-  .notes-title-input:focus{border-bottom-color:var(--violet);}
-  .notes-title-hl{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;padding:3px 2px;font-size:14px;color:var(--text);overflow:hidden;}
-  .notes-title-hl-in{white-space:pre;overflow:hidden;text-overflow:ellipsis;}
-  .notes-title-hl mark{background:var(--gold);color:#fff;border-radius:3px;padding:0 2px;}
-  /* The decorated overlay (tag chips + search highlight) stands in for the input's own text until
-     the row is focused for editing, when the real caret-bearing input takes back over — so what
-     you type is always the literal source text, "#tag" and all. */
-  .notes-title-input{color:transparent;}
-  .notes-row.editing .notes-title-hl{display:none;}
-  .notes-row.editing .notes-title-input{color:var(--text);}
-  /* only the chips are clickable; the rest of the overlay lets clicks fall through to the row */
-  .notes-title-hl{pointer-events:none;}
-  .notes-tag{display:inline-block;pointer-events:auto;cursor:pointer;background:var(--violet-pale);color:var(--violet-dark);border-radius:6px;padding:0 5px;font-size:12px;font-weight:600;white-space:nowrap;}
-  .notes-tag:hover{background:var(--violet);color:var(--on-accent);}
-
-  /* tag filter bar — reuses .notes-pinned-strip's shell, so only the buttons need styling */
-  .notes-tag-btn{display:inline-flex;align-items:center;gap:5px;background:var(--surface);border:1px solid var(--border);color:var(--violet-dark);border-radius:8px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;font-family:var(--font-ui);}
-  .notes-tag-btn:hover{border-color:var(--violet);}
-  .notes-tag-btn.active{background:var(--violet);border-color:var(--violet);color:var(--on-accent);}
-  /* a filter whose tag no longer exists anywhere — kept visible purely so it can be switched off */
-  .notes-tag-btn.empty{border-style:dashed;opacity:.75;}
-  .notes-tag-count{font-size:11px;font-weight:700;opacity:.65;}
-
-  /* checkbox tasks */
-  .notes-check{flex:none;width:14px;height:14px;margin:0;accent-color:var(--violet);cursor:pointer;}
-  .notes-row.is-done .notes-title-hl{color:var(--subtle);text-decoration:line-through;}
-  .notes-row.is-done .notes-title-input{text-decoration:line-through;}
-  .notes-act-btn.is-task{color:var(--violet-dark);}
-  .notes-prog-chip{flex:none;font-variant-numeric:tabular-nums;}
-  .notes-prog-chip.all-done{background:var(--success-pale);color:var(--success);border-color:var(--success);}
-  .notes-chevron-spacer{flex:none;width:20px;}
-
-  /* rendered markdown body */
-  .notes-body-md{padding-left:calc(var(--depth) * 20px + 34px);padding-right:8px;margin:-1px 0 6px;font-size:13px;line-height:1.6;color:var(--muted);cursor:text;background-repeat:no-repeat;background-position:15px 0;background-size:calc(var(--depth) * 20px) 100%;background-image:repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px 20px);}
-  .notes-body-md > *:first-child{margin-top:0;}
-  .notes-body-md > *:last-child{margin-bottom:0;}
-  .notes-body-md p{margin:0 0 7px;}
-  .notes-body-md h3{font-size:15px;font-weight:700;color:var(--text);margin:10px 0 5px;}
-  .notes-body-md h4{font-size:14px;font-weight:700;color:var(--text);margin:9px 0 4px;}
-  .notes-body-md h5,.notes-body-md h6{font-size:13px;font-weight:700;color:var(--text);margin:8px 0 4px;}
-  .notes-body-md ul,.notes-body-md ol{margin:0 0 7px;padding-left:20px;}
-  .notes-body-md li{margin:2px 0;}
-  .notes-body-md a{color:var(--violet-dark);text-decoration:underline;}
-  .notes-body-md code{background:var(--surface-alt);border:1px solid var(--border);border-radius:4px;padding:0 4px;font-size:12px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;}
-  .notes-body-md pre{background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;padding:9px 11px;margin:0 0 7px;overflow-x:auto;}
-  .notes-body-md pre code{background:none;border:none;padding:0;}
-  .notes-body-md blockquote{margin:0 0 7px;padding:2px 0 2px 10px;border-left:3px solid var(--border);color:var(--subtle);}
-  .notes-body-md hr{border:none;border-top:1px solid var(--border);margin:9px 0;}
-  .notes-body-md del{color:var(--subtle);}
-  .notes-body-hint{font-size:11px;color:var(--subtle);margin-top:3px;}
-  .notes-kid-chip{flex:none;}
-  .notes-actions{display:flex;align-items:center;gap:2px;flex:none;}
-  .notes-act-btn{background:none;border:none;color:var(--subtle);cursor:pointer;font-size:14px;padding:2px 5px;line-height:1;border-radius:6px;}
-  .notes-act-btn:hover{background:var(--surface-alt);color:var(--violet-dark);}
-  .notes-act-btn.danger:hover{color:var(--danger);}
-  .notes-act-btn.pinned{color:var(--gold);}
-  .notes-act-btn.has-body{color:var(--violet-dark);}
-  .notes-move-btns{display:none;gap:1px;}
-  .notes-move-btn{background:var(--surface-alt);border:1px solid var(--border);color:var(--muted);border-radius:6px;cursor:pointer;font-size:11px;padding:4px 5px;line-height:1;}
-  .notes-move-btn:disabled{opacity:.3;cursor:default;}
-  .notes-body{width:100%;background:var(--surface-alt);border:1px solid var(--violet);border-radius:10px;color:var(--text);font-size:13px;font-family:var(--font-ui);line-height:1.55;padding:9px 11px;outline:none;resize:none;overflow:hidden;}
-  /* the body/preview blocks repeat the row's guide-line gradient so the vertical lines stay
-     unbroken through them — otherwise every open body editor punches a gap in the outline */
-  .notes-row-body{padding-left:calc(var(--depth) * 20px + 34px);padding-right:8px;margin:2px 0 8px;background-repeat:no-repeat;background-position:15px 0;background-size:calc(var(--depth) * 20px) 100%;background-image:repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px 20px);}
-  .notes-body-preview{padding-left:calc(var(--depth) * 20px + 34px);padding-right:8px;padding-bottom:3px;margin:-2px 0 2px;font-size:12px;color:var(--subtle);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;background-repeat:no-repeat;background-position:15px 0;background-size:calc(var(--depth) * 20px) 100%;background-image:repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px 20px);}
-  .notes-body-preview:hover{color:var(--muted);}
-
   /* mantras */
   .mantra-card{background:var(--raised);border:1px solid var(--edge);border-radius:14px;padding:16px 18px;margin-bottom:9px;display:flex;align-items:center;gap:12px;box-shadow:var(--elev-1);}
   .mantra-text{flex:1;font-size:15px;font-weight:600;font-style:italic;color:var(--text);}
@@ -3226,15 +3118,6 @@
     /* drag-to-reorder relies on HTML5 drag events, which don't work on touch — hide the handle so it isn't dead clutter */
     .drag-handle{display:none;}
     .val-drag-handle{display:none !important;}
-    /* Notes has no handle to hide — its rows are draggable themselves — but HTML5 drag events
-       don't fire on touch either way, so it needs the same fallback: the indent/outdent/move
-       buttons appear here, mirroring the ▲▼ pattern in js/settings.js. cursor:grab is meaningless
-       without a pointer, so it goes too. */
-    .notes-move-btns{display:flex;}
-    .notes-row{cursor:default;gap:4px;padding-left:calc(var(--depth) * 14px + 6px);background-position:11px 0;background-size:calc(var(--depth) * 14px) 100%;background-image:repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px 14px);}
-    .notes-row-body,.notes-body-preview{padding-left:calc(var(--depth) * 14px + 24px);background-position:11px 0;background-size:calc(var(--depth) * 14px) 100%;background-image:repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px 14px);}
-    .notes-act-btn{padding:3px 4px;}
-    .notes-pin-chip{max-width:150px;}
     /* the profile card is hidden just above; these three figures are the part of it worth keeping */
     .g-me{display:grid;}
     /* the row is already at its minimum on desktop; only the side padding tightens further here */
@@ -6500,83 +6383,6 @@
     #valOwnedSkinsList{grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:6px;}
     #valOwnedSkinsList .val-store-item-img{min-height:46px;}
     #valOwnedSkinsList .val-store-item-img img{max-height:42px;}
-  }
-
-  /* ================= BOARD OF ADVISERS =================
-     #view-board carries .fin-scope in the markup, so it inherits the shared radii/shadow tokens
-     (--fin-r-card, --fin-hairline) and their dark-theme overrides rather than
-     growing a parallel scale. --adviser-color is set per card from the adviser's own colour and
-     falls back to the theme violet, so an adviser with no colour still reads as one of the set. */
-  .board-subnav{margin-bottom:16px;}
-  .board-textarea{width:100%;background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:var(--fin-r-ctl);padding:12px 14px;font-size:14px;line-height:1.55;outline:none;font-family:var(--font-ui);resize:vertical;}
-  .board-textarea:focus{border-color:var(--violet);}
-  .board-prompt-box{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.6;background:var(--surface-alt);}
-  .board-prompt-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px;font-size:12px;color:var(--subtle);}
-
-  /* seats: a chip per hired adviser, toggling who sits on this particular consult */
-  .board-seats{display:flex;flex-wrap:wrap;gap:8px;}
-  .board-seat{--adviser-color:var(--violet);background:var(--surface);border:1px solid var(--border);color:var(--muted);border-radius:var(--fin-r-pill);padding:7px 13px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-family:var(--font-ui);transition:transform .12s ease,border-color .12s ease;}
-  .board-seat:active{transform:scale(0.97);}
-  /* an excluded seat is dimmed rather than hidden — you need to see who you left out */
-  .board-seat.on{border-color:var(--adviser-color);color:var(--text);box-shadow:inset 0 0 0 1px var(--adviser-color);}
-  .board-seat:not(.on){opacity:.45;}
-  .board-seat-emoji{font-size:15px;line-height:1;}
-
-  .board-ctx-row{display:flex;flex-wrap:wrap;gap:8px 14px;}
-  .board-ctx-opt{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);cursor:pointer;user-select:none;}
-  .board-ctx-opt input{accent-color:var(--violet);width:15px;height:15px;cursor:pointer;}
-
-  .board-rules-head{margin-top:18px;margin-bottom:8px;}
-  .board-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;}
-  .board-actions-sep{font-size:12px;color:var(--subtle);}
-  .board-tool-row{display:inline-flex;flex-wrap:wrap;gap:6px;}
-  .board-tool-btn{font-weight:600;}
-
-  /* roster */
-  .board-roster-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;}
-  .adviser-card,.adviser-hire-card{--adviser-color:var(--violet);background:var(--raised);border:var(--fin-hairline);border-left:3px solid var(--adviser-color);border-radius:var(--fin-r-card);padding:14px 16px;margin-bottom:9px;display:flex;align-items:flex-start;gap:13px;box-shadow:var(--elev-1);}
-  .adviser-emoji{font-size:22px;line-height:1.2;flex:none;}
-  .adviser-body{flex:1;min-width:0;}
-  .adviser-name{font-size:15px;font-weight:700;display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
-  .adviser-lens{font-size:13px;color:var(--muted);line-height:1.55;margin-top:4px;}
-  .adviser-actions{display:flex;align-items:center;gap:6px;flex:none;}
-
-  /* hire sheet — .struggle-overlay's shell, widened for two-line preset descriptions */
-  .board-sheet{max-width:620px;}
-  .board-sheet-title{font-size:15px;font-weight:700;margin-bottom:4px;}
-  .board-sheet-actions{display:flex;gap:8px;margin-top:16px;}
-  .adviser-hire-card{align-items:center;}
-  /* an already-hired preset stays listed but inert, so the library reads as a complete set
-     rather than shrinking as you hire from it */
-  .adviser-hire-card.hired{opacity:.5;}
-  .board-edit-grid{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;}
-  .board-field{display:flex;flex-direction:column;gap:5px;flex:1;min-width:140px;font-size:12px;color:var(--muted);font-weight:600;}
-  .board-field-emoji{flex:0 0 72px;min-width:72px;}
-  .board-field-color{flex:0 0 78px;min-width:78px;}
-  .board-field-color input{padding:3px;height:36px;cursor:pointer;}
-  .board-field textarea{margin-top:0;}
-
-  /* history */
-  .board-session{background:var(--raised);border:var(--fin-hairline);border-radius:var(--fin-r-card);margin-bottom:9px;overflow:hidden;box-shadow:var(--elev-1);}
-  .board-session-head{display:flex;align-items:center;gap:10px;padding:13px 15px;cursor:pointer;}
-  .board-session.open .board-session-head{border-bottom:var(--fin-hairline);}
-  .board-session-seats{font-size:14px;letter-spacing:-1px;flex:none;}
-  .board-session-q{flex:1;min-width:0;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .board-session-date{font-size:12px;color:var(--subtle);flex:none;}
-  .board-session-body{padding:14px 15px;}
-  .board-session-actions{display:flex;gap:8px;margin-top:9px;align-items:center;}
-  /* the pasted answer is markdown from whichever tool produced it, rendered through the same
-     renderMarkdown() the Notes bodies use */
-  .board-session-render{font-size:14px;line-height:1.6;color:var(--text);}
-  .board-session-render h2,.board-session-render h3{font-size:14px;font-weight:700;margin:14px 0 5px;}
-  .board-session-render p{margin:0 0 9px;}
-  .board-session-render ul,.board-session-render ol{margin:0 0 9px;padding-left:20px;}
-  .board-session-render code{background:var(--surface-alt);border-radius:4px;padding:1px 4px;font-size:13px;}
-
-  @media (max-width:600px){
-    .board-session-q{white-space:normal;}
-    .board-session-date{display:none;}
-    .board-actions-sep{display:none;}
   }
 
   ::-webkit-scrollbar{width:8px;}

@@ -4,9 +4,9 @@
 # GitHub Actions secret — never committed) so it bypasses RLS entirely and doesn't
 # depend on client-facing policies, and nothing sensitive ever touches this public repo.
 #
-# Four rows are backed up: "shared" (every tab's data), "jobs" (the Jobs tab), "notes" (the Notes
-# outliner) and "scratch" (the hidden scratch page). The latter three have their own rows so they
-# aren't re-uploaded on every unrelated save — see js/jobs.js, js/notes.js and js/scratch.js. The resulting file is an array of {id, data} objects;
+# Four rows are backed up: "shared" (every tab's data), "jobs" (the Jobs tab), "notes" (left by
+# the Notes tab, removed Dec 2026; kept because it is the only copy of those notes) and "scratch" (the hidden scratch page). The latter three have their own rows so they
+# aren't re-uploaded on every unrelated save — see js/jobs.js and js/scratch.js. The resulting file is an array of {id, data} objects;
 # consumers MUST key off .id, never array position. Files written before those splits have fewer
 # rows — or, oldest of all, the single-row shape [{"data":{...}}] with no "id" key at all — and
 # supabase/functions/manage-backups/index.ts handles every one of those shapes.

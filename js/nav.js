@@ -47,6 +47,7 @@
       // same idea for the Live Match poll loop: a timer hitting Riot every few seconds from a tab
       // you've navigated away from has nothing on screen to justify the traffic.
       if(tab!=='games'){ stopValLivePolling(); stopTftLobbyPolling(); }
+      if(tab!=='social') pauseIgStory();
 
       /* ---- setup: once the swap is on screen ---- */
       const gen = ++navGen;
@@ -88,6 +89,7 @@
       // Jobs always opens on Prospect with a clean search — that's the pile that only moves if you
       // act on it (and what the nav badge counts). Mirrors Goals resetting to 'working' above.
       if(tab==='jobs'){ resetJobsView(); renderJobs(); }
+      if(tab==='social') showSocialSubTab('stories');
       // force=true: renderInsights() no-ops unless the view is active, since renderAll() calls it
       // too and recomputing every tracker's aggregates after each unrelated save would be waste.
       if(tab==='insights') renderInsights(true);

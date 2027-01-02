@@ -5,7 +5,7 @@
    this worker deliberately leaves supabase.co requests alone so load()/save()
    see real network failures instead of a stale cached API response.
 ------------------------------------------------- */
-const SHELL_CACHE = 'p25-shell-v110';
+const SHELL_CACHE = 'p25-shell-v111';
 // Bumped to v2 alongside adding pinimg.com to LIVE_DATA_HOSTS below: the activate handler
 // deletes every cache not in CURRENT_CACHES, so renaming this is what reclaims the Pinterest
 // images an earlier build had already written into it.
@@ -58,6 +58,7 @@ const SHELL_ASSETS = [
   './js/clock.js',
   './js/calendar.js',
   './js/tft.js',
+  './js/social.js',
   './js/weekboard.js',
   './js/uselog.js',
   './js/nextup.js',
@@ -137,12 +138,14 @@ self.addEventListener('fetch', (event) => {
   // megabytes on a phone within a few months, for photos that are replaced tomorrow. Leaving them
   // to the browser's own HTTP cache keeps repeat views within a day just as cheap, and that cache
   // is size-managed and evicted, which Cache Storage is not.
+  // cdninstagram.com and fbcdn.net are also where the story viewer's files come from (js/social.js). They
+  // must never be kept: that tool promises nothing you looked at stays on the device.
   // The last three are the Fitness tab's food databases (js/food.js): every search is a new URL, so
   // cache-first would store each one forever, and a corrected product would never show.
   const LIVE_DATA_HOSTS = ['.supabase.co', 'api.henrikdev.xyz', 'valorant-api.com',
     'api.metatft.com', 'api.elevenlabs.io', 'ipwho.is', 'ipapi.co', 'get.geojs.io', 'pinimg.com',
     'youtube.com', 'youtube-nocookie.com', 'ytimg.com', 'ggpht.com',
-    'instagram.com', 'cdninstagram.com', 'tiktok.com', 'tiktokcdn.com', 'tiktokcdn-us.com', 'ttwstatic.com',
+    'instagram.com', 'cdninstagram.com', 'fbcdn.net', 'tiktok.com', 'tiktokcdn.com', 'tiktokcdn-us.com', 'ttwstatic.com',
     'api.nal.usda.gov', 'data.cityofnewyork.us', 'openfoodfacts.org',
     '127.0.0.1', 'localhost'];
   if (LIVE_DATA_HOSTS.some(h => url.hostname === h || url.hostname.endsWith(h))) return;

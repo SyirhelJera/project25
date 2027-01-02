@@ -7091,3 +7091,30 @@
     .pin-pad{grid-area:1/2/-1/3;margin:0;gap:10px;}
     .pin-key{height:min(60px,calc(25dvh - 16px));}
   }
+
+  /* ==================== SOCIAL MEDIA (js/social.js) ==================== */
+  .ig-status{font-size:14px;line-height:1.5;color:var(--muted);margin-bottom:16px;}
+  .ig-status.is-bad{color:var(--danger);}
+  /* narrow enough that a 9:16 story and its buttons fit one screen together */
+  .ig-viewer{width:min(100%, 380px, calc((100vh - 330px) * 9 / 16));min-width:min(100%, 240px);margin:0 auto 20px;background:var(--raised);border:1px solid var(--edge);border-radius:16px;box-shadow:var(--elev-1);padding:12px;box-sizing:border-box;}
+  .ig-bars{display:flex;gap:3px;margin-bottom:10px;}
+  .ig-bars i{flex:1;height:3px;border-radius:2px;background:var(--surface-alt);box-shadow:var(--well);}
+  .ig-bars i.on{background:var(--violet);box-shadow:none;}
+  .ig-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;margin-bottom:10px;}
+  .ig-head b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .ig-head span{flex:none;font-size:13px;color:var(--muted);}
+  /* pan-y: a sideways drag on a video's own slider must not change tab (swipeIsTaken() in nav.js) */
+  .ig-stage{aspect-ratio:9/16;border-radius:10px;overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center;touch-action:pan-y;}
+  .ig-stage img,.ig-stage video{width:100%;height:100%;object-fit:contain;display:block;touch-action:pan-y;}
+  .ig-note{display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px;text-align:center;font-size:14px;color:#D5DDE2;}
+  .ig-acts{display:flex;gap:8px;margin-top:12px;}
+  .ig-acts .btn{min-height:44px;}
+  .ig-acts #igSave{flex:1;}
+  .ig-acts .btn-ghost{width:48px;font-size:22px;line-height:1;padding:0;}
+  .ig-acts .btn:disabled{opacity:.45;cursor:default;}
+  .ig-hint{font-size:13px;color:var(--muted);text-align:center;margin-top:8px;}
+  .ig-setup{background:var(--raised);border:1px solid var(--edge);border-radius:14px;box-shadow:var(--elev-1);padding:0 16px;max-width:640px;font-size:14px;line-height:1.5;}
+  .ig-setup summary{cursor:pointer;font-weight:700;padding:14px 0;}
+  .ig-setup summary span{font-weight:400;color:var(--muted);margin-left:6px;}
+  .ig-setup p{margin:0 0 12px;color:var(--muted);}
+  .ig-setup > .btn{margin-bottom:16px;}

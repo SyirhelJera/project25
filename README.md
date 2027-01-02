@@ -17,6 +17,7 @@ Project 25 is organized into tabs (left sidebar), each a self-contained tracker:
 | **Checklists** | Reusable checklists with configurable auto-reset (daily/weekly/monthly/yearly), subgroups, a pomodoro-style "Play" mode that walks through items one at a time with a per-item timer (optionally with background music from a YouTube Music / YouTube playlist — see "Session music"), and miss-streak exemptions for reset periods that overlap a protected day (Settings). |
 | **Jobs** | Job-application tracker — one card per application (company/role profile, company photo, salary, source, links, key contacts, resume version + optional Drive-hosted PDF), a status pipeline (prospect → applied → interviewing → offer / rejected / ghosted) with counts, filtering, sorting and free-text search (company/contact/title/location/source), free-text subcategories shown as a color-customizable pill on the card, starring/favoriting (starred applications pin to the top of the default order, plus a "★ Starred only" toolbar toggle that narrows whatever the chips/search already selected), per-application notes, auto-ghosting of applications with no news after 30 days, and a separate store of job-site logins ("🔑 Accounts", each with an optional site photo). Persists to its own storage resource, see "Persistence" below. |
 | **Time** | Three panes behind a toggle. *Clock*: a live analog dial mapped to the current 12-hour half, with an optional fasting eating-window ring and custom time blocks (Sleep, Work, Gym…) drawn as colored wedges; the sidebar carries a chip for the block you're in right now. *Countdowns*: days-remaining widgets for arbitrary dates; one can be pinned to show on the Goals page. *Calendar*: a read-only agenda of your real Google Calendar, grouped by day — see "Google Calendar" below. |
+| **Social Media** | Tools for social media, one per sub-tab. *Story viewer*: a public Instagram account's current stories, seen without your account taking part, with each photo or video savable to your device. See "Instagram story viewer" below. |
 | **Mantras** | Short phrases; one is shown (rerollable) on the Goals page each day. |
 | **Insights** | The one cross-tracker view — every other tab answers "how is *this* going", this one answers "how am I doing". It opens with the *week board* (this week ranked against every past week, see "Week board" below), then four sections of summary cards: *Today* (level/XP, habits done, dailies done, and a "needs you" count), *Trends* (net worth, weight, habit consistency and daily activity, each a headline figure with a ▲▼ delta and a 90-day sparkline), *Pipelines* (goal completion, money goals/debts/subscriptions, the job funnel, the next countdowns) and *Games* (Valorant RR — with a chip row to pick which tracked account the card reads, defaulting to whichever one the Valorant tab has selected — and TFT LP with progress toward your goal rank). Every card is a doorway: it summarises, then links into the tab that owns the data, where the real chart lives. Nothing here is a new number — each figure is read through the owning tab's own helper, so the two can never disagree. Read-only; it never writes to `state`. |
 | **Settings** | Theme (light/dark/iOS light/iOS dark), net worth display currency, protected days (vacation/sick/event — exempts Habits streaks and Checklists miss-streaks, and rings those days on the habit calendars and the Checklists heat map in a configurable color), backup restore, and the **access log** — every device this dashboard has been opened on and roughly where from. See "Access log" below. |
@@ -33,7 +34,7 @@ Project 25 is organized into tabs (left sidebar), each a self-contained tracker:
 pin.js → core.js → merge.js → persistence.js → live.js → protecteddays.js → nav.js → goals.js → wall.js → habits.js →
 countdowns.js → settings.js → subtaborder.js → backups.js → access.js → mantras.js → motivation.js → music.js →
 checklists.js → daypicture.js → scratch.js → finance.js → wishlist.js → jobs.js → fitness.js → food.js →
-valorant.js → clock.js → calendar.js → tft.js → weekboard.js → uselog.js → nextup.js →
+valorant.js → clock.js → calendar.js → tft.js → social.js → weekboard.js → uselog.js → nextup.js →
 quests.js → trophies.js → focusroom.js → recap.js → reminders.js → insights.js → main.js
 ```
 
@@ -568,7 +569,7 @@ Key mechanics in this layer:
 
 ### Supabase backend
 
-Seven Edge Functions (`supabase/functions/`), called via `supabase.functions.invoke(...)` so secrets never reach the browser:
+Eight Edge Functions (`supabase/functions/`), called via `supabase.functions.invoke(...)` so secrets never reach the browser:
 
 - **`manage-backups`** — lets the client list/restore daily backups from a private Storage bucket (`backups`) without ever exposing the `service_role` key to the browser. Read-only from the client's perspective.
 - **`suggest-subtasks`** — proxies "suggest subtasks for this goal" to the Anthropic API (`claude-haiku-4-5`) using a server-side `ANTHROPIC_API_KEY` secret, with a shared daily call cap (`ai_usage` table, 30/day) and a 300-token cap per call.
@@ -576,6 +577,8 @@ Seven Edge Functions (`supabase/functions/`), called via `supabase.functions.inv
 - **`upload-resume`** — same pattern as `upload-fitness-photo`, for the Jobs tab's per-application resume PDF attachment: uploads straight to a Google Drive folder named "Uploaded Resumes" (auto-created on first use if it doesn't exist, or pinned to a specific folder via the optional `GOOGLE_DRIVE_RESUMES_FOLDER_ID` secret), reusing the same `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`/`GOOGLE_REFRESH_TOKEN` secrets as the fitness-photo function — no separate Google OAuth setup needed if that's already configured. Only the Drive file id/link are saved into app state; the PDF bytes live only in Drive.
 
 - **`google-calendar`** — reads the app owner's Google Calendar for the Time tab's Calendar pane. Same server-side-refresh-token pattern as the two Drive functions, but with its **own** secret `GOOGLE_CALENDAR_REFRESH_TOKEN` rather than reusing `GOOGLE_REFRESH_TOKEN`: that one carries only `drive.file`, so making it work here would mean re-consenting it into a combined token that Fitness photos and resume uploads both already depend on. Scope is `calendar.readonly`, so nothing on either side of this wire can create, edit or delete a real event. Two actions — `{action:'calendars'}` returns the account's calendar list for the picker, `{action:'events', calendarIds}` returns the merged agenda. Calendar ids are validated against `CAL_ID_RE` before being interpolated into the API path, which is the whole SSRF guard (same role `USERNAME_RE` plays in `pinterest-feed`), and the fan-out is capped at 10 calendars / 250 events / a 60-day window. Events are **trimmed server-side** to `{id, calendarId, summary, location, htmlLink, allDay, startIso, endIso, startMs}` — Google's raw item also carries attendee email addresses, descriptions and conference join links, and this app's browser context is an unauthenticated shared row, so none of that crosses the wire.
+
+- **`instagram-stories`** — finds a public account's stories through Apify and passes on a file the browser may not read itself. See "Instagram story viewer".
 
 - **`pinterest-feed`** — reads a Pinterest profile's public pins and returns them as JSON. No secret is involved — it exists because half of what it reads (the RSS feeds) serves no CORS headers, so the browser can't fetch those files itself. The Motivation tab uses it for **Pinterest collections**: a category with `source: 'pinterest'` replaces its images with 25 pins the first time the app is opened on a new day (`cat.lastSync` holds the day key), so the slideshow shows something different every morning. Images stay as `i.pinimg.com` URLs — nothing is copied into Storage, so a refresh leaves nothing behind. The bookmark button above the photo copies the pin on screen into an ordinary category called **Saved Pins**, which the daily refresh never touches. The username is validated against `^[A-Za-z0-9_][A-Za-z0-9_-]{0,58}$` server-side, and board slugs against `SLUG_RE` — both are interpolated into the fetched URLs' paths, so those checks are the whole SSRF guard.
 
@@ -1269,6 +1272,18 @@ Five things hold the ElevenLabs half up, and each is load-bearing:
 - **One utterance at a time across both engines.** `stopMantraSpeech()` cancels the browser queue, pauses the `<audio>` *and* bumps `mantraSpeakToken`, which is what makes an already-in-flight fetch discard its own result instead of talking over the mantra you have moved on to.
 - `api.elevenlabs.io` is called **straight from the page** (permissive CORS, the `api.metatft.com` ruling) — so no Edge Function is involved, and its host must stay in `sw.js`'s `LIVE_DATA_HOSTS`: the cross-origin branch is cache-*first*, and a cached audio response would pin one mantra's recording over every later line.
 
+### Instagram story viewer
+
+Social Media → Story viewer (`js/social.js`, `supabase/functions/instagram-stories/index.ts`). Type a username and it shows that account's current stories, with a Save button on each.
+
+**Why it isn't seen.** Instagram lists the accounts that watched a story, and only shows stories to someone logged in. Here the Apify actor `intropix/instagram-stories-scraper` does the reading with its own sessions, so your account takes no part and there is nothing of yours to list. Private accounts are out of reach, and that is a limit to keep: getting past it would mean using your own Instagram login, which puts that account at risk and would show things people limited to their followers.
+
+**Setup.** `npx supabase functions deploy instagram-stories`, then paste an Apify API token under Setup in the pane, once per device. It is kept in `localStorage` and sent with each lookup. It is not a Supabase secret, because anyone with the app's public key can call the function and would be spending it. Each lookup is capped at $0.10 and 30 stories. Instagram's terms forbid automated collection, so this can stop working without notice.
+
+**What is kept.** Nothing in the app: no history, no usernames in `state`, no cached files. Apify keeps its own run log in your Apify account.
+
+**Saving.** A web page can't write to Photos. On an iPhone or iPad the button opens the share sheet, which has Save Image and Save Video. Anywhere else it downloads the file. The story is fetched in full before the button works, because iOS refuses a share sheet that doesn't come straight from a tap.
+
 ### External APIs used
 
 | API | Used for | Auth |
@@ -1281,6 +1296,7 @@ Five things hold the ElevenLabs half up, and each is load-bearing:
 | NYC Open Data, MenuStat (`data.cityofnewyork.us`) | Food search: US restaurant chains | None (public) |
 | Open Food Facts (`search.openfoodfacts.org`, `world.openfoodfacts.org`) | Food search: packaged products and barcodes | None (public, ODbL) |
 | open.er-api.com | Live currency exchange rates ("Fetch Live Rates" button) | None (public) |
+| Apify (`api.apify.com`, via the `instagram-stories` function) | Finding a public Instagram account's current stories | API token, user-supplied, stored in **localStorage on that device only** |
 | ElevenLabs (`api.elevenlabs.io`) | Reading the mantra aloud in a real voice, when the Motivation tab’s voice engine is set to ElevenLabs | Paid key, user-supplied, stored in **localStorage on that device only** — never in `state`, because the shared row is unauthenticated and this key is spendable |
 | ipwho.is, ipapi.co, get.geojs.io | City-level location for the Settings access log (whichever answers first) | No key. Permissive CORS, called straight from the browser |
 | Pinterest pidgets (`api.pinterest.com/v3/pidgets/{users,boards}/…/pins/`) + RSS (`pinterest.com/<user>/feed.rss` + each `/<user>/<board>.rss`), via the `pinterest-feed` function | The pin pool a Motivation "Pinterest collection" draws its daily 25 from | None (public widget JSON + public profile/board feeds) |
@@ -1513,11 +1529,13 @@ js/
   daypicture.js                     the photo that finished days uncover, and the level bar on Checklists
   uselog.js / nextup.js / quests.js / trophies.js / focusroom.js / recap.js / reminders.js
                                     what keeps a visit going — see "Staying power" and "Reminders"
+  social.js                         the Social Media tab: the Instagram story viewer, and later tools
   wall.js                           the Goals tab: shelves, posters, memories, the Sunday question
   weekboard.js                      you vs. your past weeks — the opening popup's lead and the top of Insights (read-only)
   access.js                         Settings → Data → Access log: records this visit's device + rough location, renders the list
                                      one file per feature tab
 supabase/functions/
+  instagram-stories/                finds a public Instagram account's stories for the Social Media tab
   manage-backups/                   list/restore daily backups
   suggest-subtasks/                 AI goal-subtask suggestions (Anthropic, rate-limited)
   upload-fitness-photo/             uploads a Fitness progress photo to Google Drive

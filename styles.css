@@ -3439,6 +3439,55 @@
   #view-finance .del-goal:hover,#view-finance .del-goal:focus-visible,
   .fin-scope .del-goal:hover,.fin-scope .del-goal:focus-visible{color:var(--danger);}
 
+  .fin-log-btn{display:block;margin:0 0 12px auto;min-height:42px;}
+  /* how this period's spending compares with the one before, under the strip's figures */
+  .fin-pace{flex-basis:100%;font-size:13px;color:var(--muted);padding:0 11px 5px;}
+  .fin-pace b{color:var(--text);font-weight:700;font-variant-numeric:tabular-nums;}
+
+  /* a transaction you can open: the same row, as a button */
+  #view-finance .tx-row.is-tap, .fin-scope .tx-row.is-tap{width:100%;background:none;border:none;border-bottom:var(--fin-hairline);border-radius:0;font-family:var(--font-ui);text-align:left;color:inherit;cursor:pointer;}
+  #view-finance .tx-row.is-tap:last-child, .fin-scope .tx-row.is-tap:last-child{border-bottom:none;}
+  #view-finance .tx-row.is-tap:focus-visible, .fin-scope .tx-row.is-tap:focus-visible{outline-offset:-2px;}
+  .tx-row.is-tap::after{content:'›';color:var(--muted);font-size:16px;line-height:1;flex:none;}
+  @media (hover:hover){ .tx-row.is-tap:hover{background:var(--surface-alt);} .finance-account .tx-row.is-tap:hover{background:var(--surface);} }
+
+  /* log / edit sheets (transactions and subscriptions) */
+  .tx-sheet{max-width:440px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box;}
+  .tx-sheet .struggle-overlay-head{margin-bottom:0;}
+  .tx-sheet .tx-dir{display:flex;}
+  .tx-sheet .tx-dir button{flex:1;min-height:40px;font-size:14px;}
+  .tx-amount{display:flex;align-items:baseline;gap:6px;border-bottom:2px solid var(--border);padding:0 2px 4px;font-family:var(--font-display);font-weight:800;}
+  .tx-amount:focus-within{border-color:var(--violet);}
+  .tx-amount span{font-size:24px;color:var(--muted);}
+  .tx-amount input{flex:1;min-width:0;background:none;border:none;outline:none;color:var(--text);font:inherit;font-size:34px;line-height:1.2;padding:0;font-variant-numeric:tabular-nums;-moz-appearance:textfield;appearance:textfield;}
+  .fin-scope .tx-amount input:focus-visible{outline:none;}
+  .tx-amount input::-webkit-inner-spin-button,.tx-amount input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
+  .tx-amount input::placeholder{color:var(--muted);opacity:.5;}
+  .tx-field{display:flex;flex-direction:column;gap:5px;min-width:0;}
+  .tx-field > span{font-size:12px;font-weight:600;color:var(--muted);}
+  /* 16px, or iOS zooms the page in when the field is tapped */
+  .tx-field input,.tx-field select{width:100%;box-sizing:border-box;min-width:0;background:var(--surface-alt);box-shadow:var(--well);border:var(--fin-hairline);border-radius:var(--fin-r-ctl);color:var(--text);font:500 16px var(--font-ui);padding:9px 11px;min-height:44px;}
+  .tx-field input::placeholder{color:var(--muted);}
+  /* the browser's own calendar glyph is black unless told the page is dark */
+  body[data-theme="dark"] .tx-field input,body[data-theme="ios-dark"] .tx-field input{color-scheme:dark;}
+  .tx-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+  .tx-cats{display:flex;flex-wrap:wrap;gap:6px;}
+  .tx-cat{background:var(--surface-alt);border:1px solid var(--border);border-radius:var(--fin-r-pill);color:var(--text);font:600 13px/1 var(--font-ui);padding:0 12px;min-height:36px;cursor:pointer;}
+  .tx-cat.active{background:var(--violet);border-color:var(--violet);color:var(--on-accent);}
+  .tx-preview{min-height:18px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;}
+  .tx-preview.is-error{color:var(--fin-neg);font-weight:600;}
+  .tx-sheet-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+  .tx-sheet-actions .btn{min-height:44px;min-width:120px;}
+  .tx-sheet-actions .del-goal{min-height:44px;padding:0 8px;opacity:1;}
+
+  /* under the modal tier and above the phone bar: it reports, it never covers a dialog */
+  .fin-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--bar-h));z-index:900;display:flex;align-items:center;gap:14px;box-sizing:border-box;width:max-content;max-width:calc(100vw - 28px);background:var(--text);color:var(--surface);border-radius:12px;padding:11px 16px;font-size:14px;font-weight:600;box-shadow:var(--elev-3);}
+  .fin-toast button{background:none;border:none;color:inherit;font:800 14px var(--font-ui);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px 2px;flex:none;}
+
+  .sub-open{flex:1;min-width:0;display:flex;align-items:center;gap:12px;background:none;border:none;padding:0;margin:0;text-align:left;font-family:var(--font-ui);color:inherit;cursor:pointer;min-height:44px;}
+  .sub-open .sub-name,.sub-open .sub-meta{display:block;}
+  .sub-meta.is-soon{color:var(--g-gold-text);font-weight:600;}
+
   .tx-list-scroll{max-height:260px;overflow-y:auto;margin-top:6px;}
   #view-finance .tx-row, .fin-scope .tx-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:var(--fin-hairline);font-size:13px;}
   #view-finance .tx-row:last-child, .fin-scope .tx-row:last-child{border-bottom:none;}
@@ -3525,11 +3574,17 @@
     .fin-period-label{min-width:90px;}
     .fin-flow .fin-seg{order:2;}
     .fin-flow .fin-seg button{padding:7px 10px;}
+    .fin-pace{order:4;padding-left:8px;}
     .fin-flow-figs{order:3;flex-basis:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
     .fin-tile,.fin-net{flex-direction:column;align-items:flex-start;gap:0;padding:6px 8px;border-radius:12px;min-width:0;}
     .fin-tile-num,.fin-net-val{font-size:14px;}
     .fin-tile-lbl,.fin-net{letter-spacing:.02em;font-size:11px;}
     .fin-summary{grid-template-columns:minmax(0,1fr);}
+    #fintab-subs .fin-summary{grid-template-columns:repeat(2,minmax(0,1fr));}
+    .fin-log-btn{width:100%;min-height:48px;}
+    /* from the top, so the keyboard covers empty backdrop and not the Save button */
+    #txSheetOverlay,#subOverlay{align-items:flex-start;padding:max(10px,env(safe-area-inset-top)) 10px 10px;}
+    #txSheetOverlay .tx-sheet,#subOverlay .tx-sheet{padding:16px;max-height:calc(100dvh - 20px);}
     #view-finance .tx-date{width:auto;}
     .spend-cat-name{width:auto;flex:1;}
   }

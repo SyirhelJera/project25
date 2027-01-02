@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=109">
+<link rel="stylesheet" href="styles.css?v=110">
 </head>
 <body>
 
@@ -65,7 +65,7 @@
     </label>
   </div>
 </div>
-<script src="js/pin.js?v=109"></script>
+<script src="js/pin.js?v=110"></script>
 
 <div id="loadScreen" class="load-screen">
   <div class="load-plane-scene">
@@ -282,6 +282,9 @@
         <div class="fin-chart" id="nwChartWrap"></div>
       </section>
 
+      <!-- the thing done here most often, so it is the tab's one filled button -->
+      <button class="btn btn-primary fin-log-btn" id="openTxSheetBtn" type="button">+ Log transaction</button>
+
       <!-- one strip, not a stack: period + in + out + net + length all sit on a single row, so the
            account list starts ~170px higher up the page. Everything here is secondary to the net
            worth figure above it, and it wraps to two rows only when the column gets too narrow. -->
@@ -303,6 +306,7 @@
           <div class="fin-net" id="spendNetRow"></div>
         </div>
         <div class="fin-seg" id="spendPeriodRow" role="group" aria-label="Period length"></div>
+        <div class="fin-pace" id="spendPace" style="display:none;"></div>
       </section>
 
       <!-- TRANSACTION SEARCH — "how much have I spent on McDonalds?". Searches every account's
@@ -324,7 +328,7 @@
       <div id="financeList"></div>
       <div class="empty" id="financeEmpty" style="display:none;">No accounts yet. <b>Add one</b> to start tracking your net worth.</div>
       <div class="fin-actions">
-        <button class="btn btn-primary" id="openAddAccountBtn" type="button">+ Add Account</button>
+        <button class="btn btn-ghost" id="openAddAccountBtn" type="button">+ Add Account</button>
       </div>
     </div>
 
@@ -385,22 +389,21 @@
 
     <!-- SUBSCRIPTIONS -->
     <div class="fintab" id="fintab-subs" style="display:none;">
-      <div class="fin-summary fin-summary-1">
-        <div class="fin-stat">
-          <div class="fin-stat-lbl">Monthly subscriptions</div>
+      <div class="fin-summary">
+        <div class="fin-stat" title="Yearly plans are spread over twelve months">
+          <div class="fin-stat-lbl">Per month</div>
           <div class="fin-stat-num neg" id="subsMonthlyTotal">$0</div>
         </div>
-      </div>
-      <div class="finance-add-row">
-        <input type="text" id="subName" placeholder="Subscription name (e.g. Netflix)" maxlength="60">
-        <input type="number" id="subAmount" placeholder="Amount" min="0" step="0.01">
-        <select id="subCurrency"></select>
-        <select id="subCycle"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select>
-        <input type="date" id="subNextDate" title="Next billing date">
-        <button class="btn btn-primary" id="addSubBtn">+ Add Subscription</button>
+        <div class="fin-stat">
+          <div class="fin-stat-lbl">Due in the next 7 days</div>
+          <div class="fin-stat-num" id="subsWeekTotal">$0</div>
+        </div>
       </div>
       <div id="subsList"></div>
-      <div class="empty" id="subsEmpty" style="display:none;">No subscriptions tracked yet. <b>Add one above</b> — e.g. Netflix, Claude, Spotify.</div>
+      <div class="empty" id="subsEmpty" style="display:none;">No subscriptions tracked yet. <b>Add one</b>, like Netflix, Claude or Spotify.</div>
+      <div class="fin-actions">
+        <button class="btn btn-primary" id="openAddSubBtn" type="button">+ Add Subscription</button>
+      </div>
     </div>
 
     <!-- CURRENCY CONVERTER -->
@@ -443,6 +446,68 @@
       <div id="periodBreakdownList"></div>
       <div class="empty" id="periodBreakdownEmpty" style="display:none;">No transactions in this period yet.</div>
     </div>
+  </div>
+
+  <!-- LOG / EDIT A TRANSACTION — opened by "+ Log transaction", or by tapping a transaction
+       anywhere it is listed (js/finance.js, openTxSheet()). After the two breakdown dialogs in
+       the page, because it opens on top of them. -->
+  <div id="txSheetOverlay" class="struggle-overlay fin-scope" style="display:none;">
+    <form class="struggle-overlay-card tx-sheet" id="txForm" role="dialog" aria-modal="true" aria-labelledby="txSheetTitle" autocomplete="off" novalidate>
+      <div class="struggle-overlay-head">
+        <div class="struggle-overlay-title is-neutral" id="txSheetTitle">Log transaction</div>
+        <button class="btn btn-ghost btn-sm" id="txSheetCloseBtn" type="button">Close</button>
+      </div>
+      <div class="fin-seg tx-dir" id="txDir" role="group" aria-label="Money out or in">
+        <button type="button" data-dir="out">Money out</button>
+        <button type="button" data-dir="in">Money in</button>
+      </div>
+      <label class="tx-amount"><span id="txCcy" aria-hidden="true"></span>
+        <input type="number" id="txAmount" inputmode="decimal" min="0" step="0.01" placeholder="0.00" aria-label="Amount"></label>
+      <label class="tx-field"><span>What for</span>
+        <input type="text" id="txNote" maxlength="80" list="txNoteList" placeholder="e.g. Jollibee"></label>
+      <datalist id="txNoteList"></datalist>
+      <div class="tx-field"><span id="txCatLbl">Category</span>
+        <div class="tx-cats" id="txCats" role="group" aria-labelledby="txCatLbl"></div></div>
+      <div class="tx-pair">
+        <label class="tx-field"><span>Account</span><select id="txAccount"></select></label>
+        <label class="tx-field"><span>Date</span><input type="date" id="txDate"></label>
+      </div>
+      <div class="tx-preview" id="txPreview" role="status"></div>
+      <div class="tx-sheet-actions">
+        <button class="del-goal" id="txDeleteBtn" type="button">Delete</button>
+        <button class="btn btn-primary" id="txSaveBtn" type="submit">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- what just happened on the Finance tab, with the way back -->
+  <div class="fin-toast" id="finToast" role="status" style="display:none;">
+    <span id="finToastMsg"></span>
+    <button id="finToastUndo" type="button">Undo</button>
+  </div>
+
+  <!-- ADD / EDIT SUBSCRIPTION -->
+  <div id="subOverlay" class="struggle-overlay fin-scope" style="display:none;">
+    <form class="struggle-overlay-card tx-sheet" id="subForm" role="dialog" aria-modal="true" aria-labelledby="subTitle" autocomplete="off" novalidate>
+      <div class="struggle-overlay-head">
+        <div class="struggle-overlay-title is-neutral" id="subTitle">Add subscription</div>
+        <button class="btn btn-ghost btn-sm" id="subCloseBtn" type="button">Close</button>
+      </div>
+      <label class="tx-field"><span>Name</span><input type="text" id="subName" placeholder="e.g. Netflix" maxlength="60"></label>
+      <div class="tx-pair">
+        <label class="tx-field"><span>Amount</span><input type="number" id="subAmount" inputmode="decimal" placeholder="0.00" min="0" step="0.01"></label>
+        <label class="tx-field"><span>Currency</span><select id="subCurrency"></select></label>
+      </div>
+      <div class="tx-pair">
+        <label class="tx-field"><span>Billed</span><select id="subCycle"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label>
+        <label class="tx-field"><span>Next billing date</span><input type="date" id="subNextDate"></label>
+      </div>
+      <div class="tx-preview" id="subMsg" role="status"></div>
+      <div class="tx-sheet-actions">
+        <button class="del-goal" id="subDeleteBtn" type="button">Delete</button>
+        <button class="btn btn-primary" id="addSubBtn" type="submit">Save</button>
+      </div>
+    </form>
   </div>
 
   <!-- ADD FINANCE ACCOUNT — opened by the "+ Add Account" button on the Accounts tab -->
@@ -2937,55 +3002,55 @@
   </div>
 </div>
 
-<script src="js/core.js?v=109"></script>
-<script src="js/merge.js?v=109"></script>
-<script src="js/persistence.js?v=109"></script>
-<script src="js/live.js?v=109"></script>
-<script src="js/protecteddays.js?v=109"></script>
-<script src="js/nav.js?v=109"></script>
-<script src="js/goals.js?v=109"></script>
+<script src="js/core.js?v=110"></script>
+<script src="js/merge.js?v=110"></script>
+<script src="js/persistence.js?v=110"></script>
+<script src="js/live.js?v=110"></script>
+<script src="js/protecteddays.js?v=110"></script>
+<script src="js/nav.js?v=110"></script>
+<script src="js/goals.js?v=110"></script>
 <!-- the Goals tab itself: goals.js owns a goal, its sheet and the list, and calls renderWall() -->
-<script src="js/wall.js?v=109"></script>
-<script src="js/habits.js?v=109"></script>
-<script src="js/countdowns.js?v=109"></script>
-<script src="js/settings.js?v=109"></script>
-<script src="js/subtaborder.js?v=109"></script>
-<script src="js/backups.js?v=109"></script>
-<script src="js/access.js?v=109"></script>
-<script src="js/mantras.js?v=109"></script>
-<script src="js/motivation.js?v=109"></script>
-<script src="js/music.js?v=109"></script>
-<script src="js/checklists.js?v=109"></script>
-<script src="js/daypicture.js?v=109"></script>
+<script src="js/wall.js?v=110"></script>
+<script src="js/habits.js?v=110"></script>
+<script src="js/countdowns.js?v=110"></script>
+<script src="js/settings.js?v=110"></script>
+<script src="js/subtaborder.js?v=110"></script>
+<script src="js/backups.js?v=110"></script>
+<script src="js/access.js?v=110"></script>
+<script src="js/mantras.js?v=110"></script>
+<script src="js/motivation.js?v=110"></script>
+<script src="js/music.js?v=110"></script>
+<script src="js/checklists.js?v=110"></script>
+<script src="js/daypicture.js?v=110"></script>
 <!-- the app's other free-text surface, and its third storage resource; not a tab, so
      nothing in renderAll() or the nav ever touches it -->
-<script src="js/scratch.js?v=109"></script>
-<script src="js/finance.js?v=109"></script>
-<script src="js/wishlist.js?v=109"></script>
-<script src="js/jobs.js?v=109"></script>
-<script src="js/fitness.js?v=109"></script>
+<script src="js/scratch.js?v=110"></script>
+<script src="js/finance.js?v=110"></script>
+<script src="js/wishlist.js?v=110"></script>
+<script src="js/jobs.js?v=110"></script>
+<script src="js/fitness.js?v=110"></script>
 <!-- the Fitness tab's Food pane; after fitness.js, whose helpers it uses -->
-<script src="js/food.js?v=109"></script>
-<script src="js/valorant.js?v=109"></script>
-<script src="js/clock.js?v=109"></script>
+<script src="js/food.js?v=110"></script>
+<script src="js/valorant.js?v=110"></script>
+<script src="js/clock.js?v=110"></script>
 <!-- the Time tab's third pane, kept next to clock.js; showTimeSubTab() in countdowns.js reveals it -->
-<script src="js/calendar.js?v=109"></script>
+<script src="js/calendar.js?v=110"></script>
 <!-- after valorant.js: showGameSubTab() calls renderValorant() and syncValLivePolling() -->
-<script src="js/tft.js?v=109"></script>
+<script src="js/tft.js?v=110"></script>
 <!-- after every feature file: it reads their helpers (totalExp, calcStreak, moneyGoalSaved,
      tftSortedEntries, …) rather than re-deriving any number of its own -->
-<script src="js/weekboard.js?v=109"></script>
+<script src="js/weekboard.js?v=110"></script>
 <!-- what keeps a session going: the next thing to do, quests, trophies, the Focus room, the Sunday
      recap and reminders. They read the files above and are read by insights.js -->
-<script src="js/uselog.js?v=109"></script>
-<script src="js/nextup.js?v=109"></script>
-<script src="js/quests.js?v=109"></script>
-<script src="js/trophies.js?v=109"></script>
-<script src="js/focusroom.js?v=109"></script>
-<script src="js/recap.js?v=109"></script>
-<script src="js/reminders.js?v=109"></script>
-<script src="js/insights.js?v=109"></script>
-<script src="js/main.js?v=109"></script>
+<script src="js/uselog.js?v=110"></script>
+<script src="js/nextup.js?v=110"></script>
+<script src="js/quests.js?v=110"></script>
+<script src="js/trophies.js?v=110"></script>
+<script src="js/focusroom.js?v=110"></script>
+<script src="js/recap.js?v=110"></script>
+<script src="js/reminders.js?v=110"></script>
+<script src="js/insights.js?v=110"></script>
+<script src="js/main.js?v=110"></script>
 <script>
   if('serviceWorker' in navigator){
     window.addEventListener('load', () => {

@@ -29,6 +29,23 @@
     node.classList.toggle('neg', tone === 'neg' && on);
   }
 
+  /* The one way a transaction moves an account's balance. Something you owe is stored BELOW zero
+     once anything has moved it, so money out (-500 on a credit card) makes the debt bigger and
+     money in (a payment) makes it smaller. A balance typed as "6200 owed" used to stay +6200, and
+     the same arithmetic then ran backwards: spending on a card lowered what you owed. The flip
+     changes nothing on screen, because every reader takes the magnitude (financeNetWorth()), and
+     mergeBalance() in js/merge.js still holds since a transaction's amount is always added. */
+  function signedBalance(a, raw){
+    const b = parseFloat(raw === undefined ? a.balance : raw) || 0;
+    return isLiabilityAccount(a) && b > 0 ? -b : b;
+  }
+  function moveBalance(a, amount){ a.balance = Math.round((signedBalance(a) + amount) * 1e6) / 1e6; }
+  // what you'd have paid beyond what is owed: a card can't be shown in credit, since a liability
+  // is read as a magnitude, so the forms refuse it instead of turning it into new debt
+  function overpaidBy(a, amount, raw){
+    return isLiabilityAccount(a) ? Math.max(0, signedBalance(a, raw) + amount) : 0;
+  }
+
   function financeAccountLabel(type){
     return {savings:'Savings', credit:'Credit', lent:'Lent', 'custom-asset':'Custom (Asset)', 'custom-liability':'Custom (Liability)'}[type] || type;
   }
@@ -464,6 +481,8 @@
     el('spendEarningsStat').setAttribute('aria-label', 'Money in this period: '+el('spendEarningsTotal').textContent+'. See the breakdown by category.');
     el('spendBreakdownStat').setAttribute('aria-label', 'Money out this period: '+el('spendBreakdownTotal').textContent+'. See the breakdown by category.');
 
+    renderSpendPace(spendingUsd, start);
+
     // the figure the two tiles exist to produce, which the tab never actually stated. Kept to a
     // label and a signed number so it fits on the strip — the sentence version lives in the
     // tooltip, since the sign and colour already say which way it went.
@@ -479,6 +498,23 @@
         : dir === 'up' ? 'You kept ' + money + ' of what came in this period.'
         : money + ' more went out than came in this period.';
     }
+  }
+
+  /* "Out ₱8,400" says nothing about whether that is a lot. Compared with the period before, cut at
+     the same point in it: a month that is two days old set against a whole one would always look
+     thrifty. A period that is over is compared whole with whole. */
+  function renderSpendPace(outUsd, start){
+    const node = el('spendPace'); if(!node) return;
+    const now = new Date(), prev = spendPeriodRange(spendPeriod, spendPeriodOffset + 1, now);
+    const running = spendPeriodOffset === 0;
+    const end = running ? new Date(Math.min(prev.end.getTime(), prev.start.getTime() + (now - start))) : prev.end;
+    const prevUsd = Object.values(categoryTotalsForPeriod('spend', prev.start, end)).reduce((sum,usd)=>sum+usd, 0);
+    const ccy = state.profile.netWorthCurrency || 'USD';
+    const diff = convertAmt(outUsd - prevUsd, 'USD', ccy);
+    node.style.display = prevUsd >= 0.005 ? '' : 'none'; // nothing to compare with is not "more"
+    const than = running ? 'by this point last ' + spendPeriod : 'the ' + spendPeriod + ' before';
+    node.innerHTML = Math.abs(diff) < 0.005 ? 'Spending is the same as ' + than
+      : '<b>' + escapeHtml(fmtMoney(Math.abs(diff), ccy)) + (diff < 0 ? ' less' : ' more') + '</b> spent than ' + than;
   }
 
   /* ---- transaction search: "how much did I spend on McDonalds?" ----------------------------
@@ -537,16 +573,7 @@
     summary.innerHTML = parts.join('');
 
     const shown = rows.slice(0, TX_SEARCH_CAP);
-    listEl.innerHTML = shown.map(({tx, account})=>{
-      const isPos = tx.amount >= 0;
-      return '<div class="tx-row">'
-        + '<span class="tx-date">'+fmtDate(tx.createdAt)+'</span>'
-        + '<span class="tx-note">'+escapeHtml(tx.note||'')
-          + ' <span class="chip">'+escapeHtml(account.name)+'</span>'
-          + ' <span class="chip">'+escapeHtml(tx.category||'Other')+'</span></span>'
-        + '<span class="tx-amt '+(isPos?'positive':'negative')+'">'+(isPos?'+':'-')+fmtMoney(Math.abs(tx.amount), account.currency||'USD')+'</span>'
-      + '</div>';
-    }).join('');
+    listEl.innerHTML = shown.map(({tx, account})=> txRowHtml(tx, account, [account.name, tx.category||'Other'])).join('');
     if(rows.length > shown.length){
       listEl.insertAdjacentHTML('beforeend', '<div class="fin-none">Showing the '+shown.length+' most recent of '+rows.length+' — the totals above cover all of them.</div>');
     }
@@ -606,8 +633,10 @@
   el('periodBreakdownOverlay').addEventListener('click', e=>{ if(e.target === el('periodBreakdownOverlay')) closePeriodBreakdownModal(); });
 
   /* ---- category drill-down: every transaction (outflow or inflow) behind one category/period cell ---- */
+  let categoryDetailArgs = null; // what the drill-down is showing, so an edit made from it can redraw it
   function openCategoryDetail(cat, start, end, periodLabel, kind){
     kind = kind || 'spend';
+    categoryDetailArgs = [cat, start, end, periodLabel, kind];
     const titleEl = el('spendCategoryTitle');
     titleEl.textContent = cat+' — '+periodLabel;
     titleEl.classList.add('is-neutral'); // same as the period-breakdown modal — not a warning
@@ -628,26 +657,225 @@
     if(!rows.length){
       listEl.innerHTML = '<div class="fin-none">No transactions in this period.</div>';
     } else {
-      listEl.innerHTML = rows.map(({tx, account})=>{
-        const isPos = tx.amount >= 0;
-        return '<div class="tx-row">'
-          + '<span class="tx-date">'+fmtDate(tx.createdAt)+'</span>'
-          + '<span class="tx-note">'+escapeHtml(tx.note||'')+' <span class="chip">'+escapeHtml(account.name)+'</span></span>'
-          + '<span class="tx-amt '+(isPos?'positive':'negative')+'">'+(isPos?'+':'-')+fmtMoney(Math.abs(tx.amount), account.currency||'USD')+'</span>'
-        + '</div>';
-      }).join('');
+      listEl.innerHTML = rows.map(({tx, account})=> txRowHtml(tx, account, [account.name])).join('');
     }
     el('spendCategoryOverlay').style.display = 'flex';
   }
-  function closeSpendCategoryDetail(){ el('spendCategoryOverlay').style.display = 'none'; }
+  function closeSpendCategoryDetail(){ el('spendCategoryOverlay').style.display = 'none'; categoryDetailArgs = null; }
   el('spendCategoryCloseBtn').addEventListener('click', closeSpendCategoryDetail);
   el('spendCategoryOverlay').addEventListener('click', e=>{ if(e.target === el('spendCategoryOverlay')) closeSpendCategoryDetail(); });
+
+  /* ---- one transaction row, wherever it is listed ------------------------------------------
+     Tapping it opens the sheet below. A transfer or debt movement is the exception: its note is
+     what isTransferTx() knows it by, and it has another half somewhere else, so it can only be
+     removed. Clicks are delegated once from the document, since every list is rebuilt whole. */
+  function txRowHtml(tx, account, chips){
+    const isPos = tx.amount >= 0, fixed = isTransferTx(tx);
+    const ids = ' data-tx-id="'+escapeHtml(tx.id)+'" data-tx-account="'+escapeHtml(account.id)+'"';
+    const inner = '<span class="tx-date">'+fmtDate(tx.createdAt)+'</span>'
+      + '<span class="tx-note">'+escapeHtml(tx.note||'')+chips.map(c=> ' <span class="chip">'+escapeHtml(c)+'</span>').join('')+'</span>'
+      + '<span class="tx-amt '+(isPos?'positive':'negative')+'">'+(isPos?'+':'-')+fmtMoney(Math.abs(tx.amount), account.currency||'USD')+'</span>';
+    return fixed
+      ? '<div class="tx-row"'+ids+'>'+inner+'<button class="del-goal tx-remove" type="button" aria-label="Delete this transaction">✕</button></div>'
+      : '<button type="button" class="tx-row is-tap"'+ids+' title="Edit this transaction">'+inner+'</button>';
+  }
+  function findTx(accountId, txId){
+    const account = (state.finance.accounts||[]).find(a=>a.id===accountId);
+    const tx = account && (account.transactions||[]).find(t=>t.id===txId);
+    return tx ? { account, tx } : null;
+  }
+  document.addEventListener('click', e=>{
+    const row = e.target.closest('.tx-row[data-tx-id]'); if(!row) return;
+    const hit = findTx(row.dataset.txAccount, row.dataset.txId); if(!hit) return;
+    if(row.classList.contains('is-tap')) openTxSheet({ accountId:hit.account.id, txId:hit.tx.id });
+    else if(e.target.closest('.tx-remove')) deleteTx(hit.account.id, hit.tx.id);
+  });
+
+  // everything that shows a transaction or a balance made of them
+  function financeTxChanged(){
+    save(); renderFinanceAccounts(); renderTxSearch(); renderGoals();
+    if(categoryDetailArgs) openCategoryDetail(...categoryDetailArgs);
+  }
+
+  /* Deleting is one tap with a way back, not a question every time. Undo finds its records by id
+     when it is pressed, never through a reference held from before: an update from another device
+     can land in between. */
+  function deleteTx(accountId, txId){
+    const hit = findTx(accountId, txId); if(!hit) return;
+    const { account, tx } = hit;
+    // the plain arithmetic, not moveBalance(): this takes back exactly what was once added
+    account.balance = Math.round(((parseFloat(account.balance)||0) - tx.amount) * 1e6) / 1e6;
+    account.transactions = account.transactions.filter(t=>t.id!==txId);
+    financeTxChanged();
+    finToast('Deleted ' + (tx.note || tx.category || 'transaction') + ', ' + fmtMoney(Math.abs(tx.amount), account.currency), ()=>{
+      const a = (state.finance.accounts||[]).find(x=>x.id===accountId);
+      if(!a || findTx(accountId, txId)) return;
+      a.transactions.push(tx);
+      a.balance = Math.round(((parseFloat(a.balance)||0) + tx.amount) * 1e6) / 1e6;
+      financeTxChanged();
+    });
+  }
+
+  let finToastTimer = 0, finToastUndo = null;
+  function hideFinToast(){ clearTimeout(finToastTimer); finToastUndo = null; el('finToast').style.display = 'none'; }
+  function finToast(msg, undo){
+    clearTimeout(finToastTimer);
+    finToastUndo = undo || null;
+    el('finToastMsg').textContent = msg;
+    el('finToastUndo').style.display = undo ? '' : 'none';
+    el('finToast').style.display = '';
+    finToastTimer = setTimeout(hideFinToast, undo ? 8000 : 3500);
+  }
+  el('finToastUndo').addEventListener('click', ()=>{ const undo = finToastUndo; hideFinToast(); if(undo) undo(); });
+
+  /* ---- the log / edit sheet -----------------------------------------------------------------
+     Money out or in is a switch, so the amount never needs a minus sign (a phone's number pad
+     may not have one). The last line says what Save will do to the account before you press it. */
+  let txSheet = null;          // {txId, accountId, dir, category, picked, day, raw}
+  let txLastAccountId = '';    // where the last one went, for this visit
+
+  // the account used last: this visit's, or else the one holding the newest ordinary transaction
+  function txDefaultAccount(){
+    const accounts = state.finance.accounts || [];
+    if(accounts.some(a=>a.id===txLastAccountId)) return txLastAccountId;
+    let best = null, at = -1;
+    accounts.forEach(a=> (a.transactions||[]).forEach(t=>{ if(!isTransferTx(t) && t.createdAt > at){ at = t.createdAt; best = a; } }));
+    return (best || accounts.find(a=>a.type==='savings') || accounts[0] || {}).id || '';
+  }
+  // what you've called things before, newest first, each with the category it last had
+  function txPastNotes(dir){
+    const seen = new Map();
+    (state.finance.accounts||[]).flatMap(a=> a.transactions||[])
+      .filter(t=> t.note && !isTransferTx(t) && (t.amount >= 0) === (dir === 'in'))
+      .sort((x,y)=> y.createdAt - x.createdAt)
+      .forEach(t=>{ const k = t.note.trim().toLowerCase(); if(!seen.has(k)) seen.set(k, t); });
+    return seen;
+  }
+
+  function openTxSheet(opts){
+    const o = opts || {}, hit = o.txId ? findTx(o.accountId, o.txId) : null;
+    if(!(state.finance.accounts||[]).length) return openAddAccountModal();
+    const today = localDateStr(new Date()), tx = hit && hit.tx;
+    hideFinToast();
+    txSheet = { txId: tx ? tx.id : '', accountId: o.accountId || txDefaultAccount(),
+      dir: tx && tx.amount >= 0 ? 'in' : 'out',
+      category: tx ? (tx.category||'') : 'Other', picked: !!tx,
+      day: tx ? localDateStr(new Date(tx.createdAt)) : today };
+    el('txSheetTitle').textContent = tx ? 'Edit transaction' : 'Log transaction';
+    el('txAmount').value = tx ? Math.round(Math.abs(tx.amount)*100)/100 : '';
+    txSheet.raw = el('txAmount').value;
+    el('txNote').value = tx ? (tx.note||'') : '';
+    el('txAccount').innerHTML = state.finance.accounts.map(a=>
+      '<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' ('+(a.currency||'USD')+')</option>').join('');
+    el('txAccount').value = txSheet.accountId;
+    el('txDate').max = today; el('txDate').value = txSheet.day;
+    el('txDeleteBtn').style.visibility = tx ? '' : 'hidden';
+    el('txSaveBtn').textContent = tx ? 'Save changes' : 'Save';
+    paintTxSheet();
+    el('txSheetOverlay').style.display = 'flex';
+    // asking to log something is asking to type a number; opening an old one is mostly reading it
+    if(!tx) el('txAmount').focus();
+  }
+  function closeTxSheet(){ el('txSheetOverlay').style.display = 'none'; txSheet = null; }
+
+  function paintTxSheet(){
+    const s = txSheet;
+    el('txDir').querySelectorAll('button').forEach(b=>{
+      const on = b.dataset.dir === s.dir;
+      b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    el('txCats').innerHTML = FINANCE_CATEGORIES.filter(c=> s.dir === 'in' || c !== 'Income' || s.category === c)
+      .map(c=> '<button type="button" class="tx-cat'+(c===s.category?' active':'')+'" data-cat="'+escapeHtml(c)+'" aria-pressed="'+(c===s.category)+'">'+escapeHtml(c)+'</button>').join('');
+    el('txNoteList').innerHTML = [...txPastNotes(s.dir).values()].slice(0, 40).map(t=> '<option value="'+escapeHtml(t.note)+'"></option>').join('');
+    paintTxPreview();
+  }
+
+  // what the form says right now: {account, signed, before, error}
+  function readTxSheet(){
+    const s = txSheet, account = state.finance.accounts.find(a=>a.id===el('txAccount').value);
+    const old = s.txId ? findTx(s.accountId, s.txId) : null;
+    // an amount you haven't touched keeps its own decimals, which a transaction converted from
+    // another currency can have more than two of
+    const typed = el('txAmount').value;
+    const amt = old && typed === s.raw ? Math.abs(old.tx.amount) : parseFloat(typed);
+    if(!account || (s.txId && !old)) return { error:'This was changed on another device. Close and open it again.' };
+    const before = (parseFloat(account.balance)||0) - (old && old.account === account ? old.tx.amount : 0);
+    if(!(amt > 0)) return { account, before, error:'Enter an amount.', empty:true };
+    const signed = s.dir === 'in' ? amt : -amt, day = el('txDate').value;
+    if(overpaidBy(account, signed, before) >= 0.005)
+      return { account, before, error:'That\'s more than the '+fmtMoney(Math.abs(signedBalance(account, before)), account.currency)+' you owe on '+account.name+'.' };
+    if(!day || day > localDateStr(new Date())) return { account, before, error:'Pick today or an earlier date.' };
+    return { account, old, before, signed, day };
+  }
+  function paintTxPreview(showEmpty){
+    const r = readTxSheet(), box = el('txPreview');
+    el('txCcy').textContent = r.account ? ccySymbol(r.account.currency||'USD').trim() : '';
+    box.classList.toggle('is-error', !!r.error && (!r.empty || !!showEmpty));
+    if(r.error){ box.textContent = r.empty && !showEmpty ? '' : r.error; return r; }
+    const a = r.account, after = signedBalance(a, r.before) + r.signed, now = signedBalance(a);
+    const money = v => (v < -0.004 ? '-' : '') + fmtMoney(Math.abs(v), a.currency);
+    box.textContent = isLiabilityAccount(a)
+      ? 'You\'ll owe '+fmtMoney(Math.abs(after), a.currency)+' on '+a.name+' (now '+fmtMoney(Math.abs(now), a.currency)+')'
+      : a.name+' will be '+money(after)+' (now '+money(now)+')';
+    return r;
+  }
+
+  function saveTxSheet(){
+    const s = txSheet, r = paintTxPreview(true);
+    if(r.error){ if(r.empty) el('txAmount').focus(); return; }
+    const a = r.account, now = new Date();
+    // noon for a day gone by, so no time zone or clock change can move it to the day beside it
+    const at = r.old && r.day === s.day ? r.old.tx.createdAt
+      : r.day === localDateStr(now) ? now.getTime() : parseLocalDateStr(r.day).setHours(12);
+    const note = el('txNote').value.trim();
+    const tx = r.old ? r.old.tx : { id:uid() };
+    if(r.old){
+      r.old.account.balance = Math.round(((parseFloat(r.old.account.balance)||0) - tx.amount) * 1e6) / 1e6;
+      if(r.old.account !== a) r.old.account.transactions = r.old.account.transactions.filter(t=>t.id!==tx.id);
+    }
+    Object.assign(tx, { amount:r.signed, note, category:s.category, createdAt:at });
+    a.transactions = a.transactions || [];
+    if(!a.transactions.includes(tx)) a.transactions.push(tx);
+    moveBalance(a, r.signed);
+    if(!r.old) txLastAccountId = a.id;
+    closeTxSheet();
+    financeTxChanged();
+    finToast(r.old ? 'Changes saved' : (s.dir === 'in' ? 'Added ' : 'Logged ') + fmtMoney(Math.abs(r.signed), a.currency) + (s.dir === 'in' ? ' to ' : ' from ') + a.name,
+      r.old ? null : ()=>{ deleteTx(a.id, tx.id); hideFinToast(); });
+  }
+
+  el('openTxSheetBtn').addEventListener('click', ()=> openTxSheet());
+  el('txSheetCloseBtn').addEventListener('click', closeTxSheet);
+  el('txSheetOverlay').addEventListener('click', e=>{ if(e.target === el('txSheetOverlay')) closeTxSheet(); });
+  el('txForm').addEventListener('submit', e=>{ e.preventDefault(); if(txSheet) saveTxSheet(); });
+  el('txDeleteBtn').addEventListener('click', ()=>{ const s = txSheet; closeTxSheet(); if(s && s.txId) deleteTx(s.accountId, s.txId); });
+  el('txDir').addEventListener('click', e=>{
+    const b = e.target.closest('button[data-dir]'); if(!b || b.dataset.dir === txSheet.dir) return;
+    txSheet.dir = b.dataset.dir;
+    if(!txSheet.picked) txSheet.category = txSheet.dir === 'in' ? 'Income' : 'Other';
+    paintTxSheet();
+  });
+  el('txCats').addEventListener('click', e=>{
+    const b = e.target.closest('button[data-cat]'); if(!b) return;
+    txSheet.category = b.dataset.cat; txSheet.picked = true;
+    paintTxSheet();
+    const again = [...el('txCats').children].find(x=>x.dataset.cat === txSheet.category); if(again) again.focus({preventScroll:true});
+  });
+  // a name used before brings its category with it, until you pick one yourself
+  el('txNote').addEventListener('input', ()=>{
+    if(txSheet.picked) return;
+    const past = txPastNotes(txSheet.dir).get(el('txNote').value.trim().toLowerCase());
+    const cat = past && past.category || (txSheet.dir === 'in' ? 'Income' : 'Other');
+    if(cat !== txSheet.category){ txSheet.category = cat; paintTxSheet(); }
+  });
+  ['txAmount','txAccount','txDate'].forEach(id=> el(id).addEventListener('input', ()=> paintTxPreview()));
 
   /* ---- accounts (+ transfers, transactions, per-account currency & icon image) ---- */
   function renderFinanceAccounts(){
     const list = el('financeList'); list.innerHTML = '';
     const accounts = state.finance.accounts || [];
     el('financeEmpty').style.display = accounts.length===0 ? 'block' : 'none';
+    el('openTxSheetBtn').style.display = accounts.length ? '' : 'none'; // nothing to log it in yet
 
     renderSpendBreakdown();
     // every account/transaction mutation routes through renderFinanceAccounts(), and save()
@@ -727,31 +955,12 @@
         editBtn.addEventListener('click', ()=> openEditAccountModal(a.id));
         const xferBtn = document.createElement('button'); xferBtn.className='btn btn-ghost btn-sm'; xferBtn.type='button'; xferBtn.textContent='⇄ Transfer funds';
         xferBtn.addEventListener('click', ()=> openTransferFundsModal(a.id));
-        actionRow.appendChild(editBtn); actionRow.appendChild(xferBtn);
+        const logBtn = document.createElement('button'); logBtn.className='btn btn-primary btn-sm'; logBtn.type='button'; logBtn.textContent='+ Log transaction';
+        logBtn.addEventListener('click', ()=> openTxSheet({ accountId:a.id }));
+        actionRow.appendChild(logBtn); actionRow.appendChild(editBtn); actionRow.appendChild(xferBtn);
         inner.appendChild(actionRow);
 
-        // transactions — log row on top, most-recent-first list below in a scrollable box so a
-        // long history doesn't crowd the rest of the card
         const tLbl = document.createElement('div'); tLbl.className='section-lbl'; tLbl.textContent='Transactions'; inner.appendChild(tLbl);
-
-        const addTx = document.createElement('div'); addTx.className='add-tx-row';
-        addTx.innerHTML = '<input type="text" placeholder="Note (e.g. Salary, Groceries)" maxlength="80" aria-label="Transaction note">'
-          + '<select class="tx-category-select" aria-label="Category">'+FINANCE_CATEGORIES.map(c=>'<option value="'+c+'">'+c+'</option>').join('')+'</select>'
-          + '<input type="number" step="0.01" placeholder="Amount (+ in, - out)" aria-label="Amount — positive for money in, negative for money out">'
-          + '<button class="btn btn-primary" type="button">+ Add</button>';
-        const txInputs = addTx.querySelectorAll('input');
-        const noteInput = txInputs[0], amtInput = txInputs[1];
-        const categorySelect = addTx.querySelector('.tx-category-select');
-        addTx.querySelector('button').addEventListener('click', ()=>{
-          const amt = parseFloat(amtInput.value);
-          if(isNaN(amt) || amt===0) return;
-          const tx = { id:uid(), amount:amt, note:noteInput.value.trim(), category:categorySelect.value, createdAt:Date.now() };
-          a.transactions = a.transactions || []; a.transactions.push(tx);
-          a.balance = (parseFloat(a.balance)||0) + amt;
-          noteInput.value=''; amtInput.value=''; categorySelect.value = FINANCE_CATEGORIES[0];
-          save(); renderFinanceAccounts(); renderGoals();
-        });
-        inner.appendChild(addTx);
 
         // `txs` is the same most-recent-first list the card header summarised above
         const txList = document.createElement('div'); txList.className = 'tx-list-scroll';
@@ -759,25 +968,14 @@
           const noneRow = document.createElement('div'); noneRow.className = 'fin-none'; noneRow.textContent='No transactions logged yet.';
           txList.appendChild(noneRow);
         }
-        txs.forEach(tx=>{
-          const row = document.createElement('div'); row.className='tx-row';
-          const isPos = tx.amount >= 0;
-          row.innerHTML = '<span class="tx-date">'+fmtDate(tx.createdAt)+'</span>'
-            + '<span class="tx-note">'+escapeHtml(tx.note||'')+(tx.category ? ' <span class="chip">'+escapeHtml(tx.category)+'</span>' : '')+'</span>'
-            + '<span class="tx-amt '+(isPos?'positive':'negative')+'">'+(isPos?'+':'-')+fmtMoney(Math.abs(tx.amount),a.currency)+'</span>'
-            + '<button class="del-goal" type="button" aria-label="Delete this transaction">✕</button>';
-          row.querySelector('.del-goal').addEventListener('click', ()=>{
-            a.balance = (parseFloat(a.balance)||0) - tx.amount;
-            a.transactions = (a.transactions||[]).filter(x=>x.id!==tx.id);
-            save(); renderFinanceAccounts(); renderGoals();
-          });
-          txList.appendChild(row);
-        });
+        txList.insertAdjacentHTML('beforeend', txs.map(tx=> txRowHtml(tx, a, tx.category ? [tx.category] : [])).join(''));
         inner.appendChild(txList);
 
         const footer = document.createElement('div'); footer.className='goal-footer'; footer.style.marginTop='12px';
         footer.innerHTML = '<span></span><button class="del-goal">Delete account</button>';
         footer.querySelector('.del-goal').addEventListener('click', ()=>{
+          const n = (a.transactions||[]).length;
+          if(!window.confirm('Delete "'+a.name+'"'+(n ? ' and its '+n+' transaction'+(n>1?'s':'') : '')+'? This can\'t be undone.')) return;
           state.finance.accounts = state.finance.accounts.filter(x=>x.id!==a.id);
           save(); renderFinanceAccounts(); renderGoals();
         });
@@ -798,7 +996,8 @@
     const name = el('finName').value.trim();
     const balance = parseFloat(el('finBalance').value);
     if(!name || isNaN(balance)) return;
-    state.finance.accounts.push({ id:uid(), type: el('finType').value, name, balance, currency: el('finCurrency').value||'USD', imageUrl:'', transactions:[], open:false, createdAt: Date.now() });
+    const type = el('finType').value;
+    state.finance.accounts.push({ id:uid(), type, name, balance: signedBalance({type}, balance), currency: el('finCurrency').value||'USD', imageUrl:'', transactions:[], open:false, createdAt: Date.now() });
     el('finName').value=''; el('finBalance').value='';
     save(); renderFinanceAccounts(); renderGoals();
     closeAddAccountModal();
@@ -832,8 +1031,8 @@
     const ccySel = document.createElement('select');
     ccySel.innerHTML = CURRENCIES.map(c=>'<option value="'+c+'" '+(a.currency===c?'selected':'')+'>'+c+'</option>').join('');
     ccySel.addEventListener('change', ()=>{ a.currency = ccySel.value; save(); renderFinanceAccounts(); });
-    const balInput = document.createElement('input'); balInput.type='number'; balInput.step='0.01'; balInput.value=a.balance; balInput.style.width='120px';
-    balInput.addEventListener('change', ()=>{ a.balance = parseFloat(balInput.value)||0; save(); renderFinanceAccounts(); renderGoals(); });
+    const balInput = document.createElement('input'); balInput.type='number'; balInput.step='0.01'; balInput.value=isLiabilityAccount(a) ? Math.abs(parseFloat(a.balance)||0) : a.balance; balInput.style.width='120px';
+    balInput.addEventListener('change', ()=>{ a.balance = signedBalance(a, balInput.value); save(); renderFinanceAccounts(); renderGoals(); });
     ccyRow.appendChild(ccySel); ccyRow.appendChild(balInput);
     body.appendChild(ccyRow);
 
@@ -890,6 +1089,10 @@
       const feeVal = parseFloat(fee.value) || 0;
       if(isNaN(amtVal) || amtVal<=0){ msg.textContent = 'Enter a positive amount.'; return; }
       if(feeVal < 0){ msg.textContent = 'Fee can\'t be negative.'; return; }
+      const dest = otherAccounts.find(x=>x.id===sel.value);
+      if(dest && overpaidBy(dest, convertAmt(amtVal, a.currency||'USD', dest.currency||'USD')) >= 0.005){
+        msg.textContent = 'That\'s more than the '+fmtMoney(Math.abs(signedBalance(dest)), dest.currency)+' you owe on '+dest.name+'.'; return;
+      }
       const result = transferFunds(a.id, sel.value, amtVal, feeVal);
       if(!result){ msg.textContent = 'Transfer failed — pick a valid account.'; return; }
       msg.textContent = 'Transferred '+fmtMoney(amtVal, a.currency)+' → '+fmtMoney(result.converted, result.to.currency)
@@ -910,8 +1113,8 @@
     fee = Math.max(0, parseFloat(fee) || 0);
     if(!from || !to || fromId===toId || isNaN(amt) || amt<=0) return null;
     const converted = convertAmt(amt, from.currency||'USD', to.currency||'USD');
-    from.balance = (parseFloat(from.balance)||0) - amt - fee;
-    to.balance = (parseFloat(to.balance)||0) + converted;
+    moveBalance(from, -amt - fee);
+    moveBalance(to, converted);
     from.transactions = from.transactions || [];
     from.transactions.push({ id:uid(), amount:-amt, note:'Transfer to '+to.name, createdAt:Date.now() });
     if(fee > 0) from.transactions.push({ id:uid(), amount:-fee, note:'Transfer fee to '+to.name, category:'Other', createdAt:Date.now() });
@@ -963,7 +1166,7 @@
     const signed = convertAmt(amount, debtCcy||'USD', acct.currency||'USD');
     const tx = { id:uid(), amount:signed, note:DEBT_TX_PREFIX+note, category:'Other', createdAt:Date.now() };
     acct.transactions = acct.transactions || []; acct.transactions.push(tx);
-    acct.balance = (parseFloat(acct.balance)||0) + signed;
+    moveBalance(acct, signed);
     return tx;
   }
   // reverses one of the above. A no-op if the transaction is already gone — deleting it by hand from
@@ -1190,6 +1393,7 @@
         footer.innerHTML = '<span class="completed-tag">'+(settled?'✦ Settled':'')+'</span>'
           + '<button class="del-goal" title="Removes the record only — any account transactions it logged are real money movements and stay put">Delete debt</button>';
         footer.querySelector('.del-goal').addEventListener('click', ()=>{
+          if(!window.confirm('Delete the debt with "'+d.person+'" and its payment history? This can\'t be undone.')) return;
           state.finance.debts = state.finance.debts.filter(x=>x.id!==d.id);
           save(); renderDebts(); renderGoals();
         });
@@ -1305,32 +1509,57 @@
   el('editDebtOverlay').addEventListener('click', e=>{ if(e.target === el('editDebtOverlay')) closeEditDebtModal(); });
 
   /* ---- subscriptions ---- */
+  /* The date you type is an anchor, and the next billing date is worked out from it, never written
+     back: rolling the stored one forward would be a save nobody made. Counted from the anchor each
+     time, so a plan billed on the 31st goes 28 Feb, 31 Mar and not 28 Feb, 28 Mar. */
+  function subNextDue(s){
+    const today = localDateStr(new Date());
+    if(!s.nextDate || s.nextDate >= today) return s.nextDate || '';
+    const from = parseLocalDateStr(s.nextDate), step = s.cycle==='yearly' ? 12 : 1, now = new Date();
+    const gone = (now.getFullYear()-from.getFullYear())*12 + now.getMonth()-from.getMonth();
+    for(let n = Math.floor(gone/step); ; n++){
+      const last = new Date(from.getFullYear(), from.getMonth() + n*step + 1, 0);
+      last.setDate(Math.min(from.getDate(), last.getDate()));
+      const due = localDateStr(last);
+      if(due >= today) return due;
+    }
+  }
+  function subDueText(due){
+    const n = Math.round((parseLocalDateStr(due) - parseLocalDateStr(localDateStr(new Date()))) / 864e5);
+    return n === 0 ? 'due today' : n === 1 ? 'due tomorrow' : n <= 7 ? 'due in '+n+' days' : 'next '+fmtDate(parseLocalDateStr(due).getTime());
+  }
   function renderFinanceSubs(){
     const list = el('subsList'); if(!list) return; list.innerHTML = '';
     const subs = state.finance.subscriptions || [];
     el('subsEmpty').style.display = subs.length===0 ? 'block' : 'none';
-    let totalUSD = 0;
-    subs.forEach(s=>{
-      const monthlyAmt = s.cycle==='yearly' ? (parseFloat(s.amount)||0)/12 : (parseFloat(s.amount)||0);
-      totalUSD += convertAmt(monthlyAmt, s.currency||'USD', 'USD');
+    const week = new Date(); week.setDate(week.getDate()+7);
+    const weekStr = localDateStr(week);
+    let totalUSD = 0, weekUSD = 0;
+    const rows = subs.map(s=>{
+      const amt = parseFloat(s.amount)||0, due = subNextDue(s);
+      totalUSD += convertAmt(s.cycle==='yearly' ? amt/12 : amt, s.currency||'USD', 'USD');
+      if(due && due <= weekStr) weekUSD += convertAmt(amt, s.currency||'USD', 'USD');
+      return { s, amt, due };
     });
     // shown in the net-worth display currency like every other total on the tab — it used to be
     // hard-coded to USD, so a PHP subscription list summed to "$23.00" right above "P1,400.00"
     const subsCcy = state.profile.netWorthCurrency || 'USD';
     setToneAmount(el('subsMonthlyTotal'), convertAmt(totalUSD, 'USD', subsCcy), subsCcy, 'neg');
-    subs.slice().sort((a,b)=>(parseFloat(b.amount)||0)-(parseFloat(a.amount)||0)).forEach(s=>{
+    setToneAmount(el('subsWeekTotal'), convertAmt(weekUSD, 'USD', subsCcy), subsCcy);
+    // the next to be billed first; one with no date has nothing to say about when, so it goes last
+    rows.sort((x,y)=> (x.due||'9999').localeCompare(y.due||'9999') || y.amt-x.amt).forEach(({s, amt, due})=>{
       if(s.imageUrl===undefined) s.imageUrl = '';
       const card = document.createElement('div'); card.className='sub-card';
-      const nextTxt = s.nextDate ? ' · next '+fmtDate(parseLocalDateStr(s.nextDate).getTime()) : '';
       // the cycle drops to a second line under the amount instead of trailing it, so the figures
       // in the column all start at the same place and can be compared down the list
       card.innerHTML = '<button class="sub-icon" type="button" title="Upload a custom icon" aria-label="Upload an icon for '+escapeHtml(s.name)+'">'
           + (s.imageUrl ? '<img src="'+s.imageUrl+'" alt="" style="width:100%;height:100%;object-fit:cover;">' : '🔁')
         + '</button>'
         + '<input type="file" accept="image/*" class="sub-icon-file" style="display:none;">'
-        + '<div class="sub-info"><div class="sub-name">'+escapeHtml(s.name)+'</div><div class="sub-meta">'+(s.cycle==='yearly'?'Yearly':'Monthly')+escapeHtml(nextTxt)+'</div></div>'
-        + '<div class="sub-amt">'+fmtMoney(parseFloat(s.amount)||0, s.currency||'USD')+'<small>per '+(s.cycle==='yearly'?'year':'month')+'</small></div>'
-        + '<button class="del-goal" type="button" aria-label="Delete '+escapeHtml(s.name)+'">Delete</button>';
+        + '<button class="sub-open" type="button" title="Edit '+escapeHtml(s.name)+'">'
+        +   '<span class="sub-info"><span class="sub-name">'+escapeHtml(s.name)+'</span><span class="sub-meta'+(due && due <= weekStr ? ' is-soon' : '')+'">'+escapeHtml(due ? subDueText(due).replace(/^./, c=>c.toUpperCase()) : 'No billing date')+'</span></span>'
+        +   '<span class="sub-amt">'+fmtMoney(amt, s.currency||'USD')+'<small>per '+(s.cycle==='yearly'?'year':'month')+'</small></span>'
+        + '</button>';
       const iconFile = card.querySelector('.sub-icon-file');
       card.querySelector('.sub-icon').addEventListener('click', ()=> iconFile.click());
       iconFile.addEventListener('change', e=>{
@@ -1341,19 +1570,51 @@
           deleteStorageImage(prevUrl);
         }).catch(err=> window.alert(err.message));
       });
-      card.querySelector('.del-goal').addEventListener('click', ()=>{
-        state.finance.subscriptions = state.finance.subscriptions.filter(x=>x.id!==s.id);
-        save(); renderFinanceSubs();
-      });
+      card.querySelector('.sub-open').addEventListener('click', ()=> openSubModal(s.id));
       list.appendChild(card);
     });
   }
-  el('addSubBtn').addEventListener('click', ()=>{
-    const name = el('subName').value.trim();
-    const amount = parseFloat(el('subAmount').value);
-    if(!name || isNaN(amount)) return;
-    state.finance.subscriptions.push({ id:uid(), name, amount, currency: el('subCurrency').value||'USD', cycle: el('subCycle').value||'monthly', nextDate: el('subNextDate').value||'', imageUrl:'', createdAt: Date.now() });
-    el('subName').value=''; el('subAmount').value=''; el('subNextDate').value='';
+
+  /* ---- add / edit a subscription: one form for both ---- */
+  let editingSub = null; // {id, due}: id '' while adding, due = the date the form opened with
+  function openSubModal(id){
+    const s = id ? (state.finance.subscriptions||[]).find(x=>x.id===id) : null;
+    editingSub = { id: s ? s.id : '', due: s ? subNextDue(s) : '' };
+    el('subTitle').textContent = s ? 'Edit subscription' : 'Add subscription';
+    el('subName').value = s ? s.name : '';
+    el('subAmount').value = s ? s.amount : '';
+    el('subCurrency').value = s ? (s.currency||'USD') : (state.profile.netWorthCurrency || 'USD');
+    el('subCycle').value = s ? (s.cycle||'monthly') : 'monthly';
+    el('subNextDate').value = editingSub.due;
+    el('subMsg').textContent = '';
+    el('subDeleteBtn').style.visibility = s ? '' : 'hidden';
+    el('subOverlay').style.display = 'flex';
+    if(!s) el('subName').focus();
+  }
+  function closeSubModal(){ el('subOverlay').style.display = 'none'; editingSub = null; }
+  el('openAddSubBtn').addEventListener('click', ()=> openSubModal(''));
+  el('subCloseBtn').addEventListener('click', closeSubModal);
+  el('subOverlay').addEventListener('click', e=>{ if(e.target === el('subOverlay')) closeSubModal(); });
+  el('subForm').addEventListener('submit', e=>{
+    e.preventDefault(); if(!editingSub) return;
+    const name = el('subName').value.trim(), amount = parseFloat(el('subAmount').value);
+    const msg = !name ? 'Give it a name.' : !(amount >= 0) ? 'Enter an amount.' : '';
+    el('subMsg').textContent = msg; el('subMsg').classList.toggle('is-error', !!msg);
+    if(msg) return el(name ? 'subAmount' : 'subName').focus();
+    const rec = { name, amount, currency: el('subCurrency').value||'USD', cycle: el('subCycle').value||'monthly' };
+    // left alone, the date keeps its own anchor: the form shows 28 Feb for a plan billed on the 31st
+    if(!editingSub.id || el('subNextDate').value !== editingSub.due) rec.nextDate = el('subNextDate').value||'';
+    const s = state.finance.subscriptions.find(x=>x.id===editingSub.id);
+    if(s) Object.assign(s, rec);
+    else state.finance.subscriptions.push(Object.assign({ id:uid(), imageUrl:'', createdAt: Date.now() }, rec));
+    closeSubModal();
+    save(); renderFinanceSubs();
+  });
+  el('subDeleteBtn').addEventListener('click', ()=>{
+    const s = editingSub && state.finance.subscriptions.find(x=>x.id===editingSub.id); if(!s) return;
+    if(!window.confirm('Delete "'+s.name+'" from your subscriptions?')) return;
+    state.finance.subscriptions = state.finance.subscriptions.filter(x=>x.id!==s.id);
+    closeSubModal();
     save(); renderFinanceSubs();
   });
 
@@ -1370,7 +1631,7 @@
     const nwCcy = state.profile.netWorthCurrency || 'USD';
     let dailyTotal = 0;
 
-    goals.slice().sort((a,b)=> (a.deadline? new Date(a.deadline).getTime(): Infinity) - (b.deadline? new Date(b.deadline).getTime(): Infinity)).forEach(m=>{
+    goals.slice().sort((a,b)=> (a.deadline? parseLocalDateStr(a.deadline).getTime(): Infinity) - (b.deadline? parseLocalDateStr(b.deadline).getTime(): Infinity)).forEach(m=>{
       if(m.contributions===undefined) m.contributions = [];
       if(m.open===undefined) m.open = false;
       const target = parseFloat(m.target)||0;
@@ -1379,7 +1640,7 @@
       const met = target>0 && saved>=target;
       let daysLeft = null, overdue = false;
       if(m.deadline){
-        const d = new Date(m.deadline); d.setHours(0,0,0,0);
+        const d = parseLocalDateStr(m.deadline);
         daysLeft = Math.round((d-now)/(1000*3600*24));
         overdue = daysLeft < 0 && !met;
       }
@@ -1481,6 +1742,7 @@
       const footer = document.createElement('div'); footer.className='goal-footer'; footer.style.marginTop='12px';
       footer.innerHTML = '<span class="completed-tag">'+(met?'✦ Goal met':'')+'</span><button class="del-goal">Delete goal</button>';
       footer.querySelector('.del-goal').addEventListener('click', ()=>{
+        if(!window.confirm('Delete "'+m.name+'" and its contributions? This can\'t be undone.')) return;
         state.finance.moneyGoals = state.finance.moneyGoals.filter(x=>x.id!==m.id);
         save(); renderMoneyGoals();
       });
@@ -1563,6 +1825,8 @@
      topmost-first, so it closes exactly one layer per press (the category drill-down opens *from*
      the period breakdown). */
   const FINANCE_OVERLAY_CLOSERS = [
+    ['txSheetOverlay', closeTxSheet],
+    ['subOverlay', closeSubModal],
     ['spendCategoryOverlay', closeSpendCategoryDetail],
     ['periodBreakdownOverlay', closePeriodBreakdownModal],
     ['transferFundsOverlay', closeTransferFundsModal],
